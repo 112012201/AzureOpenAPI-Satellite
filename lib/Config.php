@@ -37,7 +37,7 @@ final class Config
             'service' => array(
                 'name'        => 'AzureOpenAPI for Satellite',
                 'slug'        => 'azureopenapi-for-satellite',
-                'version'     => '4.0.0',
+                'version'     => '4.1.0',
                 'api_version' => 'v1',
                 'description' => 'Unified TLE and satellite metadata proxy (CelesTrak, AMSAT, SatNOGS).',
                 // The official site of the operator, not the API hostname. It is where
@@ -315,7 +315,7 @@ final class Config
             ),
 
             'http' => array(
-                'user_agent'  => 'AzureOpenAPI-for-Satellite/4.0.0 (+https://satellite.api.authskin.xyz)',
+                'user_agent'  => 'AzureOpenAPI-for-Satellite/4.1.0 (+https://satellite.api.authskin.xyz)',
                 'verify_tls'  => true,
                 'ca_bundle'   => '',
                 'retries'     => 2,
@@ -634,6 +634,12 @@ final class Config
                 'primary'        => array('weather' => 'celestrak', 'amateur' => 'celestrak'),
                 'fallback'       => array('weather' => 'spacetrack', 'amateur' => 'spacetrack'),
                 'block_cooldown' => 7200,
+            ),
+
+            // AMSAT's own status API. We proxy it read-only (see Api\Endpoints\AmsatProxy);
+            // no derived copy is kept, so this base is the single source of truth.
+            'amsat_api' => array(
+                'base' => 'https://status.amsat.org/api/v1/',
             ),
 
             // Upstream data sources, shared by every endpoint.

@@ -14,6 +14,7 @@
 
 require_once __DIR__ . '/../bootstrap.php';
 
+use SatApi\Api\Endpoints\AmsatProxy;
 use SatApi\Cache\Store;
 use SatApi\Config;
 use SatApi\Data\Collection;
@@ -503,9 +504,9 @@ T::same('HIT', array_key_first($summary['endpoints']['unit_test']['cache']), 'ca
 T::group('Routing');
 
 $index = \SatApi\Api\Router::index();
-// 4.0.0 removed the eight /v1/amsat/* routes: the project proxies no AMSAT API
+// 4.1.0 removed the eight /v1/amsat/* routes: the project proxies no AMSAT API
 // of its own. The AMSAT TLE feed stays a data source under /v1/tle/amsat.
-T::same(13, count($index), 'thirteen v1 routes are indexed');
+T::same(14, count($index), 'fourteen v1 routes are indexed');
 $paths = array();
 foreach ($index as $entry) {
     $paths[] = $entry['path'];
@@ -655,10 +656,10 @@ T::same(90, Config::get('metrics.mysql.retention_days'), 'MySQL retention expres
 // up as a single failure here instead of as a silent public-contract mismatch.
 T::same('AzureOpenAPI for Satellite', Config::get('service.name'), 'service name is the agreed public name');
 T::same('azureopenapi-for-satellite', Config::get('service.slug'), 'service slug is the agreed slug');
-T::same('4.0.0', Config::get('service.version'), 'service version matches the release');
+T::same('4.1.0', Config::get('service.version'), 'service version matches the release');
 T::same('v1', Config::get('service.api_version'), 'api_version stays v1 (service version is separate)');
 T::truthy(
-    strpos((string) Config::get('http.user_agent'), '4.0.0') !== false,
+    strpos((string) Config::get('http.user_agent'), '4.1.0') !== false,
     'upstream User-Agent carries the release version'
 );
 T::truthy(
@@ -799,7 +800,7 @@ foreach ($summaries as $case => $summary) {
 if (method_exists('SatApi\\Api\\Endpoints\\Base', 'dataOnlyEnvelope')) {
     $dummyMeta = array(
         'service'   => 'AzureOpenAPI for Satellite',
-        'version'   => '4.0.0',
+        'version'   => '4.1.0',
         'generated' => gmdate('Y-m-d\TH:i:s\Z'),
         'count'     => 2,
         'total'     => 2,
@@ -2726,5 +2727,16 @@ T::same(1, count($xmlParsed), 'XML output parses back into one record');
 
 $csvBody = Omm::toCsv(array($alphaRecord));
 T::truthy(strpos($csvBody, 'OBJECT_NAME,OBJECT_ID,EPOCH') === 0, 'CSV starts with the CelesTrak column order');
+
+T::group('AMSAT proxy');
+
+T::same(7, count(AmsatProxy::SOURCES), 'seven read-only AMSAT documents are proxied');
+$amsatQuery = AmsatProxy::canonicalQuery('reports', Request::fromParts('/v1/amsat/reports', array('name' => 'AO-91', 'hours' => '24')));
+T::same('hours=24&name=AO-91', $amsatQuery, 'documented parameters survive, sorted so order cannot split the cache');
+T::same('', AmsatProxy::canonicalQuery('statuses', Request::fromParts('/v1/amsat/statuses', array('limit' => '5'))), 'an undocumented parameter is dropped, not forwarded');
+T::same('hours=12', AmsatProxy::canonicalQuery('summary', Request::fromParts('/v1/amsat/summary', array('hours' => '12'))), 'summary keeps its one parameter');
+T::same('https://status.amsat.org/api/v1/sat_info.php?name=AO-91', AmsatProxy::upstreamUrl('sat-info', Request::fromParts('/v1/amsat/sat-info', array('name' => 'AO-91'))), 'the hyphenated slug maps to the underscore file name');
+T::truthy(!isset(AmsatProxy::SOURCES['gpdata-sync']), 'the admin sync endpoint is not proxied');
+T::truthy(!isset(AmsatProxy::SOURCES['status']), 'no derived endpoint is served under the proxy');
 
 exit(T::summary());

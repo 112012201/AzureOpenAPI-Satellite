@@ -9,6 +9,25 @@ after `-` would be a pre-release.
 
 ## [Unreleased]
 
+## [4.1.0] — 2026-12-05
+
+### Added
+
+- `/v1/amsat/{document}` — a read-only proxy of AMSAT's own status API (v1.5),
+  mapping `catalog`, `reports`, `summary`, `statuses`, `health`, `satellites` and
+  `sat-info` to `https://status.amsat.org/api/v1/<document>.php`. The body is
+  returned unchanged and cached for 300 s, which is AMSAT's own polling floor.
+  `POST /reports.php` and the admin `gpdata-sync.php` are not exposed.
+- `llms.txt` and `llms-full.txt` at the web root: a machine-readable index of the
+  API and a one-file reference for language models.
+
+### Changed
+
+- AMSAT data is no longer re-derived: the previous turn removed the self-made
+  endpoints, and this one restores a single pass-through so there is one answer
+  to "what does AMSAT say".
+
+
 ## [3.6.0] — 2026-12-05
 
 ### Added

@@ -255,6 +255,9 @@ final class Router
             array('pattern' => '#^/v1/consent/status$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($consent, 'status'), 'endpoint' => 'consent_status'),
             array('pattern' => '#^/v1/consent/verify-pow$#', 'methods' => array('POST'), 'handler' => array($consent, 'verifyPow'), 'endpoint' => 'consent_verify_pow'),
             array('pattern' => '#^/v1/tle$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($tle, 'merged'), 'endpoint' => 'tle_merge', 'text' => true, 'bucket' => 'tle'),
+            // AMSAT's own API, proxied read-only. One route, one allowlist:
+            // /v1/amsat/catalog -> status.amsat.org/api/v1/catalog.php
+            array('pattern' => '#^/v1/amsat/(?<document>[a-z][a-z-]*)$#', 'methods' => array('GET', 'HEAD'), 'handler' => array('SatApi\Api\Endpoints\AmsatProxy', 'handle'), 'endpoint' => 'amsat_proxy', 'bucket' => 'amsat'),
             array('pattern' => '#^/v1/tle/(?<source>weather|amateur|amsat|satnogs)$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($tle, 'source'), 'endpoint' => 'tle_source', 'text' => true, 'bucket' => 'tle'),
             array('pattern' => '#^/v1/satellites$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($catalog, 'satellites'), 'endpoint' => 'satnogs_satellites', 'bucket' => 'catalog'),
             array('pattern' => '#^/v1/transmitters$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($catalog, 'transmitters'), 'endpoint' => 'satnogs_transmitters', 'bucket' => 'catalog'),
