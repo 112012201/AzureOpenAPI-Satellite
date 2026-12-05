@@ -46,7 +46,6 @@ final class Repository
             'tle_satnogs'            => 'dataset:tle:satnogs',
             'satnogs_satellites'     => 'dataset:satnogs_satellites',
             'satnogs_transmitters'   => 'dataset:satnogs_transmitters',
-            'amsat_status'           => 'dataset:amsat_status',
         );
     }
 
@@ -110,7 +109,7 @@ final class Repository
                             // 同一数据集的多种编码，按配置顺序逐个试。每个编码的
                             // 解析器不同，但都是"同一份平均根数"的不同写法。
                             $parsers = array(
-                                'json' => 'omm-json', 'kvn' => 'omm-kvn', 'csv' => 'omm-csv',
+                                'json' => 'omm-json', 'json-pretty' => 'omm-json', 'omm' => 'omm-csv', 'kvn' => 'omm-kvn', 'csv' => 'omm-csv',
                                 'xml'  => 'omm-xml', 'tle' => 'tle-text',
                             );
                             foreach ((array) $source['formats'] as $format) {
@@ -567,7 +566,6 @@ final class Repository
         'satnogs',
         'satnogs_satellites',
         'satnogs_transmitters',
-        'amsat_status',
     );
 
     /**
@@ -629,11 +627,6 @@ final class Repository
                 $at = microtime(true);
                 if (in_array($id, self::TLE_SOURCES, true)) {
                     $result = self::source($id, true);
-                    $count = count((array) (isset($result['data']) ? $result['data'] : array()));
-                    $error = (string) (isset($result['error']) ? $result['error'] : '');
-                    $cache = (array) (isset($result['cache']) ? $result['cache'] : array());
-                } elseif ($id === 'amsat_status') {
-                    $result = self::amsatReports(true);
                     $count = count((array) (isset($result['data']) ? $result['data'] : array()));
                     $error = (string) (isset($result['error']) ? $result['error'] : '');
                     $cache = (array) (isset($result['cache']) ? $result['cache'] : array());
@@ -737,75 +730,6 @@ final class Repository
             'error'   => isset($entry['error']) ? $entry['error'] : '',
             'refresh' => isset($entry['refresh']) ? $entry['refresh'] : null,
         );
-    }
-
-    /**
-     * AMSAT live status reports.
-     *
-     * @return array{data:array<int,array>,cache:array,error:string,warnings:string[]}
-     */
-    public static function amsatReports($force = false)
-    {
-        $source = Config::source('amsat_status');
-        $map = self::buildNoradMap();
-
-        try {
-            $entry = Store::remember(
-                'dataset:amsat_status',
-                (int) $source['ttl'],
-                static function () use ($source, $map) {
-                    $result = Client::get($source['url'], array('accept' => 'text/html'));
-                    Metrics::upstream('amsat_status', $result['ok'], $result['ms'], $result['error']);
-                    if (!$result['ok']) {
-                        throw new \RuntimeException('upstream unavailable: ' . $result['error']);
-                    }
-                    $parsed = Amsat::parse($result['body'], $map);
-                    if (empty($parsed['reports'])) {
-                        throw new \RuntimeException('no status reports could be extracted');
-                    }
-
-                    return $parsed['reports'];
-                },
-                array('codec' => 'serialize', 'force' => $force)
-            );
-        } catch (\Throwable $e) {
-            return self::failureResult('dataset:amsat_status', (int) $source['ttl'], $e->getMessage());
-        }
-
-        return array(
-            'data'    => $entry['value'],
-            'cache'   => array(
-                'status'    => $entry['status'],
-                'age'       => $entry['age'],
-                'ttl'       => $entry['ttl'],
-                'backend'   => $entry['backend'],
-                'stored_at' => isset($entry['stored_at']) ? $entry['stored_at'] : time() - (int) $entry['age'],
-            ),
-            'error'   => isset($entry['error']) ? $entry['error'] : '',
-            'refresh' => isset($entry['refresh']) ? $entry['refresh'] : null,
-        );
-    }
-
-    /**
-     * NORAD lookup built from cached TLE data only - never triggers a fetch so
-     * the AMSAT parser cannot cause a self-referential HTTP call (the previous
-     * implementation curl'ed its own public /tle endpoint).
-     *
-     * @return array<string,string>
-     */
-    public static function buildNoradMap()
-    {
-        $datasets = array();
-        foreach (self::TLE_SOURCES as $id) {
-            $entry = Store::read(self::key($id), 'serialize');
-            if ($entry !== null && !empty($entry['value'])) {
-                $datasets[$id] = $entry['value'];
-            }
-        }
-
-        $records = empty($datasets) ? array() : Parser::merge($datasets);
-
-        return Amsat::mergeMaps(Amsat::noradMapFromRecords($records), Amsat::fallbackMap());
     }
 
     /**

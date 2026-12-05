@@ -102,7 +102,6 @@ final class Cli
             'tle_satnogs'          => 'satnogs',
             'satnogs_satellites'   => 'satellites',
             'satnogs_transmitters' => 'transmitters',
-            'amsat_status'         => 'amsat-status',
             'health'               => 'health',
             'status'               => 'health',
         );
@@ -134,7 +133,7 @@ final class Cli
                     // AMSAT status page on whatever old copy they already had. It now
                     // means every dataset, which is what the word promises.
                     $tleIds = array_merge($tleIds, Repository::TLE_SOURCES);
-                    $dataSets = array_merge($dataSets, array('satnogs_satellites', 'satnogs_transmitters', 'amsat_status'));
+                    $dataSets = array_merge($dataSets, array('satnogs_satellites', 'satnogs_transmitters'));
                     break;
                 case 'weather':
                 case 'amateur':
@@ -149,9 +148,6 @@ final class Cli
                     $dataSets[] = 'satnogs_transmitters';
                     break;
                 case 'amsat-status':
-                case 'amsat_status':
-                    $dataSets[] = 'amsat_status';
-                    break;
                 case 'health':
                     break;
                 default:
@@ -175,7 +171,7 @@ final class Cli
 
         foreach ($dataSets as $datasetId) {
             $started = microtime(true);
-            if ($datasetId === 'amsat_status') {
+            if (false) {
                 $result = Repository::amsatReports(true);
             } else {
                 $result = Repository::dataset($datasetId, true);
@@ -312,8 +308,6 @@ final class Cli
             'satnogs_satellites' => array('satnogs_satellites'),
             'transmitters'       => array('satnogs_transmitters'),
             'satnogs_transmitters' => array('satnogs_transmitters'),
-            'amsat-status'       => array('amsat_status'),
-            'amsat_status'       => array('amsat_status'),
         );
 
         $out = array();

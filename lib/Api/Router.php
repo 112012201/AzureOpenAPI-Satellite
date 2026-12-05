@@ -246,7 +246,6 @@ final class Router
         $tle = 'SatApi\\Api\\Endpoints\\Tle';
         $catalog = 'SatApi\\Api\\Endpoints\\Catalog';
         $amsat = 'SatApi\\Api\\Endpoints\\AmsatStatus';
-        $amsatApi = 'SatApi\\Api\\Endpoints\\AmsatApi';
         $system = 'SatApi\\Api\\Endpoints\\System';
         $consent = 'SatApi\\Api\\Endpoints\\Consent';
         $admin = 'SatApi\\Api\\Endpoints\\Admin';
@@ -259,20 +258,6 @@ final class Router
             array('pattern' => '#^/v1/tle/(?<source>weather|amateur|amsat|satnogs)$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($tle, 'source'), 'endpoint' => 'tle_source', 'text' => true, 'bucket' => 'tle'),
             array('pattern' => '#^/v1/satellites$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($catalog, 'satellites'), 'endpoint' => 'satnogs_satellites', 'bucket' => 'catalog'),
             array('pattern' => '#^/v1/transmitters$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($catalog, 'transmitters'), 'endpoint' => 'satnogs_transmitters', 'bucket' => 'catalog'),
-            array('pattern' => '#^/v1/amsat/status$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($amsat, 'handle'), 'endpoint' => 'amsat_status', 'bucket' => 'amsat'),
-            // AMSAT's own v1 API, relayed as-is (see Api\Endpoints\AmsatApi for why it
-            // is a proxy rather than a parser, and why POST /reports is absent).
-            //
-            // The upstream names are kept, including the two legacy shapes, because a
-            // client migrating from status.amsat.org should be able to swap the host
-            // and nothing else.
-            array('pattern' => '#^/v1/amsat/catalog$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($amsatApi, 'handle'), 'endpoint' => 'amsat_catalog', 'bucket' => 'amsat', 'amsat_source' => 'catalog'),
-            array('pattern' => '#^/v1/amsat/reports$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($amsatApi, 'handle'), 'endpoint' => 'amsat_reports', 'bucket' => 'amsat', 'amsat_source' => 'reports'),
-            array('pattern' => '#^/v1/amsat/summary$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($amsatApi, 'handle'), 'endpoint' => 'amsat_summary', 'bucket' => 'amsat', 'amsat_source' => 'summary'),
-            array('pattern' => '#^/v1/amsat/statuses$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($amsatApi, 'handle'), 'endpoint' => 'amsat_statuses', 'bucket' => 'amsat', 'amsat_source' => 'statuses'),
-            array('pattern' => '#^/v1/amsat/health$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($amsatApi, 'handle'), 'endpoint' => 'amsat_health', 'bucket' => 'amsat', 'amsat_source' => 'health'),
-            array('pattern' => '#^/v1/amsat/satellites$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($amsatApi, 'handle'), 'endpoint' => 'amsat_satellites', 'bucket' => 'amsat', 'amsat_source' => 'satellites'),
-            array('pattern' => '#^/v1/amsat/sat-info$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($amsatApi, 'handle'), 'endpoint' => 'amsat_sat_info', 'bucket' => 'amsat', 'amsat_source' => 'sat-info'),
             array('pattern' => '#^/v1/meta$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($system, 'meta'), 'endpoint' => 'meta'),
             array('pattern' => '#^/v1/health$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($system, 'health'), 'endpoint' => 'health'),
             array('pattern' => '#^/v1/health/live$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($system, 'live'), 'endpoint' => 'health_live'),
@@ -291,7 +276,6 @@ final class Router
             array('pattern' => '#^/tle/(?<source>weather|amateur|amsat|satnogs)$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($tle, 'source'), 'endpoint' => 'tle_source', 'text' => true, 'legacy' => true, 'successor' => '/v1/tle/{source}', 'bucket' => 'tle'),
             array('pattern' => '#^/satnogs/satellites$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($catalog, 'satellites'), 'endpoint' => 'satnogs_satellites', 'legacy' => true, 'successor' => '/v1/satellites', 'bucket' => 'catalog'),
             array('pattern' => '#^/satnogs/transmitters$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($catalog, 'transmitters'), 'endpoint' => 'satnogs_transmitters', 'legacy' => true, 'successor' => '/v1/transmitters', 'bucket' => 'catalog'),
-            array('pattern' => '#^/amsat/status$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($amsat, 'handle'), 'endpoint' => 'amsat_status', 'legacy' => true, 'successor' => '/v1/amsat/status', 'bucket' => 'amsat'),
             array('pattern' => '#^/health$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($system, 'health'), 'endpoint' => 'health', 'legacy' => true, 'successor' => '/v1/health'),
             array('pattern' => '#^/status$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($system, 'status'), 'endpoint' => 'status', 'legacy' => true, 'successor' => '/v1/status'),
         );
@@ -304,7 +288,6 @@ final class Router
             'tle_satnogs'           => self::legacyRoute(self::$routes, '#^/tle/satnogs$#', 'tle_source', '/v1/tle/satnogs', array('source' => 'satnogs')),
             'satnogs_satellites'    => self::legacyRoute(self::$routes, '#^/satnogs/satellites$#', 'satnogs_satellites', '/v1/satellites'),
             'satnogs_transmitters'  => self::legacyRoute(self::$routes, '#^/satnogs/transmitters$#', 'satnogs_transmitters', '/v1/transmitters'),
-            'amsat_status'          => self::legacyRoute(self::$routes, '#^/amsat/status$#', 'amsat_status', '/v1/amsat/status'),
             'health'                => self::legacyRoute(self::$routes, '#^/health$#', 'health', '/v1/health'),
             'status'                => self::legacyRoute(self::$routes, '#^/status$#', 'status', '/v1/status'),
 
@@ -342,7 +325,6 @@ final class Router
             '/tle_satnogs.php'  => 'tle_satnogs',
             '/satnogs_satellites_proxy.php'   => 'satnogs_satellites',
             '/satnogs_transmitters_proxy.php' => 'satnogs_transmitters',
-            '/amsat_status_proxy.php'         => 'amsat_status',
             // health.php historically answered BOTH /health and /status by
             // inspecting the request path; one id cannot express both, so the
             // two entry points get their own ids.

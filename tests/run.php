@@ -22,7 +22,6 @@ use SatApi\Data\Repository;
 use SatApi\Data\SourceMerge;
 use SatApi\Http\Request;
 use SatApi\Http\Response;
-use SatApi\Api\Endpoints\AmsatApi;
 use SatApi\Support\Announcement;
 use SatApi\Support\AnnouncementBoard;
 use SatApi\Support\I18n;
@@ -485,23 +484,28 @@ if (!class_exists('Redis')) {
     T::truthy(in_array($health['overall'], array('degraded', 'critical'), true), 'without Redis the service never reports a plain "ok"');
     T::same(false, $health['checks']['storage']['redis_ext'], 'storage diagnostics report the missing extension');
 }
-T::truthy(isset($health['checks']['maintenance']['amsat_status']), 'health lists the maintenance switches');
+T::truthy(is_array($health['checks']['maintenance']), 'health lists the maintenance switches');
 T::truthy(strpos($health['timestamp'], 'UTC') !== false, 'legacy timestamp format preserved');
 T::truthy(in_array($health['status'], array('ok', 'degraded'), true), 'legacy status field kept for old monitors');
 
+// 计数器断言改成"相对增量"：它以前能在绝对 1 上成立，是因为被删掉的 AMSAT
+// 测试组顺手把指标清过一次；依赖别的测试留下的状态本来就不该是契约。
+$beforeSummary = Metrics::summary();
+$beforeRequests = (int) (isset($beforeSummary['endpoints']['unit_test']['requests'])
+    ? $beforeSummary['endpoints']['unit_test']['requests'] : 0);
 Metrics::record('unit_test', 200, 5, 'HIT', 128);
 Metrics::flush();
 $summary = Metrics::summary();
 T::truthy(isset($summary['endpoints']['unit_test']), 'metrics record endpoint traffic');
-T::same(1, $summary['endpoints']['unit_test']['requests'], 'metric counter incremented');
+T::same($beforeRequests + 1, $summary['endpoints']['unit_test']['requests'], 'metric counter incremented');
 T::same('HIT', array_key_first($summary['endpoints']['unit_test']['cache']), 'cache outcome recorded');
 
 T::group('Routing');
 
 $index = \SatApi\Api\Router::index();
-// 14 before 2026-11-03; the seven /v1/amsat/* proxy routes (AMSAT's own v1 API,
-// relayed read-only) bring it to 21.
-T::same(21, count($index), 'twenty-one v1 routes are indexed');
+// 4.0.0 removed the eight /v1/amsat/* routes: the project proxies no AMSAT API
+// of its own. The AMSAT TLE feed stays a data source under /v1/tle/amsat.
+T::same(13, count($index), 'thirteen v1 routes are indexed');
 $paths = array();
 foreach ($index as $entry) {
     $paths[] = $entry['path'];
@@ -510,7 +514,7 @@ T::truthy(in_array('/v1/tle', $paths, true), '/v1/tle indexed');
 T::truthy(in_array('/v1/tle/{source}', $paths, true), 'source route indexed with its placeholder');
 T::truthy(in_array('/v1/health/ready', $paths, true), 'readiness probe indexed');
 $legacy = \SatApi\Api\Router::legacyRoutes();
-T::same(13, count($legacy), 'thirteen legacy route aliases are registered');
+T::same(12, count($legacy), 'twelve legacy route aliases are registered');
 T::truthy(isset($legacy['tle_weather']), 'legacy tle_weather alias present');
 T::same('/v1/tle/weather', $legacy['tle_weather']['route']['successor'], 'legacy alias points at its v1 successor');
 T::same('weather', $legacy['tle_weather']['params']['source'], 'legacy alias carries its route parameter');
@@ -527,7 +531,6 @@ $shells = array(
     '/tle_satnogs.php'                => 'tle_satnogs',
     '/satnogs_satellites_proxy.php'   => 'satnogs_satellites',
     '/satnogs_transmitters_proxy.php' => 'satnogs_transmitters',
-    '/amsat_status_proxy.php'         => 'amsat_status',
     '/health.php'                     => 'health_php',
     '/status.php'                     => 'status_php',
 );
@@ -566,35 +569,6 @@ foreach (array('tle_weather' => 'weather', 'tle_amateur' => 'amateur', 'tle_amsa
     T::same('SatApi\\Api\\Endpoints\\Tle', $legacy[$id]['route']['handler'][0], $id . ' routes to the Tle endpoint');
     T::same('source', $legacy[$id]['route']['handler'][1], $id . ' routes to Tle::source');
 }
-
-T::group('AMSAT status parsing');
-
-$html = file_get_contents($fixtures . '/amsat-status.html');
-$parsed = Amsat::parse($html, array('AO-91' => '43017', 'AO-7' => '07530', 'ISS' => '25544'));
-T::same(4, count($parsed['reports']), 'report blocks extracted and split on <br><br>');
-T::same(array('AO-91', 'AO-7', 'ISS'), $parsed['satellites'], 'satellite list normalised in document order');
-T::same('VK2ABC', $parsed['reports'][0]['callsign'], 'reports sorted by timestamp descending');
-T::same('AO-7', $parsed['reports'][0]['satellite'], 'second block inherits its satellite');
-T::same('07530', $parsed['reports'][0]['norad_id'], 'NORAD id resolved from the lookup map');
-T::same(1789477500, $parsed['reports'][0]['timestamp_unix'], 'time range "13:05 UTC" parsed as UTC');
-T::same('2026-09-15T13:05:00Z', $parsed['reports'][0]['timestamp'], 'timestamp rendered as RFC3339');
-T::same(1789473615, $parsed['reports'][2]['timestamp_unix'], 'seconds from the "12:00-:15" range format are honoured');
-T::same('Heard', $parsed['reports'][3]['status'], 'final report retained');
-T::same('EM12', $parsed['reports'][1]['grid'], 'grid square preserved');
-
-T::same('AO-7', Amsat::normalizeSatelliteName('AO-07_[CW]'), 'mode suffix and zero padding normalised');
-T::same('ISS', Amsat::normalizeSatelliteName('ISS_[FM]'), 'ISS mode suffix normalised');
-T::same('', Amsat::normalizeSatelliteName('<script>'), 'hostile names rejected');
-
-$map = Amsat::noradMapFromRecords(array(
-    '25544' => array('norad_id' => '25544', 'name' => 'ISS (ZARYA)'),
-    '07530' => array('norad_id' => '07530', 'name' => 'AO-07'),
-));
-T::same('25544', $map['ISS'], 'NORAD map built from TLE records');
-T::same('07530', $map['AO-7'], 'NORAD map normalises the satellite short name');
-$mergedMap = Amsat::mergeMaps(array('ISS' => '25544'), array('ISS' => '00000', 'SO-50' => '27607'));
-T::same('25544', $mergedMap['ISS'], 'live TLE data wins over the static fallback');
-T::same('27607', $mergedMap['SO-50'], 'static fallback fills the gaps');
 
 T::group('Configuration');
 
@@ -681,10 +655,10 @@ T::same(90, Config::get('metrics.mysql.retention_days'), 'MySQL retention expres
 // up as a single failure here instead of as a silent public-contract mismatch.
 T::same('AzureOpenAPI for Satellite', Config::get('service.name'), 'service name is the agreed public name');
 T::same('azureopenapi-for-satellite', Config::get('service.slug'), 'service slug is the agreed slug');
-T::same('3.6.0', Config::get('service.version'), 'service version matches the release');
+T::same('4.0.0', Config::get('service.version'), 'service version matches the release');
 T::same('v1', Config::get('service.api_version'), 'api_version stays v1 (service version is separate)');
 T::truthy(
-    strpos((string) Config::get('http.user_agent'), '3.6.0') !== false,
+    strpos((string) Config::get('http.user_agent'), '4.0.0') !== false,
     'upstream User-Agent carries the release version'
 );
 T::truthy(
@@ -694,7 +668,7 @@ T::truthy(
 // The service name must not be duplicated as a literal anywhere a caller reads
 // it: everything goes through Config. A build artifact may still embed it.
 T::truthy(
-    count(Config::sources()) >= 7,
+    count(Config::sources()) >= 6,
     'upstream sources still configured after the rename'
 );
 
@@ -825,7 +799,7 @@ foreach ($summaries as $case => $summary) {
 if (method_exists('SatApi\\Api\\Endpoints\\Base', 'dataOnlyEnvelope')) {
     $dummyMeta = array(
         'service'   => 'AzureOpenAPI for Satellite',
-        'version'   => '3.6.0',
+        'version'   => '4.0.0',
         'generated' => gmdate('Y-m-d\TH:i:s\Z'),
         'count'     => 2,
         'total'     => 2,
@@ -1097,7 +1071,7 @@ foreach ($consentCases as $i => $case) {
 foreach (array('/v1/health', '/v1/health/live', '/v1/health/ready', '/v1/status', '/v1/meta', '/v1/consent/status') as $openPath) {
     T::truthy(\SatApi\Support\Consent::isExemptPath($openPath), $openPath . ' is exempt (operators and the notice itself must stay reachable)');
 }
-foreach (array('/v1/tle', '/v1/tle/weather', '/v1/transmitters', '/v1/satellites', '/v1/amsat/status') as $gatedPath) {
+foreach (array('/v1/tle', '/v1/tle/weather', '/v1/transmitters', '/v1/satellites') as $gatedPath) {
     T::truthy(!\SatApi\Support\Consent::isExemptPath($gatedPath), $gatedPath . ' is NOT exempt');
 }
 
@@ -1602,7 +1576,7 @@ T::same('azureopenapi-for-satellite', (string) Config::get('service.slug'), 'ser
 // A release, not a pre-release: the part before any build metadata must carry no
 // `-suffix`, because under SemVer `3.3.0-anything` sorts BELOW `3.3.0`. The old
 // `3.2.12-RA` line asserted exactly the opposite rule and had to be replaced.
-T::truthy((bool) preg_match('/^3\.\d+\.\d+(?:\+[0-9A-Za-z.-]+)?$/', (string) Config::get('service.version')), 'version is a 3.x release, not a pre-release');
+T::truthy((bool) preg_match('/^4\.\d+\.\d+(?:\+[0-9A-Za-z.-]+)?$/', (string) Config::get('service.version')), 'version is a 4.x release, not a pre-release');
 T::truthy(strpos((string) Config::get('http.user_agent'), 'AzureOpenAPI-for-Satellite') !== false, 'the outbound User-Agent carries the new identity');
 
 // --- paired contracts: every cookie the code sets is documented and vice versa
@@ -2369,69 +2343,6 @@ T::same(null, AnnouncementBoard::gateFor($sorted, array('someone-else')), 'a ref
 T::same(null, AnnouncementBoard::gateFor(array(array('id' => 'x', 'refusable' => false, 'level' => 'urgent', 'starts_at' => 0, 'expires_at' => 0)), array('x')), 'a non-refusable notice can never gate the page');
 
 // ---------------------------------------------------------------------------
-T::group('AMSAT upstream proxy');
-
-/*
- * The proxy adds exactly two things of its own: a cache and a query whitelist.
- * The cache is uninteresting to test here (it is Store::remember), so what is
- * asserted is the whitelist -- because that function is what decides how many
- * distinct documents this service can ever ask AMSAT for, and the upstream asks
- * clients not to poll more than once every five minutes.
- */
-T::same(7, count(AmsatApi::SOURCES), 'seven AMSAT v1 documents are proxied');
-$files = array();
-foreach (AmsatApi::SOURCES as $proxyId => $proxySpec) {
-    $files[$proxyId] = $proxySpec['file'];
-}
-T::same('catalog.php', $files['catalog'], 'the upstream file name is the documented one');
-T::same('sat_info.php', $files['sat-info'], 'the legacy underscore file name is preserved');
-
-$proxyPaths = array();
-foreach ($index as $entry) {
-    if (strpos($entry['id'], 'amsat_') === 0) {
-        $proxyPaths[$entry['id']] = $entry['path'];
-    }
-}
-foreach (array('amsat_catalog', 'amsat_reports', 'amsat_summary', 'amsat_statuses', 'amsat_health', 'amsat_satellites', 'amsat_sat_info') as $proxyId) {
-    T::truthy(isset($proxyPaths[$proxyId]), $proxyId . ' is a registered v1 route');
-}
-T::same('/v1/amsat/sat-info', $proxyPaths['amsat_sat_info'], 'the sat-info route keeps the upstream spelling');
-
-$indexById = array();
-foreach ($index as $entry) {
-    $indexById[$entry['id']] = $entry;
-}
-T::same(array('GET', 'HEAD'), $indexById['amsat_catalog']['methods'], 'the proxy is read-only: GET and HEAD only');
-T::same(array('GET', 'HEAD'), $indexById['amsat_reports']['methods'], 'reports has no POST: submitting a report is not proxied');
-
-T::same('name=AO-91', AmsatApi::canonicalQuery('catalog', array('name' => 'AO-91')), 'a documented parameter is forwarded');
-T::same('name=AO-91', AmsatApi::canonicalQuery('catalog', array('name' => 'AO-91', 'evil' => '1')), 'an undocumented parameter is dropped, not forwarded');
-T::same('', AmsatApi::canonicalQuery('statuses', array('limit' => '5')), 'a parameter the document does not accept never reaches the upstream');
-T::same('hours=720', AmsatApi::canonicalQuery('reports', array('hours' => '9999')), 'a number above the documented range is clamped');
-T::same('hours=1', AmsatApi::canonicalQuery('reports', array('hours' => '-5')), 'a number below the documented range is clamped');
-T::same('limit=5&name=AO-91', AmsatApi::canonicalQuery('reports', array('name' => 'AO-91', 'limit' => '5')), 'parameters are sorted so argument order cannot split the cache');
-T::same('status=Heard', AmsatApi::canonicalQuery('reports', array('status' => 'heard')), 'a status is canonicalised to the published spelling');
-T::same('', AmsatApi::canonicalQuery('reports', array('status' => 'bogus')), 'an unknown status is dropped rather than forwarded');
-T::same('include_stats=true', AmsatApi::canonicalQuery('catalog', array('include_stats' => '1')), 'a boolean is normalised');
-T::same('since=2026-11-03T13%3A00%3A00Z', AmsatApi::canonicalQuery('reports', array('since' => '2026-11-03T21:00:00+08:00')), 'an instant is canonicalised to UTC so two spellings share one cache entry');
-T::same('', AmsatApi::canonicalQuery('nope', array('name' => 'x')), 'an unknown source produces no query at all');
-
-/*
- * Search-engine metadata.
- *
- * Each of these asserts something that was MEASURABLY WRONG in production on
- * 2026-11-14, so they are regression tests rather than decoration:
- *
- *   - the canonical named https://www.authskin.xyz, which is the operator's own,
- *     different, site -- an instruction to a crawler to de-index this one;
- *   - every sitemap <loc> named satellite.api.authskin.xyz, a hostname that does
- *     not resolve;
- *   - robots.txt pointed at that same dead sitemap;
- *   - the docs page canonicalised to /docs.html, which 301s back to /docs;
- *   - an unknown URL answered 200 with the error page's body (see the nginx
- *     assertion at the end).
- */
-T::$skipping = false;
 T::group('search-engine metadata');
 
 T::same('https://satellite.authskin.xyz', Seo::site(), 'the canonical host is the origin address, not the operator site');

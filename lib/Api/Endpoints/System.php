@@ -323,15 +323,18 @@ final class System extends Base
         $alerts = array();
         $staleSources = array();
         foreach ($cacheFiles as $cacheName => $cacheEntry) {
-            if (empty($cacheEntry['exists']) || (int) $cacheEntry['ttl'] <= 0) {
+            // `tle_merge` 是聚合出来的条目，没有 ttl 字段；直接取会抛
+            // "Undefined array key"（线上每 5 分钟一条 warning，测试里直接 500）。
+            $entryTtl = isset($cacheEntry['ttl']) ? (int) $cacheEntry['ttl'] : 0;
+            if (empty($cacheEntry['exists']) || $entryTtl <= 0) {
                 continue;
             }
-            $limit = max(2 * (int) $cacheEntry['ttl'], 86400);
+            $limit = max(2 * $entryTtl, 86400);
             if ((int) $cacheEntry['age_seconds'] > $limit) {
                 $staleSources[] = array(
                     'source'      => $cacheName,
                     'age_seconds' => (int) $cacheEntry['age_seconds'],
-                    'ttl'         => (int) $cacheEntry['ttl'],
+                    'ttl'         => $entryTtl,
                 );
             }
         }
@@ -390,7 +393,6 @@ final class System extends Base
             'tle_satnogs'          => 'satnogs',
             'satnogs_satellites'   => 'satnogs_satellites',
             'satnogs_transmitters' => 'satnogs_transmitters',
-            'amsat_status'         => 'amsat_status',
         );
 
         $out = array();

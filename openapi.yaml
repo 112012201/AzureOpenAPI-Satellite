@@ -1,13 +1,7 @@
-# AzureOpenAPI for Satellite — OpenAPI 3.1 contract.
-#
-# Re-orchestrated once by bin/rewrite-openapi.py: paths are grouped by tag,
-# every route states the failures it can actually produce, and the parameter
-# blocks are shared. From here on this file is the source of truth — edit it,
-# do not re-run the script over it (it would re-apply the same grouping).
 openapi: 3.1.0
 info:
   title: AzureOpenAPI for Satellite
-  version: 3.6.0
+  version: 4.0.0
   summary: Unified TLE and satellite metadata proxy.
   description: |
     Unified TLE and satellite metadata proxy (CelesTrak, AMSAT, SatNOGS).
@@ -73,9 +67,8 @@ servers:
 - url: https://satellite.api.authskin.xyz
   description: Tencent Cloud EdgeOne accelerated (recommended, stable)
 - url: https://satellite.db.authskin.xyz
-  description: >-
-    SCDN accelerated — **new address, under test**. Same application; the edge
-    overwrites `X-Cache-Status`, so read `X-Origin-Cache-Status` for the origin verdict.
+  description: SCDN accelerated — **new address, under test**. Same application; the edge overwrites `X-Cache-Status`,
+    so read `X-Origin-Cache-Status` for the origin verdict.
 - url: https://satellite.authskin.xyz
   description: Direct origin (no CDN; useful for bypassing both edges)
 tags:
@@ -88,17 +81,6 @@ tags:
   description: |
     SatNOGS satellite and transmitter metadata, paginated and projected
     server-side because the upstream transmitter document is about 4 MB.
-- name: AMSAT
-  description: |
-    Two AMSAT surfaces, deliberately separate:
-
-    * `/v1/amsat/status` — this service's own report feed, scraped from the
-      amsat.org status page and normalised into the `/v1` envelope.
-    * `/v1/amsat/{catalog,reports,summary,statuses,health,satellites,sat-info}` —
-      a transparent relay of AMSAT's own v1 JSON API at
-      https://status.amsat.org/api/v1/. The body is AMSAT's document unchanged,
-      so the schemas describe THEIR shapes rather than this service's envelope.
-      Reads only: `POST /reports.php` is not proxied.
 - name: Admin
   description: |
     Operator surface. Not listed in `/v1/meta` and not part of the public
@@ -429,465 +411,6 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
-  /v1/amsat/catalog:
-    get:
-      operationId: proxyAmsatCatalog
-      summary: AMSAT satellite catalog (proxied)
-      description: |
-        Relay of `GET https://status.amsat.org/api/v1/catalog.php` — the satellites
-        AMSAT tracks, with links and optional report statistics.
-
-        Upstream reference:
-        [`/api/v1/`](https://status.amsat.org/api/v1/),
-        [`docs.php`](https://status.amsat.org/api/v1/docs.php),
-        [`openapi.php`](https://status.amsat.org/api/v1/openapi.php).
-      tags:
-      - AMSAT
-      x-endpoint-id: amsat_catalog
-      x-cache-ttl: 300
-      x-upstream: https://status.amsat.org/api/v1/catalog.php
-      parameters:
-      - $ref: '#/components/parameters/AmsatNameParam'
-      - $ref: '#/components/parameters/AmsatIncludeStatsParam'
-      responses:
-        '200':
-          description: AMSAT's catalog document, unchanged.
-          headers:
-            ETag:
-              $ref: '#/components/headers/ETag'
-            Cache-Control:
-              $ref: '#/components/headers/CacheControl'
-            X-Cache-Status:
-              $ref: '#/components/headers/XCacheStatus'
-            X-Cache-Age:
-              $ref: '#/components/headers/XCacheAge'
-            X-Cache-TTL:
-              $ref: '#/components/headers/XCacheTTL'
-            X-Amsat-Source:
-              $ref: '#/components/headers/XAmsatSource'
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/AmsatSatellite'
-                  meta:
-                    type: object
-                    additionalProperties: true
-                    description: Counts and paging as the upstream produces them.
-        '304':
-          $ref: '#/components/responses/NotModified'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
-        '400':
-          description: A parameter is malformed or contradicts another one; the body is a problem document
-            naming the offending parameter.
-          content: &id001
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-  /v1/amsat/health:
-    get:
-      operationId: proxyAmsatHealth
-      summary: AMSAT upstream API health (proxied)
-      description: |
-        Relay of `GET https://status.amsat.org/api/v1/health.php`: whether AMSAT's
-        API and database are reachable. That is the upstream's own verdict, a
-        different question from `/v1/health` (is THIS service up).
-      tags:
-      - AMSAT
-      x-endpoint-id: amsat_health
-      x-cache-ttl: 300
-      x-upstream: https://status.amsat.org/api/v1/health.php
-      responses:
-        '200':
-          description: AMSAT's health document, unchanged.
-          headers:
-            ETag:
-              $ref: '#/components/headers/ETag'
-            Cache-Control:
-              $ref: '#/components/headers/CacheControl'
-            X-Cache-Status:
-              $ref: '#/components/headers/XCacheStatus'
-            X-Cache-Age:
-              $ref: '#/components/headers/XCacheAge'
-            X-Cache-TTL:
-              $ref: '#/components/headers/XCacheTTL'
-            X-Amsat-Source:
-              $ref: '#/components/headers/XAmsatSource'
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    $ref: '#/components/schemas/AmsatUpstreamHealth'
-        '304':
-          $ref: '#/components/responses/NotModified'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
-  /v1/amsat/reports:
-    get:
-      operationId: proxyAmsatReports
-      summary: AMSAT status reports, searchable (proxied)
-      description: |
-        Relay of `GET https://status.amsat.org/api/v1/reports.php` — the status
-        reports stations have filed for the last hours or days.
-
-        Read-only here: submitting a report is `POST` on the upstream and is not
-        proxied, so this path has no working write counterpart.
-      tags:
-      - AMSAT
-      x-endpoint-id: amsat_reports
-      x-cache-ttl: 300
-      x-upstream: https://status.amsat.org/api/v1/reports.php
-      parameters:
-      - $ref: '#/components/parameters/AmsatNameParam'
-      - $ref: '#/components/parameters/AmsatHoursParam'
-      - name: since
-        in: query
-        description: Only reports at or after this instant. Canonicalised to RFC 3339 UTC before the cache
-          key is computed.
-        schema:
-          type: string
-          format: date-time
-      - $ref: '#/components/parameters/AmsatLimitParam'
-      - name: callsign
-        in: query
-        description: Reporter callsign, exact match.
-        schema:
-          type: string
-      - name: grid_square
-        in: query
-        description: Maidenhead grid square, up to 6 characters.
-        schema:
-          type: string
-      - $ref: '#/components/parameters/AmsatReportStatusParam'
-      responses:
-        '200':
-          description: AMSAT's report search document, unchanged.
-          headers:
-            ETag:
-              $ref: '#/components/headers/ETag'
-            Cache-Control:
-              $ref: '#/components/headers/CacheControl'
-            X-Cache-Status:
-              $ref: '#/components/headers/XCacheStatus'
-            X-Cache-Age:
-              $ref: '#/components/headers/XCacheAge'
-            X-Cache-TTL:
-              $ref: '#/components/headers/XCacheTTL'
-            X-Amsat-Source:
-              $ref: '#/components/headers/XAmsatSource'
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/AmsatUpstreamReport'
-                  meta:
-                    type: object
-                    additionalProperties: true
-        '304':
-          $ref: '#/components/responses/NotModified'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
-        '400':
-          description: A parameter is malformed or contradicts another one; the body is a problem document
-            naming the offending parameter.
-          content: *id001
-    post:
-      operationId: proxyAmsatReportsRejected
-      summary: Not proxied (read-only service)
-      description: |
-        AMSAT's `POST /reports.php` submits an observation. This service relays
-        reads only, so the method is answered with `405` and an `Allow: GET, HEAD`
-        header. Submit the report to AMSAT directly.
-      tags:
-      - AMSAT
-      deprecated: true
-      responses:
-        '405':
-          $ref: '#/components/responses/MethodNotAllowed'
-        '503':
-          description: The upstream behind this route is unavailable and no cached copy exists.
-          content: *id001
-  /v1/amsat/sat-info:
-    get:
-      operationId: proxyAmsatLegacySatInfo
-      summary: AMSAT legacy report array (proxied)
-      description: |
-        Relay of the legacy `GET https://status.amsat.org/api/v1/sat_info.php`:
-        a plain JSON array of reports. Its `hours` ceiling is 96, not 720 — that
-        is the upstream's own limit for this shape.
-      tags:
-      - AMSAT
-      x-endpoint-id: amsat_sat_info
-      x-cache-ttl: 300
-      x-upstream: https://status.amsat.org/api/v1/sat_info.php
-      parameters:
-      - $ref: '#/components/parameters/AmsatNameParam'
-      - name: hours
-        in: query
-        description: Look-back window in hours (upstream range 1-96).
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 96
-          default: 24
-      responses:
-        '200':
-          description: A plain array, unchanged from the upstream.
-          headers:
-            ETag:
-              $ref: '#/components/headers/ETag'
-            Cache-Control:
-              $ref: '#/components/headers/CacheControl'
-            X-Cache-Status:
-              $ref: '#/components/headers/XCacheStatus'
-            X-Cache-Age:
-              $ref: '#/components/headers/XCacheAge'
-            X-Cache-TTL:
-              $ref: '#/components/headers/XCacheTTL'
-            X-Amsat-Source:
-              $ref: '#/components/headers/XAmsatSource'
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/AmsatUpstreamReport'
-        '304':
-          $ref: '#/components/responses/NotModified'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
-        '400':
-          description: A parameter is malformed or contradicts another one; the body is a problem document
-            naming the offending parameter.
-          content: *id001
-  /v1/amsat/satellites:
-    get:
-      operationId: proxyAmsatLegacySatellites
-      summary: AMSAT legacy satellite array (proxied)
-      description: |
-        Relay of the legacy `GET https://status.amsat.org/api/v1/satellites.php`:
-        a plain JSON array, not an envelope. Kept because existing clients consume
-        exactly this shape; new code should use `/v1/amsat/catalog`.
-      tags:
-      - AMSAT
-      x-endpoint-id: amsat_satellites
-      x-cache-ttl: 300
-      x-upstream: https://status.amsat.org/api/v1/satellites.php
-      responses:
-        '200':
-          description: A plain array, unchanged from the upstream.
-          headers:
-            ETag:
-              $ref: '#/components/headers/ETag'
-            Cache-Control:
-              $ref: '#/components/headers/CacheControl'
-            X-Cache-Status:
-              $ref: '#/components/headers/XCacheStatus'
-            X-Cache-Age:
-              $ref: '#/components/headers/XCacheAge'
-            X-Cache-TTL:
-              $ref: '#/components/headers/XCacheTTL'
-            X-Amsat-Source:
-              $ref: '#/components/headers/XAmsatSource'
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/AmsatSatellite'
-        '304':
-          $ref: '#/components/responses/NotModified'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
-  /v1/amsat/status:
-    get:
-      operationId: listAmsatStatus
-      summary: AMSAT live status reports
-      description: |
-        AMSAT live status reports, cached for 1 hour. A report records that a
-        station heard, or did not hear, a satellite from a grid square.
-        Timestamps are normalised to RFC 3339 UTC and also exposed as unix
-        seconds in `timestamp_unix`.
-      tags:
-      - AMSAT
-      x-endpoint-id: amsat_status
-      x-cache-ttl: 3600
-      parameters:
-      - $ref: '#/components/parameters/AmsatSatelliteParam'
-      - $ref: '#/components/parameters/CallsignParam'
-      - $ref: '#/components/parameters/AmsatStatusParam'
-      - $ref: '#/components/parameters/SinceParam'
-      - $ref: '#/components/parameters/UntilParam'
-      - $ref: '#/components/parameters/PageParam'
-      - $ref: '#/components/parameters/PerPageParam'
-      - $ref: '#/components/parameters/AllParam'
-      responses:
-        '200':
-          description: A page of AMSAT live status reports.
-          headers:
-            ETag:
-              $ref: '#/components/headers/ETag'
-            Last-Modified:
-              $ref: '#/components/headers/LastModified'
-            Cache-Control:
-              $ref: '#/components/headers/CacheControl'
-            X-Cache-Status:
-              $ref: '#/components/headers/XCacheStatus'
-            X-Cache-Age:
-              $ref: '#/components/headers/XCacheAge'
-            X-Cache-TTL:
-              $ref: '#/components/headers/XCacheTTL'
-            Link:
-              $ref: '#/components/headers/Link'
-            X-Request-Id:
-              $ref: '#/components/headers/XRequestId'
-            X-Service-Version:
-              $ref: '#/components/headers/XServiceVersion'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AmsatEnvelope'
-              examples:
-                firstPage:
-                  $ref: '#/components/examples/AmsatStatusPage'
-        '304':
-          $ref: '#/components/responses/NotModified'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
-  /v1/amsat/statuses:
-    get:
-      operationId: proxyAmsatStatusValues
-      summary: AMSAT canonical report status values (proxied)
-      description: |
-        Relay of `GET https://status.amsat.org/api/v1/statuses.php`: the report
-        values AMSAT accepts, with their display labels. Useful to validate
-        `status=` on `/v1/amsat/reports` without hard-coding them.
-
-        Not to be confused with `/v1/amsat/status`: that one is this service's
-        scraped report feed, this one is AMSAT's enumerated vocabulary.
-      tags:
-      - AMSAT
-      x-endpoint-id: amsat_statuses
-      x-cache-ttl: 300
-      x-upstream: https://status.amsat.org/api/v1/statuses.php
-      responses:
-        '200':
-          description: AMSAT's status-value document, unchanged.
-          headers:
-            ETag:
-              $ref: '#/components/headers/ETag'
-            Cache-Control:
-              $ref: '#/components/headers/CacheControl'
-            X-Cache-Status:
-              $ref: '#/components/headers/XCacheStatus'
-            X-Cache-Age:
-              $ref: '#/components/headers/XCacheAge'
-            X-Cache-TTL:
-              $ref: '#/components/headers/XCacheTTL'
-            X-Amsat-Source:
-              $ref: '#/components/headers/XAmsatSource'
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/AmsatStatusValue'
-        '304':
-          $ref: '#/components/responses/NotModified'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
-  /v1/amsat/summary:
-    get:
-      operationId: proxyAmsatSummary
-      summary: AMSAT report activity summary (proxied)
-      description: Relay of `GET https://status.amsat.org/api/v1/summary.php`.
-      tags:
-      - AMSAT
-      x-endpoint-id: amsat_summary
-      x-cache-ttl: 300
-      x-upstream: https://status.amsat.org/api/v1/summary.php
-      parameters:
-      - $ref: '#/components/parameters/AmsatHoursParam'
-      responses:
-        '200':
-          description: AMSAT's summary document, unchanged.
-          headers:
-            ETag:
-              $ref: '#/components/headers/ETag'
-            Cache-Control:
-              $ref: '#/components/headers/CacheControl'
-            X-Cache-Status:
-              $ref: '#/components/headers/XCacheStatus'
-            X-Cache-Age:
-              $ref: '#/components/headers/XCacheAge'
-            X-Cache-TTL:
-              $ref: '#/components/headers/XCacheTTL'
-            X-Amsat-Source:
-              $ref: '#/components/headers/XAmsatSource'
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    type: array
-                    items:
-                      type: object
-                      additionalProperties: true
-                      description: One row per satellite and report-status combination.
-                  meta:
-                    type: object
-                    additionalProperties: true
-        '304':
-          $ref: '#/components/responses/NotModified'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
-        '400':
-          description: A parameter is malformed or contradicts another one; the body is a problem document
-            naming the offending parameter.
-          content: *id001
   /v1/health:
     get:
       operationId: getHealth
@@ -967,7 +490,10 @@ paths:
         '400':
           description: A parameter is malformed or contradicts another one; the body is a problem document
             naming the offending parameter.
-          content: *id001
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/health/live:
     get:
       operationId: getHealthLive
@@ -1279,7 +805,7 @@ paths:
                   value:
                     meta:
                       service: AzureOpenAPI for Satellite
-                      version: 3.6.0
+                      version: 4.0.0
                       api_version: v1
                       generated: '2026-10-28T12:00:00Z'
                       request_id: req_1a2b3c4d5e6f7a8b
@@ -1473,54 +999,6 @@ paths:
                     properties:
                       reload:
                         $ref: '#/components/schemas/ReloadReport'
-  /amsat/status:
-    get:
-      operationId: legacyListAmsatStatus
-      summary: '[Deprecated] AMSAT status, historical envelope (pre-v1)'
-      description: |
-        Deprecated alias of `/v1/amsat/status`, still served for the historical
-        script name `/amsat_status_proxy.php`. Returns the historical envelope
-        `{status, generated, total_reports, data}` whose `generated` and report
-        `timestamp` values use the PHP `"Y-m-d H:i:s"` format in UTC; use
-        `/v1/amsat/status` for RFC 3339 timestamps in the common envelope.
-      tags:
-      - Legacy
-      deprecated: true
-      x-endpoint-id: amsat_status
-      x-cache-ttl: 3600
-      parameters:
-      - $ref: '#/components/parameters/AmsatSatelliteParam'
-      - $ref: '#/components/parameters/CallsignParam'
-      - $ref: '#/components/parameters/AmsatStatusParam'
-      responses:
-        '200':
-          description: The historical AMSAT status envelope.
-          headers:
-            Link:
-              $ref: '#/components/headers/LinkSuccessorVersion'
-            Deprecation:
-              $ref: '#/components/headers/Deprecation'
-            Sunset:
-              $ref: '#/components/headers/Sunset'
-            X-Cache-Status:
-              $ref: '#/components/headers/XCacheStatus'
-            X-Request-Id:
-              $ref: '#/components/headers/XRequestId'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LegacyAmsatEnvelope'
-              examples:
-                reports:
-                  $ref: '#/components/examples/LegacyAmsatStatus'
-        '304':
-          $ref: '#/components/responses/NotModified'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
   /health:
     get:
       operationId: legacyGetHealth
@@ -2235,10 +1713,10 @@ components:
       example: public, max-age=3600, stale-while-revalidate=600
     XCacheStatus:
       description: 'Cache disposition of this response. IMPORTANT: a CDN in front of the origin overwrites
-        this header with its OWN verdict (measured on SCDN: `MISS from L1:6518`)
-        alongside `X-Cache-Age: 5541` -- the edge said MISS while the origin said HIT. Read `X-Origin-Cache-Status`
-        for the origin verdict, and `EO-Cache-Status` (EdgeOne) or a value ending in ` from L1:NNNN` (SCDN)
-        for the edge verdict.'
+        this header with its OWN verdict (measured on SCDN: `MISS from L1:6518`) alongside `X-Cache-Age:
+        5541` -- the edge said MISS while the origin said HIT. Read `X-Origin-Cache-Status` for the origin
+        verdict, and `EO-Cache-Status` (EdgeOne) or a value ending in ` from L1:NNNN` (SCDN) for the edge
+        verdict.'
       schema:
         type: string
       example: HIT
@@ -2325,7 +1803,7 @@ components:
       description: Running service version.
       schema:
         type: string
-      example: 3.6.0
+      example: 4.0.0
     XHealth:
       description: 'Aggregate health of the service: `ok`, `degraded` or `critical`. Sent on `/v1/health`,
         `/v1/health/ready` and `/v1/status`.'
@@ -2588,7 +2066,7 @@ components:
         version:
           type: string
           description: Service version.
-          example: 3.6.0
+          example: 4.0.0
         api_version:
           type: string
           description: Public API version prefix.
@@ -3414,59 +2892,6 @@ components:
             type: array
             items:
               $ref: '#/components/schemas/Transmitter'
-    AmsatReport:
-      type: object
-      description: One AMSAT live status report.
-      required:
-      - status
-      - callsign
-      - grid
-      - satellite
-      - norad_id
-      - timestamp
-      - timestamp_unix
-      properties:
-        status:
-          type: string
-          description: Report status such as `Heard` or `Not Heard`.
-          example: Heard
-        callsign:
-          type: string
-          example: VK2ABC
-        grid:
-          type:
-          - string
-          - 'null'
-          description: Maidenhead grid locator of the reporting station.
-          example: QF56
-        satellite:
-          type: string
-          example: AO-7
-        norad_id:
-          type:
-          - string
-          - 'null'
-          description: NORAD catalogue number, zero padded to five characters.
-          example: '07530'
-        timestamp:
-          type: string
-          description: RFC 3339 UTC timestamp of the report.
-          example: '2026-09-15T13:05:00Z'
-        timestamp_unix:
-          type: integer
-          description: Same instant as unix seconds.
-          example: 1789477500
-    AmsatEnvelope:
-      allOf:
-      - $ref: '#/components/schemas/Envelope'
-      - type: object
-        required:
-        - data
-        properties:
-          data:
-            type: array
-            items:
-              $ref: '#/components/schemas/AmsatReport'
     LegacyAmsatReport:
       type: object
       description: Pre-v1 AMSAT report; timestamps use the PHP `"Y-m-d H:i:s"` format in UTC.
@@ -3670,7 +3095,7 @@ components:
           example: AzureOpenAPI for Satellite
         version:
           type: string
-          example: 3.6.0
+          example: 4.0.0
         api_version:
           type: string
           example: v1
@@ -4258,10 +3683,10 @@ components:
         service:
           type: string
           description: Service name and version.
-          example: AzureOpenAPI for Satellite v3.6.0
+          example: AzureOpenAPI for Satellite v4.0.0
         version:
           type: string
-          example: 3.6.0
+          example: 4.0.0
         api_version:
           type: string
           example: v1
@@ -4343,104 +3768,11 @@ components:
             - fresh
             - stale
             - missing
-    AmsatSatellite:
-      type: object
-      description: One satellite in the AMSAT catalog (upstream `catalog.php` / `satellites.php`).
-      properties:
-        id:
-          type: integer
-          description: Upstream row id.
-          example: 41
-        name:
-          type: string
-          description: Satellite API name, as used by every filter.
-          example: AO-91
-        display_name:
-          type: string
-          nullable: true
-          description: Human-readable name.
-          example: AO-91 (Fox-1B)
-        website:
-          type: string
-          description: Page describing the satellite.
-          example: https://www.amsat.org/ao-91/
-    AmsatUpstreamReport:
-      type: object
-      description: One status report (upstream `reports.php` / `sat_info.php`).
-      properties:
-        id:
-          type: integer
-          description: Upstream row id.
-          example: 9812
-        name:
-          type: string
-          description: Satellite API name.
-          example: AO-91
-        satellite_display_name:
-          type: string
-          nullable: true
-          description: Human-readable satellite name.
-          example: AO-91 (Fox-1B)
-        reported_time:
-          type: string
-          format: date-time
-          description: When the observation was made (RFC 3339 UTC).
-          example: '2026-11-03T09:41:00Z'
-        callsign:
-          type: string
-          description: Reporter callsign.
-          example: N0CALL
-        report:
-          type: string
-          description: One of the values `/v1/amsat/statuses` lists.
-          example: Heard
-        grid_square:
-          type: string
-          nullable: true
-          description: Maidenhead grid square.
-          example: EM48
-        period:
-          type: integer
-          description: Upstream reporting period identifier.
-          example: 1
-    AmsatStatusValue:
-      type: object
-      description: One accepted report value (upstream `statuses.php`).
-      properties:
-        value:
-          type: string
-          description: Value to send as `status=`.
-          example: Heard
-        label:
-          type: string
-          description: Display label.
-          example: Satellite active
-    AmsatUpstreamHealth:
-      type: object
-      description: AMSAT's own health verdict (upstream `health.php`) — not this service's status.
-      properties:
-        status:
-          type: string
-          enum:
-          - ok
-          - degraded
-          - error
-          description: Upstream verdict.
-          example: ok
-        version:
-          type: string
-          description: Upstream API version.
-          example: 1.0.0
-        time:
-          type: string
-          format: date-time
-          description: When the upstream answered.
-          example: '2026-11-03T13:05:59Z'
   examples:
     MergedTleText:
       summary: Merged TLE text (three lines per satellite, `#` header)
       value: |
-        # AzureOpenAPI for Satellite v3.6.0
+        # AzureOpenAPI for Satellite v4.0.0
         # Generated: 2026-09-20T05:57:44Z
         # Satellites: 3
         # Cache TTL: 10800s
@@ -4462,7 +3794,7 @@ components:
     SingleSourceTleText:
       summary: CelesTrak Amateur TLE text
       value: |
-        # AzureOpenAPI for Satellite v3.6.0 - source: CelesTrak Amateur
+        # AzureOpenAPI for Satellite v4.0.0 - source: CelesTrak Amateur
         # Generated: 2026-09-20T05:57:46Z
         # Satellites: 3
         # Cache: HIT (ttl 10800s)
@@ -4482,7 +3814,7 @@ components:
       value:
         meta:
           service: AzureOpenAPI for Satellite
-          version: 3.6.0
+          version: 4.0.0
           api_version: v1
           generated: '2026-09-20T05:57:45Z'
           request_id: req_43492d7eec89ee04
@@ -4533,7 +3865,7 @@ components:
       value:
         meta:
           service: AzureOpenAPI for Satellite
-          version: 3.6.0
+          version: 4.0.0
           api_version: v1
           generated: '2026-09-20T05:57:47Z'
           request_id: req_ab1c252abc294c3d
@@ -4589,7 +3921,7 @@ components:
       value:
         meta:
           service: AzureOpenAPI for Satellite
-          version: 3.6.0
+          version: 4.0.0
           api_version: v1
           generated: '2026-09-20T05:57:48Z'
           request_id: req_b2c39d50e904dffa
@@ -4651,7 +3983,7 @@ components:
       value:
         meta:
           service: AzureOpenAPI for Satellite
-          version: 3.6.0
+          version: 4.0.0
           api_version: v1
           generated: '2026-09-20T05:57:49Z'
           request_id: req_b8285e86a79a7ede
@@ -4693,7 +4025,7 @@ components:
       value:
         meta:
           service: AzureOpenAPI for Satellite
-          version: 3.6.0
+          version: 4.0.0
           api_version: v1
           generated: '2026-09-20T05:57:52Z'
           request_id: req_38fbd9951cc25301
@@ -4702,7 +4034,7 @@ components:
         data:
           service:
             name: AzureOpenAPI for Satellite
-            version: 3.6.0
+            version: 4.0.0
             api_version: v1
             description: Unified TLE and satellite metadata proxy (CelesTrak, AMSAT, SatNOGS).
             homepage: https://satellite.api.authskin.xyz
@@ -4817,8 +4149,8 @@ components:
         overall: ok
         timestamp: 2026-09-20 05:57:50 UTC
         generated: '2026-09-20T05:57:50Z'
-        service: AzureOpenAPI for Satellite v3.6.0
-        version: 3.6.0
+        service: AzureOpenAPI for Satellite v4.0.0
+        version: 4.0.0
         api_version: v1
         uptime_seconds: 864213
         checks:
@@ -4909,8 +4241,8 @@ components:
         overall: degraded
         timestamp: 2026-09-20 05:57:50 UTC
         generated: '2026-09-20T05:57:50Z'
-        service: AzureOpenAPI for Satellite v3.6.0
-        version: 3.6.0
+        service: AzureOpenAPI for Satellite v4.0.0
+        version: 4.0.0
         api_version: v1
         uptime_seconds: 0
         checks:
@@ -5013,7 +4345,7 @@ components:
         <html lang="en">
           <head><meta charset="utf-8"><title>AzureOpenAPI for Satellite - status</title></head>
           <body>
-            <h1>AzureOpenAPI for Satellite 3.6.0</h1>
+            <h1>AzureOpenAPI for Satellite 4.0.0</h1>
             <p>status: <strong>ok</strong> | overall: ok | uptime: 10d 0h 3m</p>
             <table>
               <tr><th>cache</th><th>age</th><th>ttl</th><th>fresh</th></tr>
@@ -5027,7 +4359,7 @@ components:
       value:
         meta:
           service: AzureOpenAPI for Satellite
-          version: 3.6.0
+          version: 4.0.0
           api_version: v1
           generated: '2026-09-20T05:57:53Z'
           request_id: req_fd315bae61ef60ba
@@ -5091,7 +4423,7 @@ components:
       value:
         meta:
           service: AzureOpenAPI for Satellite
-          version: 3.6.0
+          version: 4.0.0
           api_version: v1
           generated: '2026-09-20T05:57:53Z'
           request_id: req_fd315bae61ef60ba

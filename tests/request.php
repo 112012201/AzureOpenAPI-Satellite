@@ -183,9 +183,5 @@ function seedCache($fixtures, $storedAt)
         $storedAt
     );
 
-    $reports = Amsat::parse(
-        file_get_contents($fixtures . '/amsat-status.html'),
-        array('AO-91' => '43017', 'AO-7' => '07530', 'ISS' => '25544')
-    );
-    Store::write('dataset:amsat_status', $reports['reports'], 86400, 'serialize', 3600, $storedAt);
+
 }

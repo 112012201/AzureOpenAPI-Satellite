@@ -37,7 +37,7 @@ final class Config
             'service' => array(
                 'name'        => 'AzureOpenAPI for Satellite',
                 'slug'        => 'azureopenapi-for-satellite',
-                'version'     => '3.6.0',
+                'version'     => '4.0.0',
                 'api_version' => 'v1',
                 'description' => 'Unified TLE and satellite metadata proxy (CelesTrak, AMSAT, SatNOGS).',
                 // The official site of the operator, not the API hostname. It is where
@@ -315,7 +315,7 @@ final class Config
             ),
 
             'http' => array(
-                'user_agent'  => 'AzureOpenAPI-for-Satellite/3.6.0 (+https://satellite.api.authskin.xyz)',
+                'user_agent'  => 'AzureOpenAPI-for-Satellite/4.0.0 (+https://satellite.api.authskin.xyz)',
                 'verify_tls'  => true,
                 'ca_bundle'   => '',
                 'retries'     => 2,
@@ -412,12 +412,7 @@ final class Config
             // that keeps this service inside their guidelines however many of our own
             // clients ask for the same document.
             // ------------------------------------------------------------------
-            'amsat_api' => array(
-                'base'    => 'https://status.amsat.org/api/v1/',
-                'ttl'     => 300,
-                'timeout' => 8,
-            ),
-
+            
             // ------------------------------------------------------------------
             // Jurisdiction: which version of the legal documents a visitor gets.
             //
@@ -652,7 +647,7 @@ final class Config
                     // JSON → KVN → CSV → XML → TLE。OMM 的小数位不受 TLE 定宽格式限制，
                     // 而 TLE 是最后一步兜底（每一个 TLE 消费者都认得它）。
                     'url_base' => 'https://celestrak.org/NORAD/elements/gp.php?GROUP=weather',
-                    'formats'  => array('json', 'kvn', 'csv', 'xml', 'tle'),
+                    'formats'  => array('json', 'omm', 'kvn', 'csv', 'xml', 'tle'),
                     'ttl'     => 21600,
                     'parser'  => 'tle-text',
                     'accept'  => 'text/plain',
@@ -662,7 +657,7 @@ final class Config
                     'label'   => 'CelesTrak Amateur',
                     'url'     => 'https://celestrak.org/NORAD/elements/gp.php?GROUP=amateur&FORMAT=tle',
                     'url_base' => 'https://celestrak.org/NORAD/elements/gp.php?GROUP=amateur',
-                    'formats'  => array('json', 'kvn', 'csv', 'xml', 'tle'),
+                    'formats'  => array('json', 'omm', 'kvn', 'csv', 'xml', 'tle'),
                     'ttl'     => 21600,
                     'parser'  => 'tle-text',
                     'accept'  => 'text/plain',
@@ -700,15 +695,7 @@ final class Config
                     'accept'  => 'application/json',
                     'attribution' => 'SatNOGS DB (libre.space)',
                 ),
-                'amsat_status' => array(
-                    'label'   => 'AMSAT Status Reports',
-                    'url'     => 'https://www.amsat.org/status/',
-                    'ttl'     => 3600,
-                    'parser'  => 'amsat-status-html',
-                    'accept'  => 'text/html',
-                    'attribution' => 'AMSAT',
-                ),
-            ),
+                            ),
 
             // Static NORAD fallback map for AMSAT status parsing.
             // Verified against CelesTrak where possible (see OPTIMIZATION-REPORT.md).
@@ -981,7 +968,6 @@ final class Config
         'satnogs',
         'satnogs_satellites',
         'satnogs_transmitters',
-        'amsat_status',
     );
 
     /**
