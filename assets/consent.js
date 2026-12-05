@@ -705,6 +705,10 @@
           el.classList.add('boot--leaving');
           window.setTimeout(function () {
             el.classList.add('boot--done');
+            // 守卫要在**淡出开始**时解除，而不是等遮罩从 DOM 里摘掉。
+            // 否则遮罩淡出的那 900ms 里下面还是 hidden，屏幕先淡成黑场，然后
+            // 主页整块闪出来——正确的观感是遮罩淡出、主页同时在后面显影。
+            markBooted();
           }, PHASE_FILL_MS);
           window.setTimeout(function () {
             markBooted();
