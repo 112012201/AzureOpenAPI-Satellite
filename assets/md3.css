@@ -42,9 +42,7 @@
   --radius: 0;
   --shadow: none;
 
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
-    "Noto Sans", "Noto Sans SC", "Noto Sans TC", "PingFang SC", "PingFang TC",
-    "Microsoft YaHei", "Microsoft JhengHei", sans-serif;
+  --font-sans: "HarmonyOS Sans SC", "HarmonyOS Sans", "HarmonyOS_Sans_SC", "USA Highway Gothic", "Highway Gothic", "FHWA Series", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans SC", "Microsoft YaHei", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
     "Liberation Mono", "Noto Sans Mono", monospace;
 }

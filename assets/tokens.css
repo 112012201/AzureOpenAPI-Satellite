@@ -1,4 +1,36 @@
 /* ==========================================================================
+   字体：HarmonyOS Sans（正文）+ USA Highway Gothic（识别性字形，用于标号/拉丁短标）
+
+   两者都先试 local()：装了就立刻用，没装则沿 --font-sans 的栈回落到系统字体。
+   自托管时把 .woff2 放进 assets/fonts/ 并把下面注释里的 url() 打开即可；
+   font-display: swap 保证字体没到时先用回退字体排版，不阻塞首屏。
+   ========================================================================== */
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local("HarmonyOS Sans SC"), local("HarmonyOS Sans"), local("HarmonyOS_Sans_SC");
+  /* src: local("HarmonyOS Sans SC"), url("/assets/fonts/HarmonyOS_Sans_SC_Regular.woff2") format("woff2"); */
+}
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local("HarmonyOS Sans SC Bold"), local("HarmonyOS Sans Bold");
+  /* src: local("HarmonyOS Sans SC Bold"), url("/assets/fonts/HarmonyOS_Sans_SC_Bold.woff2") format("woff2"); */
+}
+@font-face {
+  font-family: "USA Highway Gothic";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: local("Highway Gothic"), local("FHWA Series"), local("FHWA Highway Gothic");
+  /* src: local("Highway Gothic"), url("/assets/fonts/HighwayGothic.woff2") format("woff2"); */
+}
+
+/* ==========================================================================
    Design tokens — flat, square, high-contrast.
 
    The visual direction is deliberately square and flat: no corner radii, no shadows,
