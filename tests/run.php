@@ -504,9 +504,9 @@ T::same('HIT', array_key_first($summary['endpoints']['unit_test']['cache']), 'ca
 T::group('Routing');
 
 $index = \SatApi\Api\Router::index();
-// 4.1.1 removed the eight /v1/amsat/* routes: the project proxies no AMSAT API
+// 5.0.0 removed the eight /v1/amsat/* routes: the project proxies no AMSAT API
 // of its own. The AMSAT TLE feed stays a data source under /v1/tle/amsat.
-T::same(14, count($index), 'fourteen v1 routes are indexed');
+T::same(15, count($index), 'fifteen v1 routes are indexed');
 $paths = array();
 foreach ($index as $entry) {
     $paths[] = $entry['path'];
@@ -656,10 +656,10 @@ T::same(90, Config::get('metrics.mysql.retention_days'), 'MySQL retention expres
 // up as a single failure here instead of as a silent public-contract mismatch.
 T::same('AzureOpenAPI for Satellite', Config::get('service.name'), 'service name is the agreed public name');
 T::same('azureopenapi-for-satellite', Config::get('service.slug'), 'service slug is the agreed slug');
-T::same('4.1.1', Config::get('service.version'), 'service version matches the release');
+T::same('5.0.0', Config::get('service.version'), 'service version matches the release');
 T::same('v1', Config::get('service.api_version'), 'api_version stays v1 (service version is separate)');
 T::truthy(
-    strpos((string) Config::get('http.user_agent'), '4.1.1') !== false,
+    strpos((string) Config::get('http.user_agent'), '5.0.0') !== false,
     'upstream User-Agent carries the release version'
 );
 T::truthy(
@@ -800,7 +800,7 @@ foreach ($summaries as $case => $summary) {
 if (method_exists('SatApi\\Api\\Endpoints\\Base', 'dataOnlyEnvelope')) {
     $dummyMeta = array(
         'service'   => 'AzureOpenAPI for Satellite',
-        'version'   => '4.1.1',
+        'version'   => '5.0.0',
         'generated' => gmdate('Y-m-d\TH:i:s\Z'),
         'count'     => 2,
         'total'     => 2,
@@ -1577,7 +1577,7 @@ T::same('azureopenapi-for-satellite', (string) Config::get('service.slug'), 'ser
 // A release, not a pre-release: the part before any build metadata must carry no
 // `-suffix`, because under SemVer `3.3.0-anything` sorts BELOW `3.3.0`. The old
 // `3.2.12-RA` line asserted exactly the opposite rule and had to be replaced.
-T::truthy((bool) preg_match('/^4\.\d+\.\d+(?:\+[0-9A-Za-z.-]+)?$/', (string) Config::get('service.version')), 'version is a 4.x release, not a pre-release');
+T::truthy((bool) preg_match('/^5\.\d+\.\d+(?:\+[0-9A-Za-z.-]+)?$/', (string) Config::get('service.version')), 'version is a 5.x release, not a pre-release');
 T::truthy(strpos((string) Config::get('http.user_agent'), 'AzureOpenAPI-for-Satellite') !== false, 'the outbound User-Agent carries the new identity');
 
 // --- paired contracts: every cookie the code sets is documented and vice versa

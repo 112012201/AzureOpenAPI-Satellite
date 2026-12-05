@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AzureOpenAPI for Satellite
-  version: 4.1.1
+  version: 5.0.0
   summary: Unified TLE and satellite metadata proxy.
   description: |
     Unified TLE and satellite metadata proxy (CelesTrak, AMSAT, SatNOGS).
@@ -105,54 +105,33 @@ tags:
     contract and the proof-of-work exchange the browser entry points use.
 security: []
 paths:
-  /v1/tle:
+  /v1/{prefix}:
     get:
-      operationId: getMergedTle
-      summary: Merged de-duplicated TLE feed
-      description: |
-        Merged TLE feed built from CelesTrak Weather, CelesTrak Amateur, AMSAT
-        and SatNOGS. Records are de-duplicated by NORAD id and the copy with the
-        newest epoch wins.
+      operationId: getSoi
+      summary: 'Earth satellite orbit information (default: OMM)'
+      description: |-
+        **The main orbit feed.** Same data as the retired `/v1/tle*`, addressed by format instead of `OIF`.
 
-        The default representation is **standard TLE text**: 20-column, three lines
-        per satellite (name line, line 1, line 2) preceded by a `#` comment header
-        block, which `meta=false` / `include_meta=false` removes. That is what a
-        plain browser tab shows.
+        `/v1/soi` → OMM. The path segments may be a format (`omm`, `csv`, `json`, `json-pretty`, `kvn`, `xml`, `tle`) or a source (`weather`, `amateur`, `amsat`, `satnogs`), in either order: `/v1/soi/omm/weather` and `/v1/soi/weather/xml` both work. `soi`, `eoi` and `esoi` are aliases and case-insensitive.
 
-        Three representations are available, and `OIF` selects one explicitly:
-
-        | `OIF` | body |
-        |---|---|
-        | `tle` (default) | 20-column TLE text |
-        | `tlejson` | the envelope whose `data` is an array of `TleRecord` |
-        | `json` | **OMM** in JSON (CCSDS keys, bare array) |
-        | `omm` | alias of `json` |
-        | `kvn` | **OMM** in KVN text |
-
-        The older switches still work and still mean what they meant: `json=true` or
-        `format=json` return the `tlejson` envelope, and `format=tle` returns text.
-        `OIF` outranks both. **The representation depends on the URL alone -- the `Accept`
-        header is ignored on this route.** That is deliberate: the edge does not key
-        on `Accept` (the response carries `vary: Accept-Encoding` only), so a JSON
-        variant warmed by one client used to be served to the next client that asked
-        for text at the same URL. Conditional requests are supported
-        (`If-None-Match` yields `304`), and while the merged document is rebuilt the
-        previous copy is still served with `X-Cache-Status: STALE`.
-      tags:
+        `/v1/tle*` still answers with `Deprecation: true` and `Sunset: Tue, 30 Jun 2027 00:00:00 GMT`; `/tle`, `/satnogs/*` and the `.php` shims return `410 Gone`.
+      tags: &id001
       - TLE
       x-endpoint-id: tle_merge
       x-cache-ttl: 3600
       parameters:
-      - $ref: '#/components/parameters/GroupParam'
-      - $ref: '#/components/parameters/OifParam'
-      - $ref: '#/components/parameters/FormatParam'
-      - $ref: '#/components/parameters/JsonParam'
-      - $ref: '#/components/parameters/NoradParam'
-      - $ref: '#/components/parameters/LimitParam'
-      - $ref: '#/components/parameters/MetaParam'
-      - $ref: '#/components/parameters/IncludeMetaParam'
-      - $ref: '#/components/parameters/PrettyParam'
-      responses:
+      - &id002
+        name: prefix
+        in: path
+        required: true
+        description: '`soi`, `eoi` or `esoi` — three aliases of the same feed, case-insensitive.'
+        schema:
+          type: string
+          enum:
+          - soi
+          - eoi
+          - esoi
+      responses: &id003
         '200':
           description: Merged feed as TLE text (default) or as a JSON envelope.
           headers:
@@ -203,79 +182,52 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
-  /v1/tle/{source}:
+  /v1/{prefix}/{first}:
     get:
-      operationId: getTleBySource
-      summary: TLE feed from a single upstream source
-      description: |
-        Records of exactly one upstream document, without merging or
-        de-duplication. The `source` segment selects the upstream and maps to a
-        maintenance endpoint id: `weather` -> `tle_weather` (CelesTrak Weather),
-        `amateur` -> `tle_amateur` (CelesTrak Amateur), `amsat` -> `tle_amsat`,
-        `satnogs` -> `tle_satnogs`. Query parameters are the same as `/v1/tle`
-        except `group`, which does not apply. An unsupported `source` yields
-        `404`.
-      tags:
-      - TLE
-      x-endpoint-ids:
-      - tle_weather
-      - tle_amateur
-      - tle_amsat
-      - tle_satnogs
+      operationId: getSoiSegment
+      summary: Earth satellite orbit information — format or source in the path
+      description: |-
+        **The main orbit feed.** Same data as the retired `/v1/tle*`, addressed by format instead of `OIF`.
+
+        `/v1/soi` → OMM. The path segments may be a format (`omm`, `csv`, `json`, `json-pretty`, `kvn`, `xml`, `tle`) or a source (`weather`, `amateur`, `amsat`, `satnogs`), in either order: `/v1/soi/omm/weather` and `/v1/soi/weather/xml` both work. `soi`, `eoi` and `esoi` are aliases and case-insensitive.
+
+        `/v1/tle*` still answers with `Deprecation: true` and `Sunset: Tue, 30 Jun 2027 00:00:00 GMT`; `/tle`, `/satnogs/*` and the `.php` shims return `410 Gone`.
+      tags: *id001
+      x-endpoint-id: tle_merge
       x-cache-ttl: 3600
       parameters:
-      - $ref: '#/components/parameters/SourceParam'
-      - $ref: '#/components/parameters/OifParam'
-      - $ref: '#/components/parameters/FormatParam'
-      - $ref: '#/components/parameters/JsonParam'
-      - $ref: '#/components/parameters/NoradParam'
-      - $ref: '#/components/parameters/LimitParam'
-      - $ref: '#/components/parameters/MetaParam'
-      - $ref: '#/components/parameters/IncludeMetaParam'
-      - $ref: '#/components/parameters/PrettyParam'
-      responses:
-        '200':
-          description: Records of one upstream document, as TLE text or JSON.
-          headers:
-            ETag:
-              $ref: '#/components/headers/ETag'
-            Last-Modified:
-              $ref: '#/components/headers/LastModified'
-            Cache-Control:
-              $ref: '#/components/headers/CacheControl'
-            X-Cache-Status:
-              $ref: '#/components/headers/XCacheStatus'
-            X-Cache-Age:
-              $ref: '#/components/headers/XCacheAge'
-            X-Cache-TTL:
-              $ref: '#/components/headers/XCacheTTL'
-            X-Request-Id:
-              $ref: '#/components/headers/XRequestId'
-            X-Service-Version:
-              $ref: '#/components/headers/XServiceVersion'
-          content:
-            text/plain:
-              schema:
-                type: string
-              examples:
-                amateur:
-                  $ref: '#/components/examples/SingleSourceTleText'
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TleEnvelope'
-              examples:
-                amateur:
-                  $ref: '#/components/examples/MergedTleJson'
-        '304':
-          $ref: '#/components/responses/NotModified'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+      - *id002
+      - &id004
+        name: first
+        in: path
+        required: true
+        description: A format or a source.
+        schema:
+          type: string
+      responses: *id003
+  /v1/{prefix}/{first}/{second}:
+    get:
+      operationId: getSoiTwoSegments
+      summary: Earth satellite orbit information — format and source in the path
+      description: |-
+        **The main orbit feed.** Same data as the retired `/v1/tle*`, addressed by format instead of `OIF`.
+
+        `/v1/soi` → OMM. The path segments may be a format (`omm`, `csv`, `json`, `json-pretty`, `kvn`, `xml`, `tle`) or a source (`weather`, `amateur`, `amsat`, `satnogs`), in either order: `/v1/soi/omm/weather` and `/v1/soi/weather/xml` both work. `soi`, `eoi` and `esoi` are aliases and case-insensitive.
+
+        `/v1/tle*` still answers with `Deprecation: true` and `Sunset: Tue, 30 Jun 2027 00:00:00 GMT`; `/tle`, `/satnogs/*` and the `.php` shims return `410 Gone`.
+      tags: *id001
+      x-endpoint-id: tle_merge
+      x-cache-ttl: 3600
+      parameters:
+      - *id002
+      - *id004
+      - name: second
+        in: path
+        required: false
+        description: The other of the two.
+        schema:
+          type: string
+      responses: *id003
   /v1/satellites:
     get:
       operationId: listSatellites
@@ -429,7 +381,7 @@ paths:
       x-endpoint-id: amsat_proxy
       x-cache-ttl: 300
       parameters:
-      - &id001
+      - &id005
         name: name
         in: query
         required: false
@@ -460,8 +412,8 @@ paths:
       x-endpoint-id: amsat_proxy
       x-cache-ttl: 300
       parameters:
-      - *id001
-      - &id002
+      - *id005
+      - &id006
         name: hours
         in: query
         schema:
@@ -519,7 +471,7 @@ paths:
       x-endpoint-id: amsat_proxy
       x-cache-ttl: 300
       parameters:
-      - *id002
+      - *id006
       responses:
         '200':
           description: The upstream document, unchanged.
@@ -597,8 +549,8 @@ paths:
       x-endpoint-id: amsat_proxy
       x-cache-ttl: 300
       parameters:
-      - *id001
-      - *id002
+      - *id005
+      - *id006
       responses:
         '200':
           description: The upstream document, unchanged.
@@ -1105,7 +1057,7 @@ paths:
                   value:
                     meta:
                       service: AzureOpenAPI for Satellite
-                      version: 4.1.1
+                      version: 5.0.0
                       api_version: v1
                       generated: '2026-10-28T12:00:00Z'
                       request_id: req_1a2b3c4d5e6f7a8b
@@ -1240,94 +1192,6 @@ paths:
               examples:
                 critical:
                   $ref: '#/components/examples/ProblemUpstreamUnavailable'
-  /satnogs/satellites:
-    get:
-      operationId: legacyListSatellites
-      summary: '[Deprecated] SatNOGS satellites, complete array (pre-v1)'
-      description: |
-        Deprecated alias of `/v1/satellites`, still served for the historical
-        script name `/satnogs_satellites_proxy.php`. Returns the complete
-        upstream array with no pagination, projection or envelope; use
-        `/v1/satellites` instead.
-      tags:
-      - Legacy
-      deprecated: true
-      x-endpoint-id: satnogs_satellites
-      x-cache-ttl: 21600
-      parameters: []
-      responses:
-        '200':
-          description: The complete upstream SatNOGS satellite array.
-          headers:
-            Link:
-              $ref: '#/components/headers/LinkSuccessorVersion'
-            Deprecation:
-              $ref: '#/components/headers/Deprecation'
-            Sunset:
-              $ref: '#/components/headers/Sunset'
-            X-Cache-Status:
-              $ref: '#/components/headers/XCacheStatus'
-            X-Request-Id:
-              $ref: '#/components/headers/XRequestId'
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Satellite'
-              examples:
-                complete:
-                  $ref: '#/components/examples/LegacySatelliteArray'
-        '304':
-          $ref: '#/components/responses/NotModified'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
-  /satnogs/transmitters:
-    get:
-      operationId: legacyListTransmitters
-      summary: '[Deprecated] SatNOGS transmitters, complete array (pre-v1)'
-      description: |
-        Deprecated alias of `/v1/transmitters`, still served for the historical
-        script name `/satnogs_transmitters_proxy.php`. Returns the complete
-        upstream array (about 4 MB) with no pagination or projection; use
-        `/v1/transmitters` instead.
-      tags:
-      - Legacy
-      deprecated: true
-      x-endpoint-id: satnogs_transmitters
-      x-cache-ttl: 21600
-      parameters: []
-      responses:
-        '200':
-          description: The complete upstream SatNOGS transmitter array.
-          headers:
-            Link:
-              $ref: '#/components/headers/LinkSuccessorVersion'
-            Deprecation:
-              $ref: '#/components/headers/Deprecation'
-            Sunset:
-              $ref: '#/components/headers/Sunset'
-            X-Cache-Status:
-              $ref: '#/components/headers/XCacheStatus'
-            X-Request-Id:
-              $ref: '#/components/headers/XRequestId'
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Transmitter'
-              examples:
-                complete:
-                  $ref: '#/components/examples/LegacyTransmitterArray'
-        '304':
-          $ref: '#/components/responses/NotModified'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
   /status:
     get:
       operationId: legacyGetStatus
@@ -1359,112 +1223,6 @@ paths:
               examples:
                 dashboard:
                   $ref: '#/components/examples/HealthDashboard'
-  /tle:
-    get:
-      operationId: legacyGetTle
-      summary: '[Deprecated] Merged TLE feed (pre-v1)'
-      description: |
-        Deprecated alias of `/v1/tle`, still served for the historical script
-        names `/tle_merge.php` and `/tle.php`. Returns merged TLE text only; use
-        `/v1/tle` for `format=json`, conditional requests and the envelope.
-      tags:
-      - Legacy
-      deprecated: true
-      x-endpoint-id: tle_merge
-      x-cache-ttl: 3600
-      parameters:
-      - $ref: '#/components/parameters/GroupParam'
-      - $ref: '#/components/parameters/NoradParam'
-      - $ref: '#/components/parameters/LimitParam'
-      - $ref: '#/components/parameters/MetaParam'
-      - $ref: '#/components/parameters/IncludeMetaParam'
-      responses:
-        '200':
-          description: Merged TLE text.
-          headers:
-            Link:
-              $ref: '#/components/headers/LinkSuccessorVersion'
-            Deprecation:
-              $ref: '#/components/headers/Deprecation'
-            Sunset:
-              $ref: '#/components/headers/Sunset'
-            ETag:
-              $ref: '#/components/headers/ETag'
-            X-Cache-Status:
-              $ref: '#/components/headers/XCacheStatus'
-            X-Request-Id:
-              $ref: '#/components/headers/XRequestId'
-          content:
-            text/plain:
-              schema:
-                type: string
-              examples:
-                merged:
-                  $ref: '#/components/examples/MergedTleText'
-        '304':
-          $ref: '#/components/responses/NotModified'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
-  /tle/{source}:
-    get:
-      operationId: legacyGetTleBySource
-      summary: '[Deprecated] Single-source TLE feed (pre-v1)'
-      description: |
-        Deprecated alias of `/v1/tle/{source}`, still served for the historical
-        script names `/tle_weather.php`, `/tle_amateur.php`, `/tle_amsat.php`
-        and `/tle_satnogs.php`.
-      tags:
-      - Legacy
-      deprecated: true
-      x-endpoint-ids:
-      - tle_weather
-      - tle_amateur
-      - tle_amsat
-      - tle_satnogs
-      x-cache-ttl: 3600
-      parameters:
-      - $ref: '#/components/parameters/SourceParam'
-      - $ref: '#/components/parameters/NoradParam'
-      - $ref: '#/components/parameters/LimitParam'
-      - $ref: '#/components/parameters/MetaParam'
-      - $ref: '#/components/parameters/IncludeMetaParam'
-      responses:
-        '200':
-          description: TLE text of one upstream document.
-          headers:
-            Link:
-              $ref: '#/components/headers/LinkSuccessorVersion'
-            Deprecation:
-              $ref: '#/components/headers/Deprecation'
-            Sunset:
-              $ref: '#/components/headers/Sunset'
-            X-Cache-Status:
-              $ref: '#/components/headers/XCacheStatus'
-            X-Request-Id:
-              $ref: '#/components/headers/XRequestId'
-          content:
-            text/plain:
-              schema:
-                type: string
-              examples:
-                amateur:
-                  $ref: '#/components/examples/SingleSourceTleText'
-        '304':
-          $ref: '#/components/responses/NotModified'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
 components:
   securitySchemes:
     adminBearer:
@@ -1996,7 +1754,7 @@ components:
       description: Running service version.
       schema:
         type: string
-      example: 4.1.1
+      example: 5.0.0
     XHealth:
       description: 'Aggregate health of the service: `ok`, `degraded` or `critical`. Sent on `/v1/health`,
         `/v1/health/ready` and `/v1/status`.'
@@ -2259,7 +2017,7 @@ components:
         version:
           type: string
           description: Service version.
-          example: 4.1.1
+          example: 5.0.0
         api_version:
           type: string
           description: Public API version prefix.
@@ -3288,7 +3046,7 @@ components:
           example: AzureOpenAPI for Satellite
         version:
           type: string
-          example: 4.1.1
+          example: 5.0.0
         api_version:
           type: string
           example: v1
@@ -3876,10 +3634,10 @@ components:
         service:
           type: string
           description: Service name and version.
-          example: AzureOpenAPI for Satellite v4.1.1
+          example: AzureOpenAPI for Satellite v5.0.0
         version:
           type: string
-          example: 4.1.1
+          example: 5.0.0
         api_version:
           type: string
           example: v1
@@ -3965,7 +3723,7 @@ components:
     MergedTleText:
       summary: Merged TLE text (three lines per satellite, `#` header)
       value: |
-        # AzureOpenAPI for Satellite v4.1.1
+        # AzureOpenAPI for Satellite v5.0.0
         # Generated: 2026-09-20T05:57:44Z
         # Satellites: 3
         # Cache TTL: 10800s
@@ -3987,7 +3745,7 @@ components:
     SingleSourceTleText:
       summary: CelesTrak Amateur TLE text
       value: |
-        # AzureOpenAPI for Satellite v4.1.1 - source: CelesTrak Amateur
+        # AzureOpenAPI for Satellite v5.0.0 - source: CelesTrak Amateur
         # Generated: 2026-09-20T05:57:46Z
         # Satellites: 3
         # Cache: HIT (ttl 10800s)
@@ -4007,7 +3765,7 @@ components:
       value:
         meta:
           service: AzureOpenAPI for Satellite
-          version: 4.1.1
+          version: 5.0.0
           api_version: v1
           generated: '2026-09-20T05:57:45Z'
           request_id: req_43492d7eec89ee04
@@ -4058,7 +3816,7 @@ components:
       value:
         meta:
           service: AzureOpenAPI for Satellite
-          version: 4.1.1
+          version: 5.0.0
           api_version: v1
           generated: '2026-09-20T05:57:47Z'
           request_id: req_ab1c252abc294c3d
@@ -4114,7 +3872,7 @@ components:
       value:
         meta:
           service: AzureOpenAPI for Satellite
-          version: 4.1.1
+          version: 5.0.0
           api_version: v1
           generated: '2026-09-20T05:57:48Z'
           request_id: req_b2c39d50e904dffa
@@ -4176,7 +3934,7 @@ components:
       value:
         meta:
           service: AzureOpenAPI for Satellite
-          version: 4.1.1
+          version: 5.0.0
           api_version: v1
           generated: '2026-09-20T05:57:49Z'
           request_id: req_b8285e86a79a7ede
@@ -4218,7 +3976,7 @@ components:
       value:
         meta:
           service: AzureOpenAPI for Satellite
-          version: 4.1.1
+          version: 5.0.0
           api_version: v1
           generated: '2026-09-20T05:57:52Z'
           request_id: req_38fbd9951cc25301
@@ -4227,7 +3985,7 @@ components:
         data:
           service:
             name: AzureOpenAPI for Satellite
-            version: 4.1.1
+            version: 5.0.0
             api_version: v1
             description: Unified TLE and satellite metadata proxy (CelesTrak, AMSAT, SatNOGS).
             homepage: https://satellite.api.authskin.xyz
@@ -4342,8 +4100,8 @@ components:
         overall: ok
         timestamp: 2026-09-20 05:57:50 UTC
         generated: '2026-09-20T05:57:50Z'
-        service: AzureOpenAPI for Satellite v4.1.1
-        version: 4.1.1
+        service: AzureOpenAPI for Satellite v5.0.0
+        version: 5.0.0
         api_version: v1
         uptime_seconds: 864213
         checks:
@@ -4434,8 +4192,8 @@ components:
         overall: degraded
         timestamp: 2026-09-20 05:57:50 UTC
         generated: '2026-09-20T05:57:50Z'
-        service: AzureOpenAPI for Satellite v4.1.1
-        version: 4.1.1
+        service: AzureOpenAPI for Satellite v5.0.0
+        version: 5.0.0
         api_version: v1
         uptime_seconds: 0
         checks:
@@ -4538,7 +4296,7 @@ components:
         <html lang="en">
           <head><meta charset="utf-8"><title>AzureOpenAPI for Satellite - status</title></head>
           <body>
-            <h1>AzureOpenAPI for Satellite 4.1.1</h1>
+            <h1>AzureOpenAPI for Satellite 5.0.0</h1>
             <p>status: <strong>ok</strong> | overall: ok | uptime: 10d 0h 3m</p>
             <table>
               <tr><th>cache</th><th>age</th><th>ttl</th><th>fresh</th></tr>
@@ -4552,7 +4310,7 @@ components:
       value:
         meta:
           service: AzureOpenAPI for Satellite
-          version: 4.1.1
+          version: 5.0.0
           api_version: v1
           generated: '2026-09-20T05:57:53Z'
           request_id: req_fd315bae61ef60ba
@@ -4616,7 +4374,7 @@ components:
       value:
         meta:
           service: AzureOpenAPI for Satellite
-          version: 4.1.1
+          version: 5.0.0
           api_version: v1
           generated: '2026-09-20T05:57:53Z'
           request_id: req_fd315bae61ef60ba

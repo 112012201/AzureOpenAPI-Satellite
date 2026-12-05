@@ -23,6 +23,50 @@ use SatApi\Tle\Parser;
  */
 final class Tle extends Base
 {
+    /**
+     * 新路径前缀（/v1/soi、/v1/eoi、/v1/esoi）把格式写在路径里，所以由这里
+     * 决定 OIF，再交给既有实现。格式段与源段顺序不敏感，缺省 omm。
+     */
+    private static $forcedOif = null;
+    /** @var string 2027-06-30，旧 /v1/tle* 的日落日 */
+    const SUNSET = 'Tue, 30 Jun 2027 00:00:00 GMT';
+
+    public static function modern(Request $request, array $params, array $route)
+    {
+        $formats = array('omm', 'csv', 'json', 'json-pretty', 'kvn', 'xml', 'tle');
+        $sources = array('weather', 'amateur', 'amsat', 'satnogs');
+        $format = null;
+        $source = null;
+        foreach (array('a', 'b') as $slot) {
+            $value = isset($params[$slot]) ? strtolower(trim((string) $params[$slot])) : '';
+            if ($value === '') {
+                continue;
+            }
+            if (in_array($value, $formats, true) && $format === null) {
+                $format = $value;
+            } elseif (in_array($value, $sources, true) && $source === null) {
+                $source = $value;
+            } else {
+                Problem::send(404, 'Not Found', 'Unknown path segment "' . $value . '". A format ('
+                    . implode(', ', $formats) . ') or a source (' . implode(', ', $sources) . ') is expected.',
+                    'not_found', array('parameter' => 'format'));
+            }
+        }
+        // 缺省 omm；json-pretty 就是带缩进的 json。
+        self::$forcedOif = $format === null ? 'omm' : ($format === 'json-pretty' ? 'json' : $format);
+        if ($format === 'json-pretty') {
+            $params['pretty'] = 'true';
+        }
+
+        if ($source !== null) {
+            $params['source'] = $source;
+            self::source($request, $params, $route);
+
+            return;
+        }
+        self::merged($request, $params, $route);
+    }
+
     public static function merged(Request $request, array $params, array $route)
     {
         $group = strtolower(trim((string) $request->param('group', 'all')));
@@ -79,6 +123,12 @@ final class Tle extends Base
         );
 
         $headers = self::cacheHeaders($cache, $ttl, $route);
+        // 旧 /v1/tle* 还在服务，但已经在日落日程上：2027-06-30 之后 410。
+        if (strpos($request->path(), '/v1/tle') === 0) {
+            $headers['Deprecation'] = 'true';
+            $headers['Sunset'] = self::SUNSET;
+            $headers['Link'] = '</v1/soi>; rel="successor-version"';
+        }
         $headers['Last-Modified'] = $lastModified;
 
         $deferred = self::deferred(isset($result['refresh']) ? $result['refresh'] : array());
@@ -122,7 +172,7 @@ final class Tle extends Base
                 (string) json_encode(
                     $ommRows,
                     JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
-                        | ($request->bool('pretty', false) ? JSON_PRETTY_PRINT : 0)
+                        | ((isset($params['pretty']) || $request->bool('pretty', false)) ? JSON_PRETTY_PRINT : 0)
                 ),
                 'application/json; charset=utf-8',
                 200,
@@ -197,6 +247,12 @@ final class Tle extends Base
         $lastModified = isset($result['cache']['stored_at']) ? (int) $result['cache']['stored_at'] : time() - (int) $result['cache']['age'];
 
         $headers = self::cacheHeaders($result['cache'], $ttl, $route);
+        // 旧 /v1/tle* 还在服务，但已经在日落日程上：2027-06-30 之后 410。
+        if (strpos($request->path(), '/v1/tle') === 0) {
+            $headers['Deprecation'] = 'true';
+            $headers['Sunset'] = self::SUNSET;
+            $headers['Link'] = '</v1/soi>; rel="successor-version"';
+        }
         $headers['Last-Modified'] = $lastModified;
         $deferred = self::deferred(isset($result['refresh']) ? array($result['refresh']) : array());
 
@@ -297,6 +353,11 @@ final class Tle extends Base
      */
     private static function resolveOif(Request $request)
     {
+        if (self::$forcedOif !== null) {
+            // 强制值与 `?OIF=` 走同一条归一化：`omm` 就是 `json`，否则
+            // 分支匹配不到 'omm' 会掉进最后的 TLE 文本。
+            return self::$forcedOif === 'omm' ? 'json' : self::$forcedOif;
+        }
         $raw = trim((string) $request->param('OIF', ''));
         if ($raw === '') {
             return null;

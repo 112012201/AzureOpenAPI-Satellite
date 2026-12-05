@@ -43,6 +43,22 @@ final class Router
             return;
         }
 
+        // /tle 与 /satnogs 这一族历史地址正式终止。410 而不是 404：404 说
+        // "这里从来没有过"，410 说"有过、已经永久移除"——对还在轮询的客户端
+        // 是两种完全不同的信号。
+        if (preg_match('#^/(tle|satnogs)(/|$)#', $request->path())
+            || preg_match('#^/(tle_[a-z_]+|satnogs_[a-z_]+)[.]php$#', $request->path())) {
+            Problem::send(
+                410,
+                'Gone',
+                'This legacy address was retired. Use /v1/soi (or /v1/eoi, /v1/esoi) instead; '
+                    . 'the format goes in the path: /v1/soi/omm, /v1/soi/tle, /v1/soi/csv, ...',
+                'gone',
+                array(),
+                array('Link' => '</v1/soi>; rel="successor-version"')
+            );
+        }
+
         if ($legacyRoute === null) {
             // The historical .php shims require index.php, which dispatches
             // without an explicit route id; recover it from the request path.
@@ -254,6 +270,9 @@ final class Router
             // ---------- v1 ----------
             array('pattern' => '#^/v1/consent/status$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($consent, 'status'), 'endpoint' => 'consent_status'),
             array('pattern' => '#^/v1/consent/verify-pow$#', 'methods' => array('POST'), 'handler' => array($consent, 'verifyPow'), 'endpoint' => 'consent_verify_pow'),
+            // 新主前缀：/v1/soi、/v1/eoi、/v1/esoi，三者等价，大小写不敏感。
+            // 第二段可以是格式也可以是源，顺序不敏感；都不给就是 omm。
+            array('pattern' => '#^/v1/(?i:soi|eoi|esoi)(?:/(?<a>[a-z][a-z-]*))?(?:/(?<b>[a-z][a-z-]*))?$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($tle, 'modern'), 'endpoint' => 'tle_modern', 'bucket' => 'tle'),
             array('pattern' => '#^/v1/tle$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($tle, 'merged'), 'endpoint' => 'tle_merge', 'text' => true, 'bucket' => 'tle'),
             // AMSAT's own API, proxied read-only. One route, one allowlist:
             // /v1/amsat/catalog -> status.amsat.org/api/v1/catalog.php

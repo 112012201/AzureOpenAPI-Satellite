@@ -9,6 +9,24 @@ after `-` would be a pre-release.
 
 ## [Unreleased]
 
+## [5.0.0] — 2026-12-05
+
+### Breaking
+
+- The orbit feed moved from `/v1/tle` to `/v1/soi`. `/v1/eoi` and `/v1/esoi`
+  are equivalent aliases; all three are case-insensitive.
+- The output format is a path segment, not `OIF`: `/v1/soi/omm`, `/csv`, `/json`,
+  `/json-pretty`, `/kvn`, `/xml`, `/tle`. Bare `/v1/soi` returns OMM. A format
+  and a source may share the path in either order.
+- `/tle`, `/tle/{source}`, `/satnogs/*` and their `.php` shims are retired and
+  answer `410 Gone` with `Link: </v1/soi>; rel="successor-version"`.
+
+### Deprecated
+
+- `/v1/tle` and `/v1/tle/{source}` keep serving until 2027-06-30 with
+  `Deprecation: true` and `Sunset: Tue, 30 Jun 2027 00:00:00 GMT`.
+
+
 ## [4.1.1] — 2026-12-05
 
 ### Changed
