@@ -1345,7 +1345,9 @@ T::truthy(strpos($consentJs, 'boot--full') === false, 'the script does not add a
 
 // --- the bar is filled by a pixel length, as the reference does -------------
 T::truthy((bool) preg_match('#\\.boot__progressBar\\s*\\{[^}]*height:\\s*var\\(--boot-progress-px#s', $loaderRules), 'the rail is filled by a pixel length');
-T::truthy((bool) preg_match('#\\.boot__progressText\\s*\\{[^}]*top:\\s*var\\(--boot-progress-px#s', $loaderRules), 'the readout is positioned by the same value, so it rides the fill');
+// 读数不再全程跟随：路径是「停 → 跟随 → 停」，CSS 取 JS 映射后的 --boot-text-y。
+T::truthy((bool) preg_match('#[.]boot__progressText\s*\{[^}]*top:\s*max\(var\(--boot-text-y#s', $loaderRules), 'the readout is positioned by the mapped progress value');
+T::truthy(strpos($consentJs, '--boot-text-y') !== false, 'the stop-follow-stop mapping lives in the script');
 T::truthy((bool) preg_match("#documentElement\\.style\\.setProperty\\('--boot-progress-px'#", $consentJs), 'the script writes that length');
 // It must go to the ROOT: the backdrop is a sibling of the rail, and a custom property only
 // inherits downward, so writing it to the rail left the backdrop reading the fallback.
