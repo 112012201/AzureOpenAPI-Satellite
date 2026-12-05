@@ -321,3 +321,114 @@ html:not(.is-booted) body:has(.boot) > *:not(.boot) {
   font-display: swap;
   src: local("Highway Gothic Expanded"), url("/assets/fonts/HWYGEXPD.woff2") format("woff2");
 }
+
+/* ==========================================================================
+   中文字面按需加载（unicode-range 分片，2026-12-05）
+
+   整字重 8.4 MB，切 12 片后每片 200–350 KB，浏览器只下载当前页面真正用到的
+   那几片；片外的字形继续走系统栈。这就是“按需”：不是一次拉全，而是用到才拉。
+   ========================================================================== */
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+4E00-54D4;
+  src: url("/assets/fonts/sc/sc-00.woff2") format("woff2");
+}
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+54D5-5BA9;
+  src: url("/assets/fonts/sc/sc-01.woff2") format("woff2");
+}
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+5BAA-627E;
+  src: url("/assets/fonts/sc/sc-02.woff2") format("woff2");
+}
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+627F-6953;
+  src: url("/assets/fonts/sc/sc-03.woff2") format("woff2");
+}
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+6954-7028;
+  src: url("/assets/fonts/sc/sc-04.woff2") format("woff2");
+}
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+7029-76FD;
+  src: url("/assets/fonts/sc/sc-05.woff2") format("woff2");
+}
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+76FE-7DD2;
+  src: url("/assets/fonts/sc/sc-06.woff2") format("woff2");
+}
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+7DD3-84A7;
+  src: url("/assets/fonts/sc/sc-07.woff2") format("woff2");
+}
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+84A8-8B7C;
+  src: url("/assets/fonts/sc/sc-08.woff2") format("woff2");
+}
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+8B7D-9251;
+  src: url("/assets/fonts/sc/sc-09.woff2") format("woff2");
+}
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+9252-9926;
+  src: url("/assets/fonts/sc/sc-10.woff2") format("woff2");
+}
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+9927-9FFF;
+  src: url("/assets/fonts/sc/sc-11.woff2") format("woff2");
+}
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+3000-303F, U+FF00-FFEF, U+2010-201F;
+  src: url("/assets/fonts/sc/sc-punct.woff2") format("woff2");
+}
