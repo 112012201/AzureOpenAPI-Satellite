@@ -472,7 +472,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   background: linear-gradient(180deg,
     var(--primary),
     color-mix(in oklab, var(--primary) 78%, #fff));
-  transition: height 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  /* 速度曲线在 JS 里（四段贝塞尔），这里只做插值：恒等曲线的贝塞尔 */
+  transition: height 120ms cubic-bezier(0, 0, 1, 1);
 }
 
 /* The readout rides the top of the filled part, as the reference positions it. */
@@ -812,7 +813,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
     background: linear-gradient(90deg,
       var(--primary),
       color-mix(in oklab, var(--primary) 78%, #fff));
-    transition: width 520ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: width 120ms cubic-bezier(0, 0, 1, 1);
   }
   /* 读数在条的**上方**（条贴底，放下面会出屏），横向跟随填充边缘移动。 */
   .boot__progressText {
