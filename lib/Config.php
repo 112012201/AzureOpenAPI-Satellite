@@ -37,7 +37,7 @@ final class Config
             'service' => array(
                 'name'        => 'AzureOpenAPI for Satellite',
                 'slug'        => 'azureopenapi-for-satellite',
-                'version'     => '3.3.1+ra',
+                'version'     => '3.4.0+ra',
                 'api_version' => 'v1',
                 'description' => 'Unified TLE and satellite metadata proxy (CelesTrak, AMSAT, SatNOGS).',
                 // The official site of the operator, not the API hostname. It is where
@@ -315,7 +315,7 @@ final class Config
             ),
 
             'http' => array(
-                'user_agent'  => 'AzureOpenAPI-for-Satellite/3.3.1+ra (+https://satellite.api.authskin.xyz)',
+                'user_agent'  => 'AzureOpenAPI-for-Satellite/3.4.0+ra (+https://satellite.api.authskin.xyz)',
                 'verify_tls'  => true,
                 'ca_bundle'   => '',
                 'retries'     => 2,

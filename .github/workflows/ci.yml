@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: curl, mbstring, json, openssl
+          coverage: none
+
+      - name: Syntax check every PHP file
+        run: |
+          find . -name '*.php' \
+            -not -path './assets/vendor/*' \
+            -not -path './data/*' \
+            -print0 | xargs -0 -n1 -P4 php -l > /dev/null
+
+      - name: Test suite
+        run: php tests/run.php
+
+      - name: OpenAPI contract
+        run: python3 bin/check-openapi-strict.py openapi.yaml

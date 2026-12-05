@@ -309,6 +309,42 @@ final class System extends Base
             $overall = 'degraded';
         }
 
+        /*
+         * 缓存新鲜度告警。
+         *
+         * `fresh` 只回答"是否超过 TTL"；这一次线上真的出现过缓存陈旧 18 天而没人发现
+         * （warmup 的日志写不进去，整轮失败，但 /v1/health 仍然只说 degraded）。
+         * 所以再加一条：超过 max(2×TTL, 24h) 就算 `cache_stale` 告警，并在响应里
+         * 给出具体是哪个源、旧到什么程度。
+         *
+         * 这里是**数据**，不是值班电话：调用方（监控脚本 / 面板 / 人）读 alerts 自己决定
+         * 怎么响。项目不替用户发告警。
+         */
+        $alerts = array();
+        $staleSources = array();
+        foreach ($cacheFiles as $cacheName => $cacheEntry) {
+            if (empty($cacheEntry['exists']) || (int) $cacheEntry['ttl'] <= 0) {
+                continue;
+            }
+            $limit = max(2 * (int) $cacheEntry['ttl'], 86400);
+            if ((int) $cacheEntry['age_seconds'] > $limit) {
+                $staleSources[] = array(
+                    'source'      => $cacheName,
+                    'age_seconds' => (int) $cacheEntry['age_seconds'],
+                    'ttl'         => (int) $cacheEntry['ttl'],
+                );
+            }
+        }
+        if ($staleSources) {
+            $alerts[] = array(
+                'level'   => 'warning',
+                'code'    => 'cache_stale',
+                'message' => count($staleSources) . ' cache(s) have been stale well past their TTL; '
+                    . 'the refresh cron is not landing.',
+                'sources' => $staleSources,
+            );
+        }
+
         $maintenance = self::maintenanceSummary();
 
         return array(
@@ -331,6 +367,7 @@ final class System extends Base
                 'cache_files' => $cacheFiles,
                 'maintenance' => $maintenance,
             ),
+            'alerts'    => $alerts,
             'metrics'   => array(
                 'totals'    => $upstreams['totals'],
                 'endpoints' => $upstreams['endpoints'],
