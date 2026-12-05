@@ -122,7 +122,7 @@ final class Repository
                                     'url'    => (string) $source['url_base'] . '&FORMAT=' . $format,
                                     'parser' => $parsers[$format],
                                     'accept' => $format === 'tle' ? 'text/plain' : 'application/json, text/plain',
-                                    'timeout' => 20,
+                                    'timeout' => 45,
                                 );
                             }
                         }
@@ -137,7 +137,16 @@ final class Repository
 
                         $result = array('ok' => false, 'error' => 'no attempt', 'ms' => 0);
                         $parsed = array();
+                        // 整条链要有总预算：每个编码 45 秒是上限，但四个编码全超时
+                        // 就是 3 分钟，而 TLE 本身还要 50 秒左右。超过预算就不再试
+                        // 别的 OMM 编码，直接走最后那一档（TLE）。
+                        $deadline = microtime(true) + 150;
+                        $lastAttempt = $attempts[count($attempts) - 1];
                         foreach ($attempts as $attempt) {
+                            if (microtime(true) > $deadline && $attempt !== $lastAttempt) {
+                                Logger::warning('source_format_budget', array('source' => $id, 'skipped_to' => $lastAttempt['parser']));
+                                continue;
+                            }
                             $options = array('accept' => $attempt['accept']);
                             if (!empty($attempt['timeout'])) {
                                 $options['timeout'] = (int) $attempt['timeout'];

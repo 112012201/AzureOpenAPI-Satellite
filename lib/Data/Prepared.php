@@ -325,7 +325,7 @@ final class Prepared
             $epochIso = gmdate('Y-m-d\TH:i:s\Z', $epochUnix);
         }
 
-        return array(
+        $clean = array(
             'norad_id'    => $norad,
             'name'        => $name,
             'line1'       => $line1,
@@ -336,6 +336,15 @@ final class Prepared
             'checksum_ok' => isset($record['checksum_ok']) ? (bool) $record['checksum_ok'] : true,
             'orbit'       => self::orbit($line1, $line2),
         );
+
+        // 上游的原始 OMM 必须跟着记录走。这里是**重建**记录，不是原地修改：
+        // 不显式搬过去，它就在这一步被丢掉，而 OIF=json/csv/xml 会安静地退回
+        // 由 TLE 反推 —— 输出看起来正常，精度却是被截断过一次的。
+        if (isset($record['omm']) && is_array($record['omm']) && $record['omm'] !== array()) {
+            $clean['omm'] = $record['omm'];
+        }
+
+        return $clean;
     }
 
     /**
