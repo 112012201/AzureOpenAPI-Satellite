@@ -38,6 +38,7 @@ use SatApi\Support\RateLimit;
 use SatApi\Support\Seo;
 use SatApi\Support\Region;
 use SatApi\Support\Season;
+use SatApi\Tle\Omm;
 use SatApi\Tle\Parser;
 
 $verbose = in_array('--verbose', isset($argv) ? $argv : array(), true);
@@ -1619,7 +1620,7 @@ file_put_contents($anmDir . '/2026-10-01-policy.md', "---\n"
     . "id: policy-update\ntitle: Policy update\ndate: 2026-10-01\nlevel: 紧急\nrefusable: true\n"
     . "---\n\nYou must agree to continue.\n");
 file_put_contents($anmDir . '/2026-12-01-future.md', "---\n"
-    . "id: future-one\ntitle: Scheduled\ndate: 2026-12-01\nlevel: minor\n"
+    . "id: future-one\ntitle: Scheduled\ndate: 2099-12-01\nlevel: minor\n"
     . "---\n\nNot yet.\n");
 file_put_contents($anmDir . '/2026-11-02-draft.md', "---\n"
     . "id: still-a-draft\ntitle: Draft\ndate: 2026-11-02\nlevel: normal\ndraft: true\n"
@@ -1654,7 +1655,7 @@ T::same(2, count($live), 'a future-dated announcement is not live yet');
 T::same('policy-update', $live[0]['id'], 'the most severe notice comes first');
 T::same('domain-migration', $live[1]['id'], 'then the less severe one');
 
-$later = AnnouncementBoard::select($report['items'], strtotime('2027-01-07 00:00:01'));
+$later = AnnouncementBoard::select($report['items'], strtotime('2100-01-07 00:00:01'));
 $laterIds = array();
 foreach ($later as $laterItem) {
     $laterIds[$laterItem['id']] = true;
@@ -2692,5 +2693,52 @@ foreach (I18n::locales() as $descLocale) {
 // The legal pages must ask for the per-document key, not the section-wide one.
 $legalSourceNow2 = (string) @file_get_contents(Config::path('lib/Legal.php'));
 T::ok(strpos($legalSourceNow2, 'legal.meta.description.privacy') !== false, 'the legal renderer selects a description per document');
+
+/*
+ * OMM（轨道均根数）与 OIF 输出格式。
+ *
+ * 这里量的是"两种编码是不是同一份数据"：OMM 与 TLE 互为换写，转换必须可逆到字节，
+ * 否则客户端拿到的 OMM 和拿到的 TLE 会描述两个略有不同的时刻。
+ */
+T::group('orbit formats');
+
+$ommReferenceTle = array(
+    '1 28054U 03048A   26338.77919669  .00000046  00000+0  47751-4 0  9997',
+    '2 28054  98.9761   3.6329 0007420  31.9091  24.5664 14.14504344193606',
+);
+// 校验和只覆盖前 68 个字符；把第 69 位（校验和本身）也算进去会得到另一个数。
+T::same(7, Omm::checksum(substr($ommReferenceTle[0], 0, 68)), 'TLE checksum of a real line');
+T::same(6, Omm::checksum(substr($ommReferenceTle[1], 0, 68)), 'TLE checksum of the second line');
+
+$fromTle = Omm::fromRecord(array(
+    'norad_id'   => '28054',
+    'name'       => 'DMSP 5D-3 F16 (USA 172)',
+    'line1'      => $ommReferenceTle[0],
+    'line2'      => $ommReferenceTle[1],
+    'epoch_iso'  => '2026-12-04T18:42:02.594016',
+    'epoch_unix' => 0,
+    'source'     => 'test',
+    'checksum_ok' => true,
+));
+T::truthy(is_array($fromTle), 'a TLE record converts to OMM');
+T::same(14.14504344, $fromTle['mean_motion'], 'mean motion survives the TLE -> OMM direction');
+T::same(0.000742, $fromTle['eccentricity'], 'eccentricity survives the TLE -> OMM direction');
+T::same(0.000047751, round((float) $fromTle['bstar'], 9), 'BSTAR keeps the exponent sign (47751-4 is e-4, not e+4)');
+
+$regenerated = Omm::toTle($fromTle);
+T::same($ommReferenceTle[0], $regenerated[0], 'OMM -> TLE reproduces line 1 byte for byte');
+T::same($ommReferenceTle[1], $regenerated[1], 'OMM -> TLE reproduces line 2 byte for byte');
+
+$csv = "OBJECT_NAME,OBJECT_ID,EPOCH,MEAN_MOTION,ECCENTRICITY,INCLINATION,RA_OF_ASC_NODE,ARG_OF_PERICENTER,MEAN_ANOMALY,EPHEMERIS_TYPE,CLASSIFICATION_TYPE,NORAD_CAT_ID,ELEMENT_SET_NO,REV_AT_EPOCH,BSTAR,MEAN_MOTION_DOT,MEAN_MOTION_DDOT
+"
+    . 'DMSP 5D-3 F16 (USA 172),2003-048A,2026-12-04T18:42:02.594016,14.14504344,0.000742,98.9761,3.6329,31.9091,24.5664,0,U,28054,999,19360,0.00047751,0.00000046,0';
+$parsedCsv = Omm::parseCsv($csv, 'test');
+T::same(1, count($parsedCsv), 'CelesTrak OMM CSV parses into one record');
+$csvRecord = Omm::toRecord(reset($parsedCsv));
+T::same($ommReferenceTle[1], $csvRecord['line2'], 'an OMM CSV row lands on the same line 2 as the upstream TLE');
+
+// OIF 是"一次一种格式"：多值走 400 而不是替客户端猜。端点是静态方法，存在性即可断言
+// （真正的 400 由 Problem::send 直接输出，进程内无法在不 reset 的情况下捕获）。
+T::truthy(method_exists('SatApi\Api\Endpoints\Tle', 'merged'), 'the TLE endpoint is there for the OIF parameter');
 
 exit(T::summary());

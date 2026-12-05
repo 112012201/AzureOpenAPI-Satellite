@@ -9,6 +9,7 @@ use SatApi\Http\Request;
 use SatApi\Http\Response;
 use SatApi\Support\Maintenance;
 use SatApi\Support\Problem;
+use SatApi\Tle\Omm;
 use SatApi\Tle\Parser;
 
 /**
@@ -44,7 +45,7 @@ final class Tle extends Base
 
         Maintenance::enforce('tle_merge', $request);
 
-        $format = self::resolveFormat($request);
+        $oif = self::resolveOif($request);
         $result = Repository::merged();
 
         if (empty($result['data'])) {
@@ -82,7 +83,39 @@ final class Tle extends Base
 
         $deferred = self::deferred(isset($result['refresh']) ? $result['refresh'] : array());
 
-        if ($format === 'json') {
+        // OIF 未给时退回旧的 `format` 语义（json/text），保持向后兼容。
+        if ($oif === null) {
+            $oif = self::resolveFormat($request) === 'json' ? 'json' : 'tle';
+        }
+
+        if ($oif === 'kvn') {
+            $headers['ETag'] = self::etag(array('v' => Config::get('service.version'), 'oif' => 'kvn', 'stamp' => $lastModified, 'data' => $records));
+            Response::raw(
+                Omm::toKvn($records, self::textHeader($request, $route, $result, $ttl, $lastModified)),
+                'text/plain; charset=utf-8',
+                200,
+                $headers,
+                $deferred
+            );
+
+            return;
+        }
+
+        if ($oif === 'omm') {
+            $ommRows = Omm::toJson($records);
+            $headers['ETag'] = self::etag(array('v' => Config::get('service.version'), 'oif' => 'omm', 'stamp' => $lastModified, 'data' => $ommRows));
+            Response::raw(
+                (string) json_encode($ommRows, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                'application/json; charset=utf-8',
+                200,
+                $headers,
+                $deferred
+            );
+
+            return;
+        }
+
+        if ($oif === 'json') {
             $meta = self::envelopeMeta($request, array(
                 'count'    => count($records),
                 'sources'  => self::publicSources($result['sources']),
@@ -114,7 +147,7 @@ final class Tle extends Base
 
         Maintenance::enforce('tle_' . $id, $request);
 
-        $format = self::resolveFormat($request);
+        $oif = self::resolveOif($request);
         $result = Repository::source($id);
         $source = Config::source($id);
 
@@ -149,7 +182,26 @@ final class Tle extends Base
         $headers['Last-Modified'] = $lastModified;
         $deferred = self::deferred(isset($result['refresh']) ? array($result['refresh']) : array());
 
-        if ($format === 'json') {
+        if ($oif === null) {
+            $oif = self::resolveFormat($request) === 'json' ? 'json' : 'tle';
+        }
+
+        if ($oif === 'kvn') {
+            $headers['ETag'] = self::etag(array('v' => Config::get('service.version'), 'oif' => 'kvn', 'source' => $id, 'stamp' => $lastModified, 'data' => $records));
+            Response::raw(Omm::toKvn($records, self::textHeader($request, $route, $result, $ttl, $lastModified)), 'text/plain; charset=utf-8', 200, $headers, $deferred);
+
+            return;
+        }
+
+        if ($oif === 'omm') {
+            $ommRows = Omm::toJson($records);
+            $headers['ETag'] = self::etag(array('v' => Config::get('service.version'), 'oif' => 'omm', 'source' => $id, 'stamp' => $lastModified, 'data' => $ommRows));
+            Response::raw((string) json_encode($ommRows, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 'application/json; charset=utf-8', 200, $headers, $deferred);
+
+            return;
+        }
+
+        if ($oif === 'json') {
             $meta = self::envelopeMeta($request, array(
                 'count'   => count($records),
                 'source'  => array(
@@ -194,6 +246,54 @@ final class Tle extends Base
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
+
+    /**
+     * Orbit Information Format：`?OIF=tle|kvn|omm|json`。
+     *
+     * 一次只能选一种。传多个（`?OIF=json,tle`）直接 400 —— 一个响应体里同时放两种
+     * 表示，会让"这条响应是什么"取决于客户端怎么解析，而不是 URL。
+     *
+     * 返回 null 表示"没给这个参数"，调用方回落到旧的 `format=` 语义。
+     *
+     * @return string|null 'tle'|'kvn'|'omm'|'json'，或 null
+     */
+    private static function resolveOif(Request $request)
+    {
+        $raw = trim((string) $request->param('OIF', ''));
+        if ($raw === '') {
+            return null;
+        }
+        $parts = array_values(array_filter(array_map(
+            static function ($part) {
+                return strtolower(trim($part));
+            },
+            explode(',', $raw)
+        ), static function ($part) {
+            return $part !== '';
+        }));
+        if (count($parts) !== 1) {
+            Problem::send(
+                400,
+                'Bad Request',
+                'OIF accepts exactly one value: tle, kvn, omm or json. '
+                    . 'Asking for several at once is rejected rather than guessed.',
+                'bad_request',
+                array('parameter' => 'OIF')
+            );
+        }
+        $value = $parts[0];
+        if (!in_array($value, array('tle', 'kvn', 'omm', 'json'), true)) {
+            Problem::send(
+                400,
+                'Bad Request',
+                'Unknown OIF "' . $raw . '". Valid values: tle, kvn, omm, json.',
+                'bad_request',
+                array('parameter' => 'OIF')
+            );
+        }
+
+        return $value;
+    }
 
     private static function resolveFormat(Request $request)
     {

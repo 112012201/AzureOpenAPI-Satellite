@@ -636,6 +636,11 @@ final class Config
                 'weather' => array(
                     'label'   => 'CelesTrak Weather',
                     'url'     => 'https://celestrak.org/NORAD/elements/gp.php?GROUP=weather&FORMAT=tle',
+                    // OMM 优先：同样的平均根数，但小数位不受 TLE 定宽格式限制
+                    // （偏心率 7 位、平运动 8 位）。取不到再回落到上面的 TLE 地址。
+                    // `url_omm` 是**同一个数据集的另一种编码**，不是第二个数据源。
+                    'url_omm' => 'https://celestrak.org/NORAD/elements/gp.php?GROUP=weather&FORMAT=omm',
+                    'parser_omm' => 'omm-csv',
                     'ttl'     => 10800,
                     'parser'  => 'tle-text',
                     'accept'  => 'text/plain',
@@ -644,6 +649,8 @@ final class Config
                 'amateur' => array(
                     'label'   => 'CelesTrak Amateur',
                     'url'     => 'https://celestrak.org/NORAD/elements/gp.php?GROUP=amateur&FORMAT=tle',
+                    'url_omm' => 'https://celestrak.org/NORAD/elements/gp.php?GROUP=amateur&FORMAT=omm',
+                    'parser_omm' => 'omm-csv',
                     'ttl'     => 10800,
                     'parser'  => 'tle-text',
                     'accept'  => 'text/plain',

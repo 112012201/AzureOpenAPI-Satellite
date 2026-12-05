@@ -2,9 +2,11 @@
 
 namespace SatApi\Api\Endpoints;
 
+use SatApi\Cache\Store;
 use SatApi\Config;
 use SatApi\Data\Collection;
 use SatApi\Data\Repository;
+use SatApi\Http\Client;
 use SatApi\Http\Request;
 use SatApi\Http\Response;
 use SatApi\Support\Maintenance;
@@ -57,6 +59,25 @@ final class Catalog extends Base
         }
 
         $source = Config::source($datasetId);
+
+        /*
+         * `?raw=true` —— 上游原样透传。
+         *
+         * 参考的是旧版 API 的行为：那时候这几个端点就是转发上游的 JSON，没有外层
+         * envelope、没有分页、没有字段裁剪。今天把这些都加上之后，"拿到上游到底
+         * 回了什么"反而做不到了 —— 排查上游字段变化、或者客户端本来就要自己处理
+         * 分页时，需要一条不做任何加工的路。
+         *
+         * 语义是**整条路径透传**：raw=true 时 page/per_page/fields/search/sort 全部
+         * 忽略（不做半套：既分页又不给 meta，会让客户端无法判断是否还有下一页）。
+         * 仍然走 300 秒缓存，否则这条路径会成为打到上游的旁路。
+         */
+        if ($request->bool('raw', false)) {
+            self::serveRaw($datasetId, $source, $request);
+
+            return;
+        }
+
         $result = Repository::dataset($datasetId);
 
         if (empty($result['data'])) {
@@ -170,6 +191,52 @@ final class Catalog extends Base
         ));
 
         self::respondData($request, $rows, $meta, 200, $headers, $deferred);
+    }
+
+    /**
+     * 上游响应原样返回：不包 meta、不分页、不裁字段。
+     *
+     * 缓存 300 秒是刻意的：raw 是一条排查/迁移用途的路径，不应该变成绕过缓存的
+     * 打点方式；但也不能太长，否则"上游刚变的字段"看不到。
+     *
+     * @param string $datasetId
+     * @param array  $source
+     * @param Request $request
+     */
+    private static function serveRaw($datasetId, array $source, Request $request)
+    {
+        $key = 'raw:' . $datasetId;
+        // Store::read() 返回的是条目（value/age/…），不是裸值；直接 (string)
+        // 一个数组会得到字面量 "Array" —— 实测第一版返回了 5 个字节。
+        $entry = Store::read($key, 'raw');
+        $body = is_array($entry) && array_key_exists('value', $entry) ? (string) $entry['value'] : '';
+        if ($body === '') {
+            $result = Client::get((string) $source['url'], array('accept' => 'application/json', 'timeout' => 30));
+            if (!$result['ok']) {
+                Problem::send(
+                    503,
+                    'Service Unavailable',
+                    'Raw passthrough could not reach upstream: ' . $result['error'],
+                    'upstream_unavailable',
+                    array('source' => $datasetId)
+                );
+            }
+            $body = (string) $result['body'];
+            Store::write($key, $body, 300, 'raw');
+        }
+
+        Response::raw(
+            (string) $body,
+            'application/json; charset=utf-8',
+            200,
+            array(
+                'Cache-Control' => 'public, max-age=300',
+                // 上游原件是"未加工"的，客户端要自己判断分页；这一点写进头里，
+                // 免得读的人以为 envelope 丢了。
+                'X-Raw-Upstream' => 'true',
+                'Vary'           => 'Accept-Encoding',
+            )
+        );
     }
 
     /**

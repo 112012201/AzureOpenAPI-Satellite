@@ -8,6 +8,7 @@ use SatApi\Config;
 use SatApi\Http\Client;
 use SatApi\Logger;
 use SatApi\Support\Metrics;
+use SatApi\Tle\Omm;
 use SatApi\Tle\Parser;
 
 /**
@@ -96,11 +97,44 @@ final class Repository
                     $primaryError = '';
 
                     if (!SourceMerge::inCooldown($id)) {
-                        $result = Client::get($source['url'], array('accept' => isset($source['accept']) ? $source['accept'] : ''));
-                        Metrics::upstream($id, $result['ok'], $result['ms'], $result['error']);
+                        /*
+                         * 先试 OMM，再回落 TLE。
+                         *
+                         * `url_omm` 是同一个数据集的另一种编码（CelesTrak 的 FORMAT=omm），
+                         * 精度更高：小数位不受 TLE 定宽格式限制。取不到（超时、格式变了、
+                         * 返回空）就按原地址取 TLE —— 两个编码是替换关系，不是主备数据源，
+                         * 所以不做 SourceMerge 的补数逻辑，只做"编码回落"。
+                         */
+                        $attempts = array();
+                        if (!empty($source['url_omm'])) {
+                            $attempts[] = array(
+                                'url'    => (string) $source['url_omm'],
+                                'parser' => isset($source['parser_omm']) ? (string) $source['parser_omm'] : 'omm-csv',
+                                'accept' => 'text/csv, application/json',
+                            );
+                        }
+                        $attempts[] = array(
+                            'url'    => (string) $source['url'],
+                            'parser' => isset($source['parser']) ? (string) $source['parser'] : 'tle-text',
+                            'accept' => isset($source['accept']) ? (string) $source['accept'] : '',
+                        );
+
+                        $result = array('ok' => false, 'error' => 'no attempt', 'ms' => 0);
+                        $parsed = array();
+                        foreach ($attempts as $attempt) {
+                            $result = Client::get($attempt['url'], array('accept' => $attempt['accept']));
+                            Metrics::upstream($id, $result['ok'], $result['ms'], $result['error']);
+                            if (!$result['ok']) {
+                                continue;
+                            }
+                            $parsed = self::parse($id, $source, $result['body'], $attempt['parser']);
+                            if (!empty($parsed)) {
+                                Logger::debug('source_encoding', array('source' => $id, 'parser' => $attempt['parser']));
+                                break;
+                            }
+                        }
 
                         if ($result['ok']) {
-                            $parsed = self::parse($id, $source, $result['body']);
                             if (!empty($parsed)) {
                                 // A source that suddenly returns a fraction of its
                                 // usual count is damaged, not authoritative.
@@ -237,12 +271,18 @@ final class Repository
         );
     }
 
-    private static function parse($id, array $source, $body)
+    private static function parse($id, array $source, $body, $parserOverride = null)
     {
-        $parser = isset($source['parser']) ? $source['parser'] : 'tle-text';
+        $parser = $parserOverride !== null
+            ? (string) $parserOverride
+            : (isset($source['parser']) ? $source['parser'] : 'tle-text');
         switch ($parser) {
             case 'satnogs-json':
                 return Parser::parseSatnogsJson($body, $id);
+            case 'omm-csv':
+                return self::ommRecords(Omm::parseCsv($body, $id));
+            case 'omm-json':
+                return self::ommRecords(Omm::parseJson($body, $id));
             case 'tle-text':
             default:
                 $records = Parser::parseText($body, $id);
@@ -253,6 +293,28 @@ final class Repository
 
                 return $records;
         }
+    }
+
+    /**
+     * OMM 数组 → 站内记录。
+     *
+     * 这一步是"入口收 OMM"的落点：记录仍然带 TLE 两行（整条管线按两行文本建立），
+     * 但 `omm` 原件跟着记录走，输出 OMM 时直接用它，不经过 TLE 的截断。
+     *
+     * @param array<string,array> $omms
+     * @return array<int,array>
+     */
+    private static function ommRecords(array $omms)
+    {
+        $records = array();
+        foreach ($omms as $omm) {
+            $record = Omm::toRecord($omm);
+            if ($record !== null) {
+                $records[] = $record;
+            }
+        }
+
+        return $records;
     }
 
     /**
