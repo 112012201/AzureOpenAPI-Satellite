@@ -445,6 +445,26 @@
     if (figure) { figure.textContent = String(Math.floor(value)); }
     document.documentElement.style.setProperty('--boot-progress-px', (value / 100 * height) + 'px');
     document.documentElement.style.setProperty('--boot-progress', String(value / 100));
+
+    /*
+     * 读数的行进路径是「停 → 跟随 → 停」，不是全程跟随：
+     *   0–15%   条自己在跑，读数停在起点；
+     *   15–85%  读数跟着填充边缘走；
+     *   85–100% 读数停住，等条自己跑到 100%。
+     * 这样起手和收尾都有停顿，中间才是跟随——全程跟随会让读数一上来就窜出去。
+     */
+    var share = Math.min(1, Math.max(0, (value / 100 - 0.15) / 0.70));
+    var text = document.querySelector('.boot__progressText');
+    var portrait = window.matchMedia('(max-width: 640px)').matches;
+    if (portrait) {
+      var pad = Math.max(16, window.innerWidth * 0.06);
+      var travel = Math.max(0, window.innerWidth - pad * 2 - (text ? text.offsetWidth : 0));
+      document.documentElement.style.setProperty('--boot-text-x', Math.round(pad + travel * share) + 'px');
+    } else {
+      var railH = window.innerHeight;
+      var travelY = Math.max(0, railH - (text ? text.offsetHeight : 0) - 24);
+      document.documentElement.style.setProperty('--boot-text-y', Math.round(12 + travelY * share) + 'px');
+    }
     if (bootPaintLog.length < 400) { bootPaintLog.push(Math.floor(value)); }
     window.__SATAPI_BOOT_ROLL__ = bootPaintLog;
   }

@@ -479,8 +479,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 .boot__progressText {
   position: absolute;
   left: calc(var(--boot-rail-w, 12px) + var(--sp-6));
-  top: var(--boot-progress-px, 0px);
-  transform: translateY(-50%);
+  /* 跟随但有下界：读数骑在填充顶端，进度很低时会被顶出屏幕上沿（实测 top=-45）。
+     max() 把它压在 1.25rem 以内，同时去掉会再往上推半个自身高度的 translateY。 */
+  top: max(var(--boot-text-y, var(--boot-progress-px, 0px)), 1.25rem);
   transition: top 520ms cubic-bezier(0.22, 1, 0.36, 1);
   display: flex;
   flex-direction: column;
@@ -795,7 +796,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 @media (max-width: 640px) {
   .boot__progress {
     left: 0;
-    top: 34%;
+    /* 竖屏：条在**屏幕下方**，不是上方。 */
+    top: auto;
+    bottom: 12%;
     width: 100%;
     height: var(--boot-rail-h, 10px);
     animation: boot-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) 140ms both;
@@ -811,10 +814,12 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
       color-mix(in oklab, var(--primary) 78%, #fff));
     transition: width 520ms cubic-bezier(0.22, 1, 0.36, 1);
   }
+  /* 读数在条的**上方**（条贴底，放下面会出屏），横向跟随填充边缘移动。 */
   .boot__progressText {
-    left: max(16px, 6vw);
-    right: max(16px, 6vw);
-    top: calc(34% + var(--boot-rail-h, 10px) + var(--sp-5));
+    left: var(--boot-text-x, max(16px, 6vw));
+    right: auto;
+    top: auto;
+    bottom: calc(12% + var(--boot-rail-h, 10px) + var(--sp-5));
     transform: none;
     max-width: calc(100vw - 2 * max(16px, 6vw));
   }
