@@ -331,7 +331,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   filter: blur(calc(8px - (var(--boot-progress, 0) * 8px)));
   transition: filter 500ms cubic-bezier(0.22, 1, 0.36, 1);
   transform: scale(1.04);
-  animation: boot-drift 46s linear infinite;
+  animation: boot-drift 46s cubic-bezier(0, 0, 1, 1) infinite;
 }
 
 /* 慢速漂移：只有位移，没有缩放，避免和 scale(1.04) 抢同一个变换。 */
@@ -339,10 +339,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   0%   { background-position: center top, 88% 12%, 18% 12%, 88% 84%, center; }
   50%  { background-position: center calc(50% + 14px), 86% 14%, 20% 10%, 86% 86%, center; }
   100% { background-position: center top, 88% 12%, 18% 12%, 88% 84%, center; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .boot__bg { animation: none; }
 }
 
 .boot__logo,
@@ -784,3 +780,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
     scroll-behavior: auto !important;
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  .boot__bg { animation: none; }
+}
+
