@@ -331,6 +331,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   /* 固定的模糊：以前跟着进度改 blur 半径，等于每帧把整层重新栅格化一次，
      实测 p95 帧时间 216ms。启动屏只需要"糊着"，不需要"逐渐清晰"。 */
   filter: blur(6px);
+  animation: boot-fade 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity;
   transform: scale(1.04);
 
 }
@@ -354,6 +356,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   border: 1px solid color-mix(in oklab, #fff 22%, transparent);
   overflow: hidden;
   animation: boot-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity, transform;
 }
 .boot__glyph {
   position: relative;
@@ -385,6 +388,10 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 @keyframes boot-rise {
   from { opacity: 0; transform: translateY(14px); }
   to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes boot-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 @keyframes boot-orbit {
   0%   { transform: translateY(-15px); }
