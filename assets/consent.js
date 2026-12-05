@@ -651,6 +651,19 @@
     // early, so the block swept over a readout that had not finished. The ending has to follow
     // the count, not race it.
     window.setTimeout(function () {
+  // Service Worker：复访时 HTML 与样式表从缓存直接出，遮罩在首帧就在。
+  // 失败静默——SW 只是加速，不是功能依赖。
+  // 没有遮罩的页面（静态首页）立即解除守卫，别等 6 秒兜底。
+  if (!document.querySelector('[data-boot]')) {
+    document.documentElement.classList.add('is-booted');
+  }
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('/sw.js').catch(function () {});
+    });
+  }
+
       settleRoll(function () {
         // The count has arrived. Hold it, then cross.
         window.setTimeout(function () {
@@ -662,6 +675,7 @@
             el.classList.add('boot--done');
           }, PHASE_FILL_MS);
           window.setTimeout(function () {
+            markBooted();
             if (el.parentNode) { el.parentNode.removeChild(el); }
             // Case 2: loading is finished and the page is in place, so the badge belongs on it.
             // Revealed here rather than at `boot--done`, because the overlay is still on screen
@@ -1021,6 +1035,20 @@
     attempt();
     return true;
   }
+
+  // 解除启动屏守卫。遮罩一旦不再盖住页面，就把内容放出来；所有隐藏/移除遮罩的
+  // 路径都必须调用它，否则会留下一个被守卫挡住、没人放行的空白页（曾实测到）。
+  function markBooted() {
+    document.documentElement.classList.add('is-booted');
+  }
+
+  // 最迟的兜底：遮罩如果被隐藏/移除却没有走上面的路径，1.5 秒后无条件放行。
+  window.setTimeout(function () {
+    var overlay = document.querySelector('[data-boot]');
+    if (!overlay || overlay.hasAttribute('hidden') || !overlay.parentNode) {
+      markBooted();
+    }
+  }, 1500);
 
   function init() {
     // The verify page is a flow step, not a destination: no boot screen, no dialogs.

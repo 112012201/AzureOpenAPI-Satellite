@@ -221,3 +221,25 @@
   --header-bg: var(--surface);
   --header-border: var(--outline-variant);
 }
+
+/* ==========================================================================
+   启动屏守卫：在 loading 解析出来之前，不要把遮罩下面的内容露出来。
+
+   注意 `:has(.boot)`：首页是静态页、没有遮罩，若也套上这条规则，页面会白等 6 秒。
+   只有真的渲染了遮罩的页面才需要守卫。
+
+   为什么是 visibility 而不是 display：visibility 不影响布局，遮罩退场时页面不会
+   重排（重排会让首屏数字跳一下）。规则挂在 body 的直接子元素上、并且显式排除
+   .boot，因为遮罩本身就在 body 里——把 body 一起隐藏会把遮罩也藏掉（这条在
+   md3.css 的注释里记过，是上一版的坑）。
+
+   为什么要 6 秒兜底：JS 关掉时 is-booted 永远不会加上，没有这条页面会一直空白。
+   CSS 动画不依赖 JS，到点自己把内容显示出来。
+   ========================================================================== */
+html:not(.is-booted) body:has(.boot) > *:not(.boot) {
+  visibility: hidden;
+  animation: boot-reveal 0s linear 6s forwards;
+}
+@keyframes boot-reveal {
+  to { visibility: visible; }
+}
