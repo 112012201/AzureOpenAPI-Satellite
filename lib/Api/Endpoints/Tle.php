@@ -101,7 +101,7 @@ final class Tle extends Base
             return;
         }
 
-        if ($oif === 'omm') {
+        if ($oif === 'json') {
             $ommRows = Omm::toJson($records);
             $headers['ETag'] = self::etag(array('v' => Config::get('service.version'), 'oif' => 'omm', 'stamp' => $lastModified, 'data' => $ommRows));
             Response::raw(
@@ -115,7 +115,7 @@ final class Tle extends Base
             return;
         }
 
-        if ($oif === 'json') {
+        if ($oif === 'tlejson') {
             $meta = self::envelopeMeta($request, array(
                 'count'    => count($records),
                 'sources'  => self::publicSources($result['sources']),
@@ -193,7 +193,7 @@ final class Tle extends Base
             return;
         }
 
-        if ($oif === 'omm') {
+        if ($oif === 'json') {
             $ommRows = Omm::toJson($records);
             $headers['ETag'] = self::etag(array('v' => Config::get('service.version'), 'oif' => 'omm', 'source' => $id, 'stamp' => $lastModified, 'data' => $ommRows));
             Response::raw((string) json_encode($ommRows, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 'application/json; charset=utf-8', 200, $headers, $deferred);
@@ -201,7 +201,7 @@ final class Tle extends Base
             return;
         }
 
-        if ($oif === 'json') {
+        if ($oif === 'tlejson') {
             $meta = self::envelopeMeta($request, array(
                 'count'   => count($records),
                 'source'  => array(
@@ -248,7 +248,11 @@ final class Tle extends Base
     // ------------------------------------------------------------------
 
     /**
-     * Orbit Information Format：`?OIF=tle|kvn|omm|json`。
+     * Orbit Information Format：`?OIF=tle|tlejson|json|omm|kvn`。
+     *
+     *   tle      经典两行文本（默认）
+     *   tlejson  TLE 的 JSON 形态：带 meta 信封，每条记录里有 `tle` 两行
+     *   json     OMM 的 JSON 形态：CCSDS 小写键、裸数组（`omm` 是它的旧名）
      *
      * 一次只能选一种。传多个（`?OIF=json,tle`）直接 400 —— 一个响应体里同时放两种
      * 表示，会让"这条响应是什么"取决于客户端怎么解析，而不是 URL。
@@ -282,17 +286,19 @@ final class Tle extends Base
             );
         }
         $value = $parts[0];
-        if (!in_array($value, array('tle', 'kvn', 'omm', 'json'), true)) {
+        if (!in_array($value, array('tle', 'tlejson', 'json', 'omm', 'kvn'), true)) {
             Problem::send(
                 400,
                 'Bad Request',
-                'Unknown OIF "' . $raw . '". Valid values: tle, kvn, omm, json.',
+                'Unknown OIF "' . $raw . '". Valid values: tle, tlejson, json, omm, kvn.',
                 'bad_request',
                 array('parameter' => 'OIF')
             );
         }
 
-        return $value;
+        // `omm` 是 `json` 的旧名（上一版先上线了这个名字）。保留别名，但内部只有一种
+        // 表示，避免两个分支的字节不一样。
+        return $value === 'omm' ? 'json' : $value;
     }
 
     private static function resolveFormat(Request $request)

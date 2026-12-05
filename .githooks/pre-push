@@ -1,0 +1,9 @@
+#!/bin/sh
+# 面板（宝塔）会在它碰到的**每一个**目录里写一个空的 `_system~.ini`，
+# 包括 `.git/refs/` 与 `.git/objects/`。一旦它落进 refs，git 会把它当成一个
+# 名为 `refs/_system~.ini` 的引用，随后 `git fetch` / `git push` 直接报
+#   fatal: bad object refs/_system~.ini
+# 这个 hook 在推送前把它们清掉。装一次即可：
+#   git config core.hooksPath .githooks
+find .git -name '_system~.ini' -delete 2>/dev/null || true
+exit 0

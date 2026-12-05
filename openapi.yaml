@@ -156,9 +156,19 @@ paths:
         block, which `meta=false` / `include_meta=false` removes. That is what a
         plain browser tab shows.
 
-        JSON is requested explicitly, with `json=true` (the preferred switch) or
-        `format=json`; both return the envelope whose `data` is an array of
-        `TleRecord`. **The representation depends on the URL alone -- the `Accept`
+        Three representations are available, and `OIF` selects one explicitly:
+
+        | `OIF` | body |
+        |---|---|
+        | `tle` (default) | 20-column TLE text |
+        | `tlejson` | the envelope whose `data` is an array of `TleRecord` |
+        | `json` | **OMM** in JSON (CCSDS keys, bare array) |
+        | `omm` | alias of `json` |
+        | `kvn` | **OMM** in KVN text |
+
+        The older switches still work and still mean what they meant: `json=true` or
+        `format=json` return the `tlejson` envelope, and `format=tle` returns text.
+        `OIF` outranks both. **The representation depends on the URL alone -- the `Accept`
         header is ignored on this route.** That is deliberate: the edge does not key
         on `Accept` (the response carries `vary: Accept-Encoding` only), so a JSON
         variant warmed by one client used to be served to the next client that asked
@@ -170,6 +180,7 @@ paths:
       x-cache-ttl: 3600
       parameters:
         - $ref: '#/components/parameters/GroupParam'
+        - $ref: '#/components/parameters/OifParam'
         - $ref: '#/components/parameters/FormatParam'
         - $ref: '#/components/parameters/JsonParam'
         - $ref: '#/components/parameters/NoradParam'
@@ -225,6 +236,7 @@ paths:
       x-cache-ttl: 3600
       parameters:
         - $ref: '#/components/parameters/SourceParam'
+        - $ref: '#/components/parameters/OifParam'
         - $ref: '#/components/parameters/FormatParam'
         - $ref: '#/components/parameters/JsonParam'
         - $ref: '#/components/parameters/NoradParam'
@@ -276,6 +288,7 @@ paths:
       x-endpoint-id: satnogs_satellites
       x-cache-ttl: 21600
       parameters:
+        - $ref: '#/components/parameters/RawParam'
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/PerPageParam'
         - $ref: '#/components/parameters/AllParam'
@@ -327,6 +340,7 @@ paths:
       x-endpoint-id: satnogs_transmitters
       x-cache-ttl: 21600
       parameters:
+        - $ref: '#/components/parameters/RawParam'
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/PerPageParam'
         - $ref: '#/components/parameters/AllParam'
@@ -1471,6 +1485,41 @@ components:
     MetaParam: { name: meta, in: query, description: 'Alias of `include_meta`; `false` removes the leading `#` comment block from the text output.', schema: { type: boolean, default: true }, example: true }
     IncludeMetaParam: { name: include_meta, in: query, description: 'Alias of `meta`; `false` removes the leading `#` comment block from the text output.', schema: { type: boolean, default: true }, example: true }
     PrettyParam: { name: pretty, in: query, description: 'Pretty-print the JSON output.', schema: { type: boolean, default: false }, example: true }
+    OifParam: |
+      name: OIF
+      in: query
+      description: |
+        **Orbit Information Format** — which encoding of the orbit information to return.
+        Exactly one value; asking for several at once is a `400` rather than a guess.
+
+        | value | body |
+        |---|---|
+        | `tle` (default) | classical 20-column TLE text with the `#` header |
+        | `tlejson` | the JSON envelope whose `data[]` carries `tle: [line1, line2]` |
+        | `json` | **OMM** in JSON (CCSDS lower-case keys, bare array, no envelope) |
+        | `omm` | alias of `json`, kept from the previous release |
+        | `kvn` | **OMM** in KVN text (`CCSDS_OMM_VERS = 2.0` blocks) |
+
+        OMM is the same mean elements as TLE without TLE's fixed-width truncation
+        (eccentricity 7 digits, mean motion 8 decimals), and it is what the upstreams
+        publish natively. `OIF` outranks `format=` and `json=`; omit it and those keep
+        their old meaning.
+      schema: { type: string, enum: [tle, tlejson, json, omm, kvn], default: tle }
+      example: tlejson
+    RawParam: |
+      name: raw
+      in: query
+      description: |
+        Return the upstream document **verbatim** — no `meta` envelope, no pagination,
+        no field projection. The old API behaved this way; this flag brings it back for
+        clients that want what the upstream actually said (and for debugging an upstream
+        field change).
+
+        With `raw=true` every other parameter on this route is ignored (`page`,
+        `per_page`, `fields`, `search`, `sort`, `all`), and the response carries
+        `X-Raw-Upstream: true`. Cached for 300 s.
+      schema: { type: boolean, default: false }
+      example: true
 
     # Pagination and projection
     PageParam: { name: page, in: query, description: '1-based page number.', schema: { type: integer, minimum: 1, default: 1 }, example: 1 }

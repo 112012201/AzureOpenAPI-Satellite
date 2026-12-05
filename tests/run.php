@@ -2741,4 +2741,16 @@ T::same($ommReferenceTle[1], $csvRecord['line2'], 'an OMM CSV row lands on the s
 // （真正的 400 由 Problem::send 直接输出，进程内无法在不 reset 的情况下捕获）。
 T::truthy(method_exists('SatApi\Api\Endpoints\Tle', 'merged'), 'the TLE endpoint is there for the OIF parameter');
 
+// OIF 的取值映射：`omm` 是 `json` 的旧名，内部只保留一种表示。
+$oifMethod = new ReflectionMethod('SatApi\Api\Endpoints\Tle', 'resolveOif');
+$oifMethod->setAccessible(true);
+$oifOf = static function ($value) use ($oifMethod) {
+    return $oifMethod->invoke(null, Request::fromParts('/v1/tle', array('OIF' => $value)));
+};
+T::same('json', $oifOf('omm'), 'OIF=omm is an alias of OIF=json, not a separate representation');
+T::same('json', $oifOf('json'), 'OIF=json is the OMM JSON body');
+T::same('tlejson', $oifOf('tlejson'), 'OIF=tlejson is the TLE envelope');
+T::same('tle', $oifOf('tle'), 'OIF=tle is the classical text');
+T::same(null, $oifOf(''), 'no OIF falls through to the legacy format switches');
+
 exit(T::summary());
