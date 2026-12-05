@@ -272,7 +272,7 @@ final class Router
             array('pattern' => '#^/v1/consent/verify-pow$#', 'methods' => array('POST'), 'handler' => array($consent, 'verifyPow'), 'endpoint' => 'consent_verify_pow'),
             // 新主前缀：/v1/soi、/v1/eoi、/v1/esoi，三者等价，大小写不敏感。
             // 第二段可以是格式也可以是源，顺序不敏感；都不给就是 omm。
-            array('pattern' => '#^/v1/(?i:soi|eoi|esoi)(?:/(?<a>[a-z][a-z-]*))?(?:/(?<b>[a-z][a-z-]*))?$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($tle, 'modern'), 'endpoint' => 'tle_modern', 'bucket' => 'tle'),
+            array('pattern' => '#^/v1/(?i:soi|eoi|esoi)(?:/(?<a>[a-z][a-z-]*))?(?:/(?<b>[a-z][a-z-]*))?$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($tle, 'modern'), 'endpoint' => 'tle_modern', 'bucket' => 'tle', 'path_hint' => '/v1/{prefix}'),
             array('pattern' => '#^/v1/tle$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($tle, 'merged'), 'endpoint' => 'tle_merge', 'text' => true, 'bucket' => 'tle'),
             // AMSAT's own API, proxied read-only. One route, one allowlist:
             // /v1/amsat/catalog -> status.amsat.org/api/v1/catalog.php
@@ -451,11 +451,20 @@ final class Router
             if (!empty($route['admin'])) {
                 continue;
             }
-            $out[] = array(
-                'path'    => self::patternToPath($route['pattern']),
+            $path = isset($route['path_hint']) ? $route['path_hint'] : self::patternToPath($route['pattern']);
+            $entry = array(
+                'path'    => $path,
                 'methods' => $route['methods'],
                 'id'      => $route['endpoint'],
             );
+            // `/v1/tle*` 还在服务，但已经在日落日程上：公开索引要说清楚，
+            // 否则看索引的人会以为两条路是平级的。
+            if (strpos($path, '/v1/tle') === 0) {
+                $entry['deprecated'] = true;
+                $entry['sunset'] = '2027-06-30';
+                $entry['successor'] = '/v1/soi';
+            }
+            $out[] = $entry;
         }
 
         return $out;
@@ -464,7 +473,11 @@ final class Router
     private static function patternToPath($pattern)
     {
         $path = trim($pattern, '#^$');
-        $path = str_replace('(?<source>weather|amateur|amsat|satnogs)', '{source}', $path);
+        // 命名组 → 占位符。之前只替换了 TLE 那一条写死的 alternation，于是
+        // `/v1/meta` 把 `/v1/amsat/(?<document>[a-z][a-z-]*)` 这种正则原样吐给客户端。
+        $path = preg_replace('/\(\?<([a-z_]+)>[^()]*\)/', '{$1}', $path);
+        // 剩下的非捕获组/可选段（?i: 交替、可选的第三段）在路径里没有意义。
+        $path = preg_replace('~\(\?[^)]*\)\??~', '', $path);
 
         return $path;
     }

@@ -9,6 +9,27 @@ after `-` would be a pre-release.
 
 ## [Unreleased]
 
+## [5.1.0] — 2026-12-05
+
+### Fixed
+
+- `/v1/meta` leaked raw regex into its endpoint index: `patternToPath()` only
+  rewrote one hardcoded alternation, so `/v1/amsat/(?<document>[a-z][a-z-]*` and
+  `/v1/(?i:soi|eoi|esoi)(?:/…)` were published verbatim. Named groups now become
+  `{placeholders}` and the modern route carries an explicit `/v1/{prefix}` hint.
+- `/v1/meta` now marks the `/v1/tle*` entries with `deprecated`, `sunset` and
+  `successor` instead of presenting them as peers of `/v1/soi`.
+- OpenAPI: the `second` path parameter was `required: false`, which OAS rejects
+  ("For path parameter second the required value should be true"); every path
+  parameter is now required.
+
+### Verified
+
+- Frontend overflow/console scan (pending since 4.1.0): `/`, `/docs` and
+  `/v1/status` at 390 px and 1440 px — no horizontal overflow, zero console
+  errors.
+
+
 ## [5.0.0] — 2026-12-05
 
 ### Breaking
