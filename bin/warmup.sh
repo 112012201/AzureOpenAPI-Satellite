@@ -2,63 +2,103 @@
 # =============================================================================
 #  AzureOpenAPI for Satellite - cache warmup / refresh
 #
-#  Improvements over the previous version:
-#    - all configuration comes from the environment (no hard coded paths),
-#    - a single PHP entry point is called instead of four scripts,
-#    - the run is serialised with flock so two cron slots cannot overlap,
-#    - the log is rotated and the exit code reflects the upstream status,
-#    - --dry-run / --target=<list> / --quiet are supported.
+#  Run this from the BaoTa panel (计划任务 -> 添加任务 -> Shell 脚本), not from a
+#  hand written crontab: the panel keeps the wrapper, the log and the lock file
+#  together, and it survives panel upgrades. Task command:
 #
-#  Suggested crontab (every 6 hours, not every 10 minutes):
-#    0 */6 * * * /www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh --quiet
+#    bash /www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh --quiet
 #
-#  Why 6 hours: CelesTrak answers HTTP 403 for the whole /NORAD/elements directory
-#  once it judges the download volume excessive. Its own notice states access is
-#  "automatically restored once the excessive downloads have ceased for 2 hours" --
-#  so every extra attempt inside that window restarts the clock. The cache TTLs for
-#  the two CelesTrak groups are 6h to match this cadence, and the SpaceTrack
+#  Always call it as `bash <path>` rather than `./warmup.sh`. The executable bit
+#  is not tracked reliably across deploys (`install -m 0644` and some archive
+#  extractions drop it), and a cron job that loses it fails with a bare
+#  "Permission denied" that the panel wrapper still reports as ★ Successful.
+#    -> this script re-applies its own +x on startup, so the failure self-repairs.
+#    -> git records the mode: `git update-index --chmod=+x bin/warmup.sh`.
+#
+#  Cadence: every 6 hours, NOT every 10 minutes.
+#  CelesTrak answers HTTP 403 for the whole /NORAD/elements directory once it
+#  judges the download volume excessive, and its own notice says access is
+#  "automatically restored once the excessive downloads have ceased for 2 hours"
+#  -- every extra attempt inside that window restarts the clock. The cache TTLs
+#  for the two CelesTrak groups are 6h to match this cadence, and the SpaceTrack
 #  fallback covers the source while the block is active.
 #
 #  PHP_BIN points at the version the site actually runs (8.4). The previous value
-#  was 8.2 from before the rewrite-config fix; running the cron on a different
+#  was 8.2 from before the rewrite-config fix; running cron on a different
 #  interpreter than the site is how version drift starts.
+#
+#  Environment overrides (all optional, all honoured -- the old version assigned
+#  its defaults unconditionally, so the DEPLOY.md overrides were dead letters):
+#    SITE_ROOT PHP_BIN TARGETS LOG_DIR LOG_FILE LOCK_FILE MAX_LOG_BYTES
+#    LOG_GENERATIONS WARMUP_TIMEOUT  seconds before PHP is killed (default 900)
+#    WARMUP_NICE                     CPU niceness while the site serves (default 10)
+#    WARMUP_HEARTBEAT                "still running" log interval (default 60, 0 = off)
 # =============================================================================
-SITE_ROOT=/www/wwwroot/satellite.api.authskin.xyz
-PHP_BIN=/www/server/php/84/bin/php
-TARGETS=tle,satellites,transmitters,amsat-api
-LOG_FILE=/www/wwwroot/satellite.api.authskin.xyz/logs/warmup.log
-MAX_LOG_BYTES=5242880
-
-set -u -o pipefail
-
-SITE_ROOT="${SITE_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-PHP_BIN="${PHP_BIN:-/usr/bin/php}"
+SITE_ROOT="${SITE_ROOT:-/www/wwwroot/satellite.api.authskin.xyz}"
+PHP_BIN="${PHP_BIN:-/www/server/php/84/bin/php}"
+TARGETS="${TARGETS:-tle,satellites,transmitters,amsat-api}"
 LOG_DIR="${LOG_DIR:-$SITE_ROOT/logs}"
 LOG_FILE="${LOG_FILE:-$LOG_DIR/warmup.log}"
 LOCK_FILE="${LOCK_FILE:-$SITE_ROOT/data/warmup.lock}"
 MAX_LOG_BYTES="${MAX_LOG_BYTES:-5242880}"
-TARGETS="${TARGETS:-tle,satellites,transmitters,amsat-api}"
+LOG_GENERATIONS="${LOG_GENERATIONS:-3}"
+WARMUP_TIMEOUT="${WARMUP_TIMEOUT:-900}"
+WARMUP_NICE="${WARMUP_NICE:-10}"
+WARMUP_HEARTBEAT="${WARMUP_HEARTBEAT:-60}"
+
+# Targets understood by `index.php refresh`. Anything else is a silent no-op in
+# Cli::refresh() -- it logs "Unknown target ..., skipping" and still exits 0 --
+# so a typo looked like a healthy warmup that warmed nothing. Validate here.
+ALLOWED_TARGETS="tle all weather amateur amsat satnogs satellites transmitters amsat-api health"
 
 QUIET=0
 DRY_RUN=0
+RUN_PRUNE=1
 for arg in "$@"; do
     case "$arg" in
-        --quiet)     QUIET=1 ;;
-        --dry-run)   DRY_RUN=1 ;;
-        --target=*)  TARGETS="${arg#--target=}" ;;
+        --quiet)      QUIET=1 ;;
+        --dry-run)    DRY_RUN=1 ;;
+        --no-prune)   RUN_PRUNE=0 ;;
+        --target=*)   TARGETS="${arg#--target=}" ;;
+        --timeout=*)  WARMUP_TIMEOUT="${arg#--timeout=}" ;;
         --help|-h)
-            sed -n '2,20p' "$0"
+            cat <<'USAGE'
+usage: warmup.sh [--quiet] [--dry-run] [--no-prune] [--target=a,b] [--timeout=SECONDS]
+
+  --quiet        only write to the log file, not to stdout (use this from cron)
+  --dry-run      print what would run, touch nothing upstream
+  --no-prune     skip the rate-limit / rotated-log housekeeping at the end
+  --target=...   comma separated: tle all weather amateur amsat satnogs
+                 satellites transmitters amsat-api health
+  --timeout=N    kill the PHP child after N seconds (default 900)
+
+Environment: SITE_ROOT PHP_BIN TARGETS LOG_DIR LOG_FILE LOCK_FILE
+             MAX_LOG_BYTES LOG_GENERATIONS WARMUP_TIMEOUT WARMUP_NICE
+             WARMUP_HEARTBEAT
+USAGE
             exit 0
             ;;
         *)
-            echo "unknown option: $arg" >&2
+            echo "unknown option: $arg (try --help)" >&2
             exit 2
             ;;
     esac
 done
 
-mkdir -p "$LOG_DIR" "$SITE_ROOT/data"
-touch "$LOG_FILE"
+set -u -o pipefail
+
+# --- self repair ------------------------------------------------------------
+# Cron invokes the script directly, so a missing +x is fatal before line 1 runs.
+# When we *are* running (`bash warmup.sh`), this restores the bit for next time.
+if [ -f "$0" ] && [ ! -x "$0" ]; then
+    chmod 0755 "$0" 2>/dev/null || true
+fi
+
+mkdir -p "$LOG_DIR" "$SITE_ROOT/data" 2>/dev/null || true
+touch "$LOG_FILE" 2>/dev/null || {
+    echo "FATAL: cannot write log file $LOG_FILE" >&2
+    exit 3
+}
 
 log() {
     local line
@@ -69,56 +109,137 @@ log() {
     fi
 }
 
-rotate_log() {
-    if [ -f "$LOG_FILE" ]; then
-        local size
-        size=$(wc -c < "$LOG_FILE" 2>/dev/null || echo 0)
-        if [ "$size" -gt "$MAX_LOG_BYTES" ]; then
-            mv -f "$LOG_FILE" "$LOG_FILE.1"
-            touch "$LOG_FILE"
-        fi
-    fi
+# The panel's PHP prints `Module "mbstring" is already loaded in Unknown on line
+# 0` on every run (duplicate extension= directive). Not actionable, and it buries
+# the real output, so drop just that line.
+noise_filter() {
+    grep -v 'Module "mbstring" is already loaded' || true
 }
 
-if [ ! -x "$PHP_BIN" ] && ! command -v "$PHP_BIN" >/dev/null 2>&1; then
-    log "FATAL: php binary not found at $PHP_BIN (set PHP_BIN=...)"
-    exit 127
+rotate_log() {
+    [ -f "$LOG_FILE" ] || return 0
+    local size
+    size=$(wc -c < "$LOG_FILE" 2>/dev/null || echo 0)
+    [ "$size" -gt "$MAX_LOG_BYTES" ] || return 0
+    # Keep the `*.log.N` naming: `index.php prune` reaps those after 30 days.
+    local i=$((LOG_GENERATIONS - 1))
+    while [ "$i" -ge 1 ]; do
+        [ -f "$LOG_FILE.$i" ] && mv -f "$LOG_FILE.$i" "$LOG_FILE.$((i + 1))"
+        i=$((i - 1))
+    done
+    mv -f "$LOG_FILE" "$LOG_FILE.1"
+    : > "$LOG_FILE"
+}
+
+# --- validate targets -------------------------------------------------------
+bad=""
+for t in ${TARGETS//,/ }; do
+    case " $ALLOWED_TARGETS " in
+        *" $t "*) ;;
+        *) bad="$bad $t" ;;
+    esac
+done
+if [ -n "$bad" ]; then
+    log "FATAL: unknown target(s):$bad (allowed: $ALLOWED_TARGETS)"
+    exit 2
 fi
 
-# Serialise runs: if a warmup is already in progress, exit quietly.
+# --- resolve php ------------------------------------------------------------
+if [ ! -x "$PHP_BIN" ]; then
+    if command -v php >/dev/null 2>&1; then
+        log "WARN: $PHP_BIN missing, falling back to $(command -v php)"
+        PHP_BIN=$(command -v php)
+    else
+        log "FATAL: php binary not found at $PHP_BIN (set PHP_BIN=...)"
+        exit 127
+    fi
+fi
+
+# --- serialise --------------------------------------------------------------
 exec 9>"$LOCK_FILE"
 if ! flock -n 9; then
-    log "another warmup is already running, skipping"
+    log "another warmup is already running (lock $LOCK_FILE), skipping"
     exit 0
 fi
 
 rotate_log
-log "warmup start (targets=$TARGETS)"
+log "warmup start (targets=$TARGETS, php=$PHP_BIN, timeout=${WARMUP_TIMEOUT}s)"
 
 if [ "$DRY_RUN" -eq 1 ]; then
-    log "dry run: would execute $PHP_BIN $SITE_ROOT/index.php refresh --target=$TARGETS"
+    log "dry run: would execute: cd $SITE_ROOT && nice -n $WARMUP_NICE timeout $WARMUP_TIMEOUT $PHP_BIN index.php refresh --target=$TARGETS"
     exit 0
 fi
 
+# --- refresh ----------------------------------------------------------------
+# cd: `index.php` resolves most paths from __DIR__, but the CLI inherited whatever
+# cwd cron happened to have. Pinning it removes that variable.
+# nice: this saturates CelesTrak/SpaceTrack I/O for ~20-70s; the web front end
+# must not queue behind it on a 2 vCPU box.
+cd "$SITE_ROOT" || {
+    log "FATAL: cannot cd to $SITE_ROOT"
+    exit 4
+}
+
 START_MS=$(date +%s%3N)
-PHP_OUTPUT=$("$PHP_BIN" "$SITE_ROOT/index.php" refresh --target="$TARGETS" 2>&1)
+LOG_START_LINE=$(($(wc -l < "$LOG_FILE" 2>/dev/null || echo 0) + 1))
+
+# Stream, do not buffer. The previous version captured the whole run in
+# `$(...)`: when CelesTrak stopped answering (measured 2026-12-05: the TCP
+# connect never completes from this host, `curl -m 20` gets 000) the run sat
+# silent for 238 s and then died with an empty log, so nobody could tell which
+# feed stalled. Line by line, the log shows work as it lands.
+consume() {
+    noise_filter | while IFS= read -r line; do
+        [ -n "$line" ] && log "$line"
+    done
+}
+
+nice -n "$WARMUP_NICE" timeout -k 30 "$WARMUP_TIMEOUT" \
+    "$PHP_BIN" index.php refresh --target="$TARGETS" </dev/null > >(consume) 2>&1 &
+PHP_PID=$!
+
+# Heartbeat. `Cli::refresh()` prints one line per feed only after every CelesTrak
+# feed has been attempted, so a stalled connect looks exactly like a working run
+# from the outside -- measured 2026-12-05: tle/amateur took 152245 ms while the
+# other three feeds answered in 328-2623 ms. A still-running line every minute is
+# the cheapest way to tell "slow" from "dead" without touching the PHP side.
+WAITED=0
+while kill -0 "$PHP_PID" 2>/dev/null; do
+    sleep 1   # 1s granularity: DURATION must not absorb the poll interval
+    WAITED=$((WAITED + 1))
+    if [ "$WARMUP_HEARTBEAT" -gt 0 ] && [ $((WAITED % WARMUP_HEARTBEAT)) -eq 0 ] \
+       && kill -0 "$PHP_PID" 2>/dev/null; then
+        log "still running after ${WAITED}s (pid $PHP_PID, hard timeout ${WARMUP_TIMEOUT}s)"
+    fi
+done
+wait "$PHP_PID"
 STATUS=$?
+sleep 0.3   # let the consumer drain before the summary line
+
 END_MS=$(date +%s%3N)
 DURATION=$((END_MS - START_MS))
 
-if [ -n "$PHP_OUTPUT" ]; then
-    while IFS= read -r line; do
-        log "$line"
-    done <<< "$PHP_OUTPUT"
-fi
+# Counted from the lines this run appended: `consume` runs in a subshell, so a
+# counter incremented there would not survive.
+FAILED_FEEDS=$(tail -n +"$LOG_START_LINE" "$LOG_FILE" 2>/dev/null | grep -c ' FAIL ' || true)
 
-if [ "$STATUS" -eq 0 ]; then
-    log "warmup ok in ${DURATION}ms"
-else
-    log "warmup FAILED (exit $STATUS) in ${DURATION}ms"
-fi
+# 124/137 are timeout(1)'s own codes; say so, because a bare "exit 124" in the
+# panel log reads like a PHP failure.
+case "$STATUS" in
+    0)   log "warmup ok in ${DURATION}ms (failed feeds: ${FAILED_FEEDS:-0})" ;;
+    124) log "warmup TIMEOUT after ${WARMUP_TIMEOUT}s, PHP killed (waited ${DURATION}ms)" ;;
+    137) log "warmup KILLED, SIGKILL after the timeout grace (waited ${DURATION}ms)" ;;
+    *)   log "warmup FAILED (exit $STATUS) in ${DURATION}ms" ;;
+esac
 
-# Housekeeping (rate limit buckets, old rotated logs, metrics snapshot).
-"$PHP_BIN" "$SITE_ROOT/index.php" prune >> "$LOG_FILE" 2>&1 || true
+# --- housekeeping -----------------------------------------------------------
+# Only after a clean run: a timed-out refresh has not finished writing, and
+# deleting rate-limit buckets while upstream is throttling us is exactly wrong.
+if [ "$RUN_PRUNE" -eq 1 ] && [ "$STATUS" -eq 0 ]; then
+    PRUNE_OUT=$("$PHP_BIN" index.php prune 2>&1 </dev/null | noise_filter)
+    if [ -n "$PRUNE_OUT" ]; then
+        log "prune: $PRUNE_OUT"
+    fi
+fi
 
 exit "$STATUS"

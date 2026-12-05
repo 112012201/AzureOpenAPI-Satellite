@@ -155,7 +155,7 @@ return array(
 宝塔：**软件商店 → PHP-x.x → 配置修改** 不便注入环境变量，推荐用 **网站 → 设置 → 配置文件** 外的两种方式之一：
 
 ```bash
-# 方式 A：写进 php-fpm 池配置（/www/server/php/82/etc/php-fpm.d/www.conf）
+# 方式 A：写进 php-fpm 池配置（/www/server/php/84/etc/php-fpm.d/www.conf）
 env[SATAPI_ADMIN_TOKEN] = "请替换为随机长字符串"
 env[SATAPI_TRUST_PROXY] = "1"
 env[SATAPI_LOG_LEVEL]   = "warning"
@@ -280,7 +280,7 @@ php tests/run.php
 cd /www/wwwroot/satellite.api.authskin.xyz
 
 # 全量预热（TLE 合并 + SatNOGS 目录 + AMSAT 状态）
-php index.php refresh --target=tle,satellites,transmitters,amsat-status
+php index.php refresh --target=tle,satellites,transmitters,amsat-api
 echo "exit=$?"
 
 # 机器可读版本
@@ -424,33 +424,53 @@ curl -sS -H 'Accept-Encoding: gzip' -D- -o /dev/null 'https://satellite.api.auth
 
 ## 10. 步骤八：定时任务
 
-宝塔：**计划任务 → 添加任务 → Shell 脚本**，或直接写 crontab：
+**只在宝塔面板里建，不写裸 crontab**：面板把 wrapper、日志、锁文件放在一起，升级面板不会丢；裸 crontab 里的条目在面板重建任务时会被抹掉。预热任务**唯一**入口：
 
-```cron
-*/10 * * * * /www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh --quiet
-```
+> 计划任务 → 添加任务 → 任务类型 **Shell 脚本**
+> 名称：`预热卫星TLE缓存`
+> 周期：**N 小时 → 6 小时**（不要 10 分钟，原因见下）
+> 脚本：
+>
+> ```bash
+> bash /www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh --quiet
+> ```
 
-`bin/warmup.sh` 已内置：`flock` 防重入、日志按大小轮转、上游失败返回非 0 退出码。
+两句都别省：
 
-环境变量覆盖（可选，写在脚本首行或 crontab 前）：
+- **`bash` 前缀**：`.sh` 的可执行位会在部署时被悄悄剥掉（`install -m 0644`、某些解包工具），而裸路径调用失败只留一行 `Permission denied`，面板 wrapper 还照样打 `★ Successful`。带上 `bash` 就与权限位无关。
+- **`--quiet`**：只写 `logs/warmup.log`，不往面板任务日志里灌一份重复的。
+
+**不要 10 分钟一次**：CelesTrak 判定下载过量后会对整个 `/NORAD/elements` 返回 403，其公告写明要"过量下载停止 2 小时后"才自动恢复——窗口内每多试一次就把计时重新拨回起点。两个 CelesTrak 组的缓存 TTL 就是按 6 小时定的，封锁期间由 SpaceTrack 兜底。
+
+`bin/warmup.sh` 内置：`flock` 防重入、`nice -n 10` 让位给前台、`timeout 900` 兜底（124/137 单独记一行，不会和 PHP 失败混在一起）、日志按大小多代轮转（`.1`–`.3`，保留 `*.log.N` 命名好让 `prune` 30 天后回收）、`mbstring already loaded` 噪声过滤、target 白名单校验（拼错的 target 在 `Cli::refresh()` 里只打一行 "Unknown target" 然后 `exit 0`，不校验就等于静默空跑）、`+x` 自愈。
+
+环境变量覆盖（全部真的生效，旧版把默认值写成无条件赋值，文档里那几条其实是死的）：
 
 ```bash
 SITE_ROOT=/www/wwwroot/satellite.api.authskin.xyz
-PHP_BIN=/www/server/php/82/bin/php
-TARGETS=tle,satellites,transmitters,amsat-status
+PHP_BIN=/www/server/php/84/bin/php
+TARGETS=tle,satellites,transmitters,amsat-api
 LOG_FILE=/www/wwwroot/satellite.api.authskin.xyz/logs/warmup.log
 MAX_LOG_BYTES=5242880
+WARMUP_TIMEOUT=900
+WARMUP_NICE=10
 ```
 
-验证：
+验证（先 dry-run，再真跑一次）：
 
 ```bash
-/www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh --dry-run
+bash /www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh --dry-run
+bash /www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh --quiet; echo "exit=$?"
 tail -n 20 /www/wwwroot/satellite.api.authskin.xyz/logs/warmup.log
 ```
 
-> 建议再加一条每日清理任务（限流桶、过期轮转日志）：
-> `30 4 * * * /www/server/php/82/bin/php /www/wwwroot/satellite.api.authskin.xyz/index.php prune`
+提交前确认 git 记住了可执行位：
+
+```bash
+git update-index --chmod=+x bin/warmup.sh && git ls-files -s bin/warmup.sh   # 期望 100755
+```
+
+> 清理任务（限流桶、过期轮转日志）**已经写在 `warmup.sh` 尾部**，只在预热成功时跑，不需要再建一条 `prune` 任务；面板里若还有一条单独跑 `index.php prune` 的，可以停掉。
 
 ---
 
@@ -574,7 +594,7 @@ chown -R www:www data logs && chmod -R 770 data logs
 php tests/probe.php && php tests/run.php
 
 # 5) 预热 + 健康
-php index.php refresh --target=tle,satellites,transmitters,amsat-status
+php index.php refresh --target=tle,satellites,transmitters,amsat-api
 php index.php health
 
 # 6) 重载 Web（伪静态/配置有变化时才需要）
@@ -668,19 +688,20 @@ php tests/run.php [--verbose]       # 1138 条断言
 php tests/request.php GET '/v1/tle?format=json' --seed   # 单请求调试
 
 # 运行维护
-php index.php refresh [--target=tle,satellites,transmitters,amsat-status] [--json]
+php index.php refresh [--target=tle,satellites,transmitters,amsat-api] [--json]
 php index.php health [--json]       # 退出码 1 = critical
 php index.php prune                 # 清理限流桶与过期日志
 php index.php maintenance --enable=<endpoint> --message="..." --ttl=1800
 php index.php maintenance --disable=all|--disable=<endpoint>
 
-# 预设计划任务
-*/10 * * * * /www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh --quiet
-30 4  * * * /www/server/php/82/bin/php /www/wwwroot/satellite.api.authskin.xyz/index.php prune
+# 预设计划任务（只在宝塔面板里建，别写裸 crontab；详见 §10）
+#   宝塔 → 计划任务 → Shell 脚本，周期「N 小时 = 6」
+bash /www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh --quiet
+#   prune 已内置在 warmup.sh 尾部（只在预热成功时执行），不必再建一条
 
 # Web
 nginx -t && nginx -s reload
-/etc/init.d/php-fpm-82 restart
+/etc/init.d/php-fpm-84 restart
 ```
 
 ---

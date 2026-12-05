@@ -2,7 +2,7 @@
 
 | 文件 | 用途 | 何时运行 |
 | --- | --- | --- |
-| `warmup.sh` | 缓存预热 + 日志轮转 + 限流桶清理（`flock` 防重入，上游失败返回非 0） | cron，每 10 分钟（见 `DEPLOY.md`） |
+| `warmup.sh` | 缓存预热 + 日志轮转 + 限流桶清理（`flock` 防重入、`timeout` 兜底、target 白名单，上游失败返回非 0） | 宝塔计划任务，`bash … --quiet`，每 6 小时（见 `DEPLOY.md` §10） |
 | `build-favicon.js` | 由 `favicon-16x16.png` / `favicon-32x32.png` 生成根目录 `favicon.ico`（PNG-in-ICO，多尺寸） | 更换站点图标后，本地运行一次 |
 | `build-icons.js` | 生成 `apple-touch-icon.png` / `icon-192.png` / `icon-512.png`（用无头 Edge/Chrome 渲染内联 SVG，无需 sharp/canvas 等依赖） | 更换品牌视觉后，本地运行一次 |
 

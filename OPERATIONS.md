@@ -198,7 +198,7 @@ nginx -t && nginx -s reload
 cd /www/wwwroot/satellite.api.authskin.xyz
 # 双版本语法（必须两个都过）
 find . -name '*.php' -not -path './tests/tmp/*' -not -path './data/*' \
-  -exec /www/server/php/82/bin/php -l {} \; 2>&1 | grep -v 'No syntax' | grep -v mbstring
+  -exec /www/server/php/84/bin/php -l {} \; 2>&1 | grep -v 'No syntax' | grep -v mbstring
 find . -name '*.php' -not -path './tests/tmp/*' -not -path './data/*' \
   -exec /www/server/php/84/bin/php -l {} \; 2>&1 | grep -v 'No syntax' | grep -v mbstring
 
@@ -891,12 +891,17 @@ chattr +i .user.ini    # 改回防篡改
 ### 6.1 手动预热
 
 ```bash
-/www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh --quiet      # 全部目标
-/www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh --target=tle # 仅 TLE
-/www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh --dry-run    # 只看会做什么
+bash /www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh --quiet      # 全部目标
+bash /www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh --target=tle # 仅 TLE
+bash /www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh --dry-run    # 只看会做什么
 ```
 
-cron：`0 */6 * * *`（已从每小时降频，原因见 §2 的 CelesTrak 限流说明）。
+调度在**宝塔 → 计划任务 → Shell 脚本**里，每 6 小时一条（已从每小时降频，原因见 §2 的 CelesTrak 限流说明；10 分钟是旧文档的遗留，会踩封锁）。
+
+> **为什么必须带 `bash` 前缀**：2026-12-05 排查发现 `bin/warmup.sh` 在服务器上是 `0644`，
+> 宝塔 wrapper 每 6 小时打一行 `Permission denied`，却仍然在末尾打 `★ Successful`——
+> 预热从那次部署起就没跑过，日志里 75 条失败全是这个原因，而面板看起来一切正常。
+> `bash <path>` 不依赖可执行位；脚本启动时也会自己补 `chmod +x`。
 
 > **预热走的是与线上相同的取数路径**（`Repository::source()`），因此它也遵守主备与冷却。
 > 早期版本自己直连 URL，导致 CelesTrak 被限流时 cron 报 `FAIL 0 records`
