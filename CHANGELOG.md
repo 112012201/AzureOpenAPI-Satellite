@@ -9,6 +9,44 @@ after `-` would be a pre-release.
 
 ## [Unreleased]
 
+## [5.2.0] — 2026-12-05
+
+### Added
+
+- Self-hosted type stack: HarmonyOS Sans for Latin body/headings (400 and 700),
+  USA Highway Gothic in three widths via `font-stretch` (87.5% / 100% / 112.5%),
+  replacing the system-only stack. Both faces ship from `assets/fonts/`.
+- HarmonyOS Sans SC split into 12 `unicode-range` chunks plus a punctuation
+  slice. The face is 8.4 MB; a page now downloads only the slices its glyphs
+  live in (206–354 KB each, typically one or two).
+- Boot screen: contour-line backdrop, portrait layout at ≤640 px (rail turns
+  horizontal at the bottom, readout above it), and a readout that moves in three
+  stages — stop, follow, stop.
+
+### Changed
+
+- The boot guard is released when the exit animation starts rather than when the
+  overlay is removed, so the page fades in instead of cutting over a black frame.
+- Cached assets are versioned by content hash; the service worker keeps scripts
+  network-first and matches assets with their `?v=` query.
+- Ops: the warmup task moved out of cron into the BaoTa panel and is invoked as
+  `bash …/bin/warmup.sh --quiet`. The script now streams CLI output, logs a
+  heartbeat while it runs, caps the run with `timeout 900`, validates `--target`
+  against the CLI whitelist and self-heals a stripped `+x` bit.
+- Announcement board: retired the 3.2.12, 3.6.0, domain-migration, AMSAT-API and
+  keychain notices, and added `content/announcements/_template.md` as a
+  reference. It carries `draft: true`, so it never reaches the published board.
+
+### Fixed
+
+- Boot backdrop performance: the blurred layer no longer animates `blur()` or
+  `background-position`, and the readout no longer reads `offsetWidth` /
+  `offsetHeight` every tick. p95 frame time fell from 216–350 ms to 33–50 ms.
+- Portrait readout no longer overlaps the loading bar (`--sp-5` was undefined in
+  the shared stylesheet, which made the `calc()` invalid).
+- An unclosed `@media (prefers-reduced-motion)` block was swallowing every rule
+  after it, including the whole portrait layout.
+
 ## [5.1.0] — 2026-12-05
 
 ### Fixed

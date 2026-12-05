@@ -26,7 +26,7 @@ return array(
 
     'service' => array(
         // 'name'        => 'AzureOpenAPI for Satellite',
-        // 'version'     => '5.1.0',
+        // 'version'     => '5.2.0',
         // 'homepage'    => 'https://www.authskin.xyz',
         // 'build'       => 'edgeone-2026-02',
     ),
