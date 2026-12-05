@@ -68,7 +68,7 @@ info:
   x-status-page: /v1/status
 externalDocs:
   description: Human-readable API documentation
-  url: https://satellite.api.authskin.xyz/docs.html
+  url: https://satellite.api.authskin.xyz/docs
 servers:
 - url: https://satellite.api.authskin.xyz
   description: Tencent Cloud EdgeOne accelerated (recommended, stable)
