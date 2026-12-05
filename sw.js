@@ -5,7 +5,7 @@
  * 策略是 stale-while-revalidate —— 先给缓存，同时后台取新版本写回去；没有缓存
  * 时退回网络。只接管同源的文档请求与 assets 下的 css/js/字体，其余一律不管。
  */
-const CACHE = 'satapi-shell-v1';
+const CACHE = 'satapi-shell-v2';
 const SHELL = ['/', '/assets/tokens.css', '/assets/app.css', '/assets/md3.css', '/assets/metro.css'];
 
 self.addEventListener('install', (event) => {
@@ -44,7 +44,7 @@ self.addEventListener('fetch', (event) => {
         if (response.ok) cache.put(request, response.clone());
         return response;
       } catch (e) {
-        return (await cache.match(request, { ignoreSearch: true })) || Response.error();
+        return (await cache.match(request)) || Response.error();
       }
     })());
     return;
@@ -52,7 +52,9 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const hit = await cache.match(request, { ignoreSearch: true });
+        // 资源必须**带查询串**匹配：本站用 `?v=<hash>` 做缓存穿透，ignoreSearch 会把
+    // 旧版本当成命中，改完 CSS 手机上看到的还是旧的（实测踩过）。
+    const hit = await cache.match(request, isDocument ? { ignoreSearch: true } : undefined);
     const network = fetch(request).then((response) => {
       if (response.ok) cache.put(request, response.clone());
       return response;

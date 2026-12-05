@@ -2739,4 +2739,9 @@ T::same('https://status.amsat.org/api/v1/sat_info.php?name=AO-91', AmsatProxy::u
 T::truthy(!isset(AmsatProxy::SOURCES['gpdata-sync']), 'the admin sync endpoint is not proxied');
 T::truthy(!isset(AmsatProxy::SOURCES['status']), 'no derived endpoint is served under the proxy');
 
+// 样式表必须是平衡的：一次插入把 @media 的闭合花括号挤掉，之后**整段规则**
+// 都被当成嵌套内容丢掉——浏览器不报错，页面只是安静地不生效。实测栽过。
+$md3 = (string) @file_get_contents(Config::path('assets/md3.css'));
+T::same(substr_count($md3, '{'), substr_count($md3, '}'), 'md3.css braces balance');
+
 exit(T::summary());

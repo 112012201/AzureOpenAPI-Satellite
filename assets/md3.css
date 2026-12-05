@@ -669,6 +669,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   .boot--done { transition: opacity 120ms linear; }
   .boot--leaving::after { animation-duration: 1ms; }
   .btn { transition: none; }
+  .boot__bg { animation: none; }
+}
 
 /* --- locale spans: one visible at a time, on every page ------------------ */
 /* This is a utility, not a page rule: the three-locale block appears in the shell, on the verify
@@ -825,8 +827,5 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
     font-size: clamp(0.72rem, 3.4vw, 0.85rem);
     overflow-wrap: anywhere;
   }
-}
-@media (prefers-reduced-motion: reduce) {
-  .boot__bg { animation: none; }
 }
 
