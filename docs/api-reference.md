@@ -339,6 +339,27 @@ OPS 6582 (TRANSIT 5B-5)
 | 404 | `norad` 里的编号一个都不在数据里 |
 | 503 | 所有上游都失败且无缓存 |
 
+#### 3.5.1 镜像编号（指示符映射）
+
+有些卫星的编号不是下游软件认的数字 NORAD，于是可以在 `data/tle-alias.txt` 里声明
+「把这颗星再发一份，换成指定编号」，`php index.php alias` 编译，`php index.php refresh --target=tle`
+立即生效。镜像记录**除编号外与原记录完全一致**：名字、两行元素、OMM 原值都不动，原记录保留，
+两行元素的 mod-10 校验和会重算（不重算的话很多客户端会直接丢掉这条 TLE）。
+
+镜像出来的编号同样能被 `?norad=` 查到，重载报告里的 `alias_mirrored` / `alias_conflict` /
+`alias_unmatched` 会说明生效、被真实记录挡下、没找到源各几条。
+
+| 输出形态 | 是否带标记 |
+|---|---|
+| TLE 两行 | **不带**——定宽格式，多一个字符就改变含义 |
+| OMM / JSON | `"alias_of": "25544"`（镜像自哪个编号） |
+| KVN | `ALIAS_OF = 25544` |
+| XML | `<omm id="CCSDS_OMM_VERS" version="2.0" aliasOf="25544">` 属性 |
+| CSV | 不加列（定列格式，多一列整张表就变了） |
+
+目标编号已被真实卫星占用时默认**不覆盖**：编译会停下来问，非交互环境直接报错并不写产物；
+该行目标后面加 `!`（或编译时 `--overwrite`）才允许替换。
+
 ### 3.6 `GET /v1/tle/{source}` — 单源 TLE
 
 `source` ∈ `weather` · `amateur` · `amsat` · `satnogs`。参数：`norad` `limit` `format` `meta` `envelope` `pretty`。

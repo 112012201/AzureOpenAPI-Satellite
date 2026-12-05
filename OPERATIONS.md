@@ -907,6 +907,38 @@ bash /www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh --dry-run    # 只看
 > 早期版本自己直连 URL，导致 CelesTrak 被限流时 cron 报 `FAIL 0 records`
 > 而站点实际在正常提供数据——**运维信号说了反话**，这是最危险的一类缺陷。
 
+### 6.1.1 指示符映射（把一颗星另发一份到指定 NORAD）
+
+有些卫星的编号不是下游软件认的数字 NORAD。`data/tle-alias.txt` 一行一条声明映射：
+
+```
+UNNE-1B,A1101U = 98205          # 名字 + 编号（A1101U = 编号 A1101 + 分类 U）
+[UNNE-1B,A1101U] --> [UNNE-1B,98205]   # 同一条的另一种写法
+12345 = 98205                   # 只写编号
+SOMESAT = 98205                 # 只写名字（编号找不到时按名字兜底）
+A1101 = 98205!                  # 目标号后面加 ! = 允许覆盖已存在的真实卫星
+```
+
+```bash
+php index.php alias            # 编译成 data/tle-alias.json（冲突会逐条提问）
+php index.php alias --check    # 只校验，不写
+php index.php alias --overwrite        # 全部当作允许覆盖（非交互场景）
+php index.php refresh --target=tle     # 立即重建缓存；不跑就等下一次自然重建
+```
+
+- 管线只读 `data/tle-alias.json`；改完 txt 不编译等于没改。
+- 镜像记录除编号外与原记录一致（名字、两行元素、OMM 原值都不动），原记录保留，
+  **校验和会重算**。
+- 目标号已被真实卫星占用时默认不覆盖：编译报错并不写产物，除非加 `!` 或 `--overwrite`。
+  这条规则是为了不悄悄吞掉一颗真卫星；目录之后变了（比如那个号真的发射了），
+  重建时会跳过并计 `alias_conflict`，请求路径不会因此失败。
+- 计数在重载报告里：`alias_mirrored` / `alias_overwritten` / `alias_conflict` /
+  `alias_unmatched` / `alias_invalid`。
+- 标记只出现在结构化格式里（JSON `alias_of`、KVN `ALIAS_OF`、XML `aliasOf`）；
+  TLE 两行不带标记，CSV 不加列。
+- `data/tle-alias.json` 的指纹参与 prepared 快照 key，所以改完映射不需要刷新缓存也会生效
+  （下一次请求自然重建）。
+
 ### 6.2 缓存与冷却状态
 
 ```bash

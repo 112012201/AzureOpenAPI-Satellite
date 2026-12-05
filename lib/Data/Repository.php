@@ -517,8 +517,14 @@ final class Repository
         // while AMSAT is on 12h, so any fixed choice serves one source's data past
         // its own expiry. Deriving the key means a source refresh produces a new key
         // by construction, and the old snapshot simply ages out.
+        //
+        // The alias map is part of the derivation for the same reason: editing
+        // data/tle-alias.json changes no upstream source, so without its fingerprint
+        // in the key the old snapshot would keep being served and the edit would
+        // look like it did nothing.
         // ------------------------------------------------------------------
-        $snapshotKey = 'prepared:tle:' . substr(hash('sha256', json_encode($stamp)), 0, 16);
+        $aliasFingerprint = TleAlias::fingerprint();
+        $snapshotKey = 'prepared:tle:' . substr(hash('sha256', json_encode($stamp) . '|' . $aliasFingerprint), 0, 16);
         $prepared = Prepared::snapshot(static function () use ($datasets) {
             return $datasets;
         }, $force, $snapshotKey);

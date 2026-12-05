@@ -381,6 +381,11 @@ final class Omm
             // 记录里的元数据更新更快（名字可能被清洗过），以记录为准
             $omm['object_name'] = (string) $record['name'];
             $omm['epoch'] = (string) $record['epoch_iso'];
+            // 镜像记录：注明它镜像自哪个编号。CCSDS 没有这个字段，但少了它，运维看到
+            // 两条同名不同号的记录时无从判断哪条是真的。
+            if (isset($record['alias_of']) && (string) $record['alias_of'] !== '') {
+                $omm['alias_of'] = (string) $record['alias_of'];
+            }
 
             return $omm;
         }
@@ -416,6 +421,10 @@ final class Omm
             'mean_motion_dot'     => (float) trim(substr($line1, 33, 10)),
             'mean_motion_ddot'    => self::fromExpo(substr($line1, 44, 8)),
         );
+
+        if (isset($record['alias_of']) && (string) $record['alias_of'] !== '') {
+            $omm['alias_of'] = (string) $record['alias_of'];
+        }
 
         return $omm;
     }
@@ -469,6 +478,11 @@ final class Omm
                     $value = self::formatFloat($value);
                 }
                 $lines[] = $field . ' = ' . $value;
+            }
+            // 镜像记录：CCSDS 没有这个键，但 KVN 是自描述的，多一个键不会改变其它
+            // 字段的位置（这和 TLE 的定宽格式相反，所以那里不加）。
+            if (isset($omm['alias_of']) && (string) $omm['alias_of'] !== '') {
+                $lines[] = 'ALIAS_OF = ' . $omm['alias_of'];
             }
             $blocks[] = implode("\n", $lines);
         }
@@ -633,6 +647,11 @@ final class Omm
             $ommNode = $doc->addChild('omm');
             $ommNode->addAttribute('id', 'CCSDS_OMM_VERS');
             $ommNode->addAttribute('version', self::VERSION);
+            // 属性而不是新元素：CCSDS 的元素顺序是有约束的，插一个元素会让严格校验器
+            // 直接判整份文档不合法；属性则被忽略而不影响读取。
+            if (isset($omm['alias_of']) && (string) $omm['alias_of'] !== '') {
+                $ommNode->addAttribute('aliasOf', (string) $omm['alias_of']);
+            }
             $body = $ommNode->addChild('body');
             $segment = $body->addChild('segment');
             $metadata = $segment->addChild('metadata');

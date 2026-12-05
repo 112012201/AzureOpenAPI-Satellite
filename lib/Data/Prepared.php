@@ -62,6 +62,13 @@ final class Prepared
             'epoch_missing'      => 0,
             'orbit_incomplete'   => 0,
             'capped'             => 0,
+            // 指示符映射（TleAlias）：镜像出去几条、被真实记录挡下几条、几条没找到源。
+            // 和上面那些计数一样，都要能解释"这一次数据为什么变了"。
+            'alias_mirrored'     => 0,
+            'alias_overwritten'  => 0,
+            'alias_conflict'     => 0,
+            'alias_unmatched'    => 0,
+            'alias_invalid'      => 0,
         );
         $sources = array();
 
@@ -189,6 +196,20 @@ final class Prepared
         if (count($merged) > $maxRecords) {
             self::$stats['capped'] = count($merged) - $maxRecords;
             $merged = array_slice($merged, 0, $maxRecords, true);
+        }
+
+        // ---- 指示符镜像 ------------------------------------------------------
+        // 放在最后：镜像只是"再放一份进同一个数组"，而按编号排序、封顶这两步都不应
+        // 把镜像记录当输入（否则一条映射就能把真记录挤出候选位置）。镜像之后再排一次
+        // 序，因为新键（目标编号）不一定比原键大。
+        if (TleAlias::enabled()) {
+            $aliased = TleAlias::mirror($merged);
+            $merged = $aliased['records'];
+            foreach ($aliased['stats'] as $name => $count) {
+                if ($count > 0) {
+                    self::$stats[$name] = $count;
+                }
+            }
         }
 
         return array('records' => $merged, 'stats' => self::$stats, 'sources' => $sources);

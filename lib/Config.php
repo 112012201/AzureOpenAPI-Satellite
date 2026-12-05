@@ -277,6 +277,24 @@ final class Config
             ),
 
             // ------------------------------------------------------------------
+            // 指示符映射（alias / mirror）。
+            //
+            // 有些卫星在下游软件里查不到，因为它们的编号不是对方认的数字 NORAD。
+            // 这张表允许把某颗星"再发一份"，只换编号，其余字段原样——于是只认数字
+            // 编号的客户端也能找到它。
+            //
+            // `source` 是人手写的文本（一行一条，语法见 TleAlias::parse），
+            // `compiled` 是 `php index.php alias` 生成的 JSON，管线只读后者。
+            // 目标编号已被真实卫星占用时，编译会停下来问人（非交互则报错），
+            // 不会悄悄覆盖。
+            // ------------------------------------------------------------------
+            'tle_alias' => array(
+                'enabled'  => true,
+                'source'   => 'data/tle-alias.txt',
+                'compiled' => 'data/tle-alias.json',
+            ),
+
+            // ------------------------------------------------------------------
             // Hot reload: re-pull every source and OVERWRITE the cached copy.
             //
             // Distinct from the scheduled warmup in two ways that matter:
@@ -818,6 +836,9 @@ final class Config
             'SATAPI_CONSENT_VERSION'      => 'consent.version',
             'SATAPI_PREPROCESS_ENABLED'   => 'preprocess.enabled',
             'SATAPI_PREPROCESS_TTL'       => 'preprocess.ttl',
+            'SATAPI_TLE_ALIAS_ENABLED'    => 'tle_alias.enabled',
+            'SATAPI_TLE_ALIAS_SOURCE'     => 'tle_alias.source',
+            'SATAPI_TLE_ALIAS_COMPILED'   => 'tle_alias.compiled',
             'SATAPI_RELOAD_ENABLED'       => 'reload.enabled',
             'SATAPI_RELOAD_TIME_LIMIT'    => 'reload.time_limit',
             'SATAPI_POW_ENABLED'          => 'pow.enabled',

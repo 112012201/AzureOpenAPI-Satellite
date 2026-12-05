@@ -4,6 +4,7 @@ namespace SatApi;
 
 use SatApi\Cache\Store;
 use SatApi\Data\Repository;
+use SatApi\Data\TleAlias;
 use SatApi\Support\AnnouncementBoard;
 use SatApi\Support\Maintenance;
 use SatApi\Support\Metrics;
@@ -53,6 +54,10 @@ final class Cli
             case 'announcement':
             case 'announce':
                 return self::announcements($options);
+            case 'alias':
+            case 'aliases':
+            case 'alias-refresh':
+                return self::alias($options);
             case 'help':
             case '--help':
             case '-h':
@@ -520,6 +525,104 @@ final class Cli
         return empty($report['errors']) ? 0 : 1;
     }
 
+    /**
+     * 重建指示符映射：data/tle-alias.txt → data/tle-alias.json。
+     *
+     * 这个命令存在的理由只有一条：**冲突要在这里停下来问人，而不是在请求路径上
+     * 悄悄决定**。目标编号如果已经是一颗真实卫星，写进去就等于把真记录吞掉；
+     * 所以编译时先对着当前目录检查，冲突就逐条提问（或要求 --overwrite / 行内 `!`），
+     * 没解决就整批不写。请求路径永远只读已经校验过的产物。
+     */
+    private static function alias(array $options)
+    {
+        $check = !empty($options['check']);
+        $json = !empty($options['json']);
+        $overwrite = null;
+        if (isset($options['overwrite'])) {
+            $overwrite = true;
+        } elseif (isset($options['no-overwrite'])) {
+            $overwrite = false;
+        }
+        $source = isset($options['source']) && is_string($options['source']) ? (string) $options['source'] : null;
+
+        // 当前目录：真实存在、且不是镜像出来的编号。缓存冷的时候这一步会去取上游，
+        // 那是可以接受的代价——它是运维手动跑的，而且比"猜"便宜得多。
+        $catalog = array();
+        $catalogNote = '';
+        if (empty($options['no-catalog'])) {
+            try {
+                $merged = Repository::merged();
+                foreach ((array) $merged['data'] as $norad => $record) {
+                    if (empty($record['alias_of'])) {
+                        $catalog[(string) $norad] = (string) $record['name'];
+                    }
+                }
+            } catch (\Throwable $e) {
+                $catalogNote = 'catalog unavailable (' . $e->getMessage() . '), conflicts will be resolved at build time';
+            }
+        } else {
+            $catalogNote = '--no-catalog: conflicts cannot be detected here';
+        }
+
+        $ask = $overwrite === null && empty($options['yes']) && self::isTty();
+        $report = TleAlias::compile($source, $check, $overwrite, $ask, $catalog);
+
+        if ($json) {
+            echo json_encode($report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+
+            return empty($report['errors']) ? 0 : 1;
+        }
+
+        self::log($check ? 'alias: check only, nothing written' : 'alias: rebuild');
+        self::log('  source  ' . $report['source']);
+        self::log('  target  ' . $report['target'] . ($report['written'] ? '  (written)' : ''));
+        self::log('  lines   ' . $report['lines'] . '   entries ' . $report['entries']);
+        if ($catalogNote !== '') {
+            self::log('  WARN    ' . $catalogNote);
+        }
+
+        foreach ($report['items'] as $item) {
+            $from = $item['norad'] !== '' ? $item['norad'] : $item['name'];
+            self::log(sprintf(
+                '  %-9s %-10s <- %-10s %s',
+                '[ok]',
+                $item['target'],
+                $from,
+                ($item['name'] !== '' && $item['norad'] !== '' ? $item['name'] . '  ' : '')
+                . 'line ' . $item['line']
+                . (empty($item['overwrite']) ? '' : '  (may overwrite)')
+            ));
+        }
+
+        foreach ($report['warnings'] as $warning) {
+            self::log('  WARN    ' . $warning);
+        }
+        foreach ($report['errors'] as $error) {
+            self::log('  ERROR   ' . $error);
+        }
+
+        if (!empty($report['errors'])) {
+            self::log('FAILED: ' . count($report['errors']) . ' error(s), nothing was written');
+
+            return 1;
+        }
+
+        self::log($check
+            ? 'ok: the mapping validates (' . $report['entries'] . ' entries)'
+            : 'ok: ' . $report['entries'] . ' entries published; run `php index.php refresh --target=tle` to apply them now');
+
+        return 0;
+    }
+
+    private static function isTty()
+    {
+        if (function_exists('stream_isatty') && defined('STDIN')) {
+            return (bool) @stream_isatty(STDIN);
+        }
+
+        return false;
+    }
+
     private static function help()
     {
         self::log((string) Config::get('service.name', 'API') . ' CLI v' . (string) Config::get('service.version', ''));
@@ -530,6 +633,8 @@ final class Cli
         self::log('  php index.php maintenance --enable=<endpoint>|--disable=<endpoint|all> [--message=...] [--ttl=3600]');
         self::log('  php index.php announcements [--check] [--force] [--source=dir] [--json]');
         self::log('     publishes content/announcements/*.md as the site announcement board');
+        self::log('  php index.php alias [--check] [--overwrite|--no-overwrite] [--no-catalog] [--json]');
+        self::log('     compiles data/tle-alias.txt into data/tle-alias.json (NORAD mirrors)');
         self::log('cache backend: ' . Store::backendName());
 
         return 0;

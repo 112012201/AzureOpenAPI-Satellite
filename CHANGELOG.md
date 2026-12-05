@@ -9,6 +9,28 @@ after `-` would be a pre-release.
 
 ## [Unreleased]
 
+### Added
+
+- NORAD mirroring (`TleAlias`): `data/tle-alias.txt` declares "this satellite is
+  also published as that catalogue number", one mapping per line. `php index.php
+  alias` compiles it into `data/tle-alias.json` — the only file the pipeline
+  reads — and `?norad=` finds the mirror like any real record. A mirror copies
+  the record and changes only the catalogue number (name, both element lines and
+  the carried OMM stay verbatim); the mod-10 checksum is recomputed, because a
+  renumbered TLE with a stale checksum is rejected by most clients.
+- Mirroring runs inside `Prepared::build()`, after cleaning and before the
+  snapshot is written, so all seven output formats and the single-satellite
+  filter see the same set. The compiled file's fingerprint is part of the
+  prepared-snapshot key, so editing the map invalidates the snapshot by itself.
+- An occupied target is never overwritten silently: compile stops and asks, and
+  in a non-interactive context it errors and writes nothing unless the line ends
+  with `!` or `--overwrite` is passed. Counters `alias_mirrored`,
+  `alias_overwritten`, `alias_conflict`, `alias_unmatched` and `alias_invalid`
+  are published in the reload report.
+- Structured output marks a mirror (`alias_of` in JSON/OMM, `ALIAS_OF` in KVN,
+  `aliasOf` attribute in XML); TLE text carries no marker (fixed-width) and CSV
+  gains no column.
+
 ## [5.2.0] — 2026-12-05
 
 ### Added

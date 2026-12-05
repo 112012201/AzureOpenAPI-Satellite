@@ -21,6 +21,7 @@ use SatApi\Data\Collection;
 use SatApi\Data\Amsat;
 use SatApi\Data\Repository;
 use SatApi\Data\SourceMerge;
+use SatApi\Data\TleAlias;
 use SatApi\Http\Request;
 use SatApi\Http\Response;
 use SatApi\Support\Announcement;
@@ -1600,6 +1601,132 @@ T::same(
     array_keys((array) Config::get('cookies.essential', array())),
     'essential cookies are exactly the five that cannot be avoided'
 );
+
+// ---------------------------------------------------------------------------
+T::group('TLE alias mirror');
+
+/*
+ * 指示符映射有两件事必须成立，且都很容易在实现里悄悄坏掉：
+ *   1. 镜像记录除了编号以外与原记录完全一致，而两行元素换号之后**校验和要重算**，
+ *      否则输出的是一条校验不过的 TLE，很多客户端会直接丢掉它；
+ *   2. 目标编号已经被真实卫星占用时，默认不许覆盖——写下去就等于吞掉一颗真卫星。
+ * 这里用构造出来的记录直接驱动 TleAlias，不经过上游。
+ */
+$aliasSource = $tmp . '/tle-alias.txt';
+$aliasCompiled = $tmp . '/tle-alias.json';
+Config::set('tle_alias.enabled', true);
+Config::set('tle_alias.source', 'tests/tmp/tle-alias.txt');
+Config::set('tle_alias.compiled', 'tests/tmp/tle-alias.json');
+@unlink($aliasCompiled);
+TleAlias::reset();
+
+file_put_contents($aliasSource, "# 注释行\n"
+    . "UNNE-1B,A1101U = 98205\n"      // 名字 + 编号（编号末尾的 U 是分类）
+    . "SOMESAT = 98206\n"             // 只有名字，靠名字兜底
+    . "12345 = 98207\n"               // 只有编号
+    . "\n"
+    . "this line has no separator\n");
+$aliasReport = TleAlias::compile();
+T::same(1, count($aliasReport['errors']), 'a line without a separator is reported, not skipped silently');
+T::same(false, $aliasReport['written'], 'nothing is written while the file has an error');
+
+// 修掉坏行之后再编译：产物必须落盘，且条目能被读回来。
+file_put_contents($aliasSource, "# 注释行\n"
+    . "UNNE-1B,A1101U = 98205\n"
+    . "SOMESAT = 98206\n"
+    . "12345 = 98207\n");
+$aliasReport = TleAlias::compile();
+T::same(array(), $aliasReport['errors'], 'a well-formed mapping compiles without errors');
+T::truthy($aliasReport['written'], 'the compiled artifact is written');
+T::same(3, $aliasReport['entries'], 'three entries survive parsing');
+
+TleAlias::reset();
+$aliasEntries = TleAlias::entries();
+T::same(3, count($aliasEntries), 'the compiled file is the one the pipeline reads');
+T::same('101101', $aliasEntries[0]['norad'], 'A1101U normalises to 101101 (classification letter dropped)');
+T::same('98205', $aliasEntries[0]['target'], 'the target is zero-padded to five digits');
+T::same('', $aliasEntries[1]['norad'], 'a name-only entry carries no catalogue number');
+T::same('12345', $aliasEntries[2]['norad'], 'a bare number on the left is read as a catalogue number');
+
+// 两条 TLE 行：编号都在第 3-7 列，校验和在最后一列。
+$aliasLine1 = '1 101101U 26255A   26339.50000000  .00000000  00000-0  10000-3 0  9990';
+$aliasLine2 = '2 101101  51.6400 200.0000 0006703  90.0000 100.0000 15.50000000 12340';
+$aliasRecords = array(
+    '101101' => array(
+        'norad_id' => '101101', 'name' => 'UNNE-1B',
+        'line1' => $aliasLine1, 'line2' => $aliasLine2,
+        'epoch_unix' => 1764000000, 'epoch_iso' => '2026-11-24T16:00:00Z',
+        'omm' => array('norad_cat_id' => 101101, 'object_name' => 'UNNE-1B'),
+    ),
+    '55555'  => array('norad_id' => '55555', 'name' => 'SOMESAT', 'line1' => $aliasLine1, 'line2' => $aliasLine2),
+    '12345'  => array('norad_id' => '12345', 'name' => 'AO-7', 'line1' => $aliasLine1, 'line2' => $aliasLine2),
+);
+$aliased = TleAlias::mirror($aliasRecords);
+$aliasedRecords = $aliased['records'];
+T::same(3, $aliased['stats']['alias_mirrored'], 'every entry that resolves is mirrored');
+T::truthy(isset($aliasedRecords['98205']), 'the mirror lands on the target catalogue number');
+T::same('98205', substr($aliasedRecords['98205']['line1'], 2, 5), 'line 1 carries the new catalogue number');
+T::same('98205', substr($aliasedRecords['98205']['line2'], 2, 5), 'line 2 carries the same number');
+T::same(69, strlen($aliasedRecords['98205']['line1']), 'the rewritten line keeps the fixed 69-column width');
+T::truthy(
+    Parser::checksumOk($aliasedRecords['98205']['line1']) && Parser::checksumOk($aliasedRecords['98205']['line2']),
+    'the checksum is recomputed after the catalogue number changes'
+);
+T::same('UNNE-1B', $aliasedRecords['98205']['name'], 'the mirror keeps the original name');
+T::same('101101', $aliasedRecords['98205']['alias_of'], 'the mirror records which catalogue number it came from');
+T::same(98205, $aliasedRecords['98205']['omm']['norad_cat_id'], 'the carried OMM is renumbered too');
+T::same(
+    12345,
+    array_keys($aliasedRecords)[0],
+    'records stay in numeric catalogue order after the mirrors are inserted'
+);
+T::same($aliasLine1, $aliasedRecords['101101']['line1'], 'the original record is left byte-for-byte intact');
+
+// 名字兜底：SOMESAT 没有编号也能命中 55555 → 98206。
+T::truthy(isset($aliasedRecords['98206']), 'a name-only entry resolves by name');
+
+// 冲突：目标号已经被真实卫星占用，默认不覆盖。
+$withReal = $aliasRecords + array(
+    '98205' => array('norad_id' => '98205', 'name' => 'REAL-SAT', 'line1' => $aliasLine1, 'line2' => $aliasLine2),
+);
+TleAlias::reset();
+$blocked = TleAlias::mirror($withReal);
+T::same(1, $blocked['stats']['alias_conflict'], 'an occupied target is a counted conflict, not a silent overwrite');
+T::same('REAL-SAT', $blocked['records']['98205']['name'], 'the real satellite is still there by default');
+
+// 加 ! 之后允许覆盖，并且计数。
+file_put_contents($aliasSource, "UNNE-1B,A1101U = 98205!\n");
+TleAlias::compile();
+TleAlias::reset();
+$forced = TleAlias::mirror($withReal);
+T::same(1, $forced['stats']['alias_overwritten'], 'an explicit ! overwrites the occupied target');
+T::same('UNNE-1B', $forced['records']['98205']['name'], 'the mirror replaces the real record when allowed');
+T::same('101101', $forced['records']['98205']['alias_of'], 'the replacement still records where it came from');
+
+// 编译期的冲突检测：目录里已有 98205，就必须报错并且不写产物。
+@unlink($aliasCompiled);
+TleAlias::reset();
+file_put_contents($aliasSource, "UNNE-1B,A1101U = 98205\n");
+$aliasConflict = TleAlias::compile(null, false, null, false, array('98205' => 'REAL-SAT'));
+T::same(1, count($aliasConflict['conflicts']), 'compile() checks the live catalogue for occupied targets');
+T::truthy(!empty($aliasConflict['errors']), 'an unresolved conflict is an error, not a warning');
+T::same(false, $aliasConflict['written'], 'nothing is written while a conflict is unresolved');
+
+// 留痕：结构化格式带字段，TLE 两行不带任何标记。
+$aliasOmm = Omm::fromRecord($aliased['records']['98205']);
+T::same('101101', $aliasOmm['alias_of'], 'OMM/JSON carries alias_of');
+T::same(98205, $aliasOmm['norad_cat_id'], 'the JSON output carries the mirrored catalogue number');
+T::truthy(strpos(Omm::toKvn(array($aliased['records']['98205'])), 'ALIAS_OF = 101101') !== false, 'KVN carries ALIAS_OF');
+T::truthy(strpos(Omm::toXml(array($aliased['records']['98205'])), 'aliasOf="101101"') !== false, 'XML carries it as an attribute');
+T::truthy(
+    strpos($aliased['records']['98205']['line1'], 'ALIAS') === false
+    && strpos($aliased['records']['98205']['line2'], 'ALIAS') === false,
+    'the TLE text carries no marker at all -- a fixed-width line has no room for one'
+);
+
+Config::set('tle_alias.compiled', 'data/tle-alias.json');
+Config::set('tle_alias.source', 'data/tle-alias.txt');
+TleAlias::reset();
 
 // ---------------------------------------------------------------------------
 T::group('Announcement board');
