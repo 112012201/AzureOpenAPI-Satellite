@@ -631,17 +631,29 @@ final class Config
                 'level' => 'warning',
             ),
 
+            // Primary/fallback policy for the two CelesTrak feeds. Both providers
+            // carry the same underlying data, so a parallel double fetch would double
+            // the request volume without improving freshness.
+            'source_policy' => array(
+                'mode'           => 'primary_fallback',
+                'primary'        => array('weather' => 'celestrak', 'amateur' => 'celestrak'),
+                'fallback'       => array('weather' => 'spacetrack', 'amateur' => 'spacetrack'),
+                'block_cooldown' => 7200,
+            ),
+
             // Upstream data sources, shared by every endpoint.
             'sources' => array(
                 'weather' => array(
                     'label'   => 'CelesTrak Weather',
                     'url'     => 'https://celestrak.org/NORAD/elements/gp.php?GROUP=weather&FORMAT=tle',
+                    // 6h：预热 cron 就是 6 小时一轮，TTL 比它短只是让缓存白过期。
+
                     // 同一个数据集的多种编码，不是一个数据集的多次拉取。顺序照抄 AutoTLE：
                     // JSON → KVN → CSV → XML → TLE。OMM 的小数位不受 TLE 定宽格式限制，
                     // 而 TLE 是最后一步兜底（每一个 TLE 消费者都认得它）。
                     'url_base' => 'https://celestrak.org/NORAD/elements/gp.php?GROUP=weather',
                     'formats'  => array('json', 'kvn', 'csv', 'xml', 'tle'),
-                    'ttl'     => 10800,
+                    'ttl'     => 21600,
                     'parser'  => 'tle-text',
                     'accept'  => 'text/plain',
                     'attribution' => 'CelesTrak (Dr. T.S. Kelso)',
@@ -651,7 +663,7 @@ final class Config
                     'url'     => 'https://celestrak.org/NORAD/elements/gp.php?GROUP=amateur&FORMAT=tle',
                     'url_base' => 'https://celestrak.org/NORAD/elements/gp.php?GROUP=amateur',
                     'formats'  => array('json', 'kvn', 'csv', 'xml', 'tle'),
-                    'ttl'     => 10800,
+                    'ttl'     => 21600,
                     'parser'  => 'tle-text',
                     'accept'  => 'text/plain',
                     'attribution' => 'CelesTrak (Dr. T.S. Kelso)',

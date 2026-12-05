@@ -73,17 +73,9 @@ servers:
 - url: https://satellite.api.authskin.xyz
   description: Tencent Cloud EdgeOne accelerated (recommended, stable)
 - url: https://satellite.db.authskin.xyz
-  description: |
-    SCDN accelerated — **new address, under test**. Same application, same
-    routes, same limits; only the edge differs. It is marked `status: new` and
-    `testing: true` in `meta.endpoint`, and the browser pages carry a notice
-    saying so. Two consequences a client should know:
-
-      * the edge reports its cache verdict in `X-Cache-Status`, a name the origin
-        also uses, so the head loses the origin verdict — read
-        `X-Origin-Cache-Status` for that;
-      * the address may change behaviour without notice while it is being
-        characterised.
+  description: >-
+    SCDN accelerated — **new address, under test**. Same application; the edge
+    overwrites `X-Cache-Status`, so read `X-Origin-Cache-Status` for the origin verdict.
 - url: https://satellite.authskin.xyz
   description: Direct origin (no CDN; useful for bypassing both edges)
 tags:
@@ -2243,7 +2235,7 @@ components:
       example: public, max-age=3600, stale-while-revalidate=600
     XCacheStatus:
       description: 'Cache disposition of this response. IMPORTANT: a CDN in front of the origin overwrites
-        this header with its OWN verdict. Measured on the SCDN host: `X-Cache-Status: MISS from L1:6518`
+        this header with its OWN verdict (measured on SCDN: `MISS from L1:6518`)
         alongside `X-Cache-Age: 5541` -- the edge said MISS while the origin said HIT. Read `X-Origin-Cache-Status`
         for the origin verdict, and `EO-Cache-Status` (EdgeOne) or a value ending in ` from L1:NNNN` (SCDN)
         for the edge verdict.'
@@ -2273,7 +2265,7 @@ components:
         - none
       example: redis
     XOriginCacheStatus:
-      description: The ORIGIN's cache disposition, under a name no CDN touches. Always present on a cacheable
+      description: The ORIGIN's cache disposition, under a name no CDN touches. Present on a cacheable
         response and always equal to what this service decided, even when a CDN has rewritten X-Cache-Status.
       schema:
         type: string

@@ -9,13 +9,13 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Set up PHP 8.4
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: curl, mbstring, json, openssl
+          extensions: curl, mbstring, json, openssl, simplexml, dom
           coverage: none
 
       - name: Syntax check every PHP file
@@ -26,7 +26,9 @@ jobs:
             -print0 | xargs -0 -n1 -P4 php -l > /dev/null
 
       - name: Test suite
-        run: php tests/run.php
+        # 干净检出：conf/config.php、conf/tle-groups.php、加密的影视/音乐都不在仓库里
+        # （不是秘密就是体积），用到它们的断言会 SKIP 而不是 FAIL。
+        run: mkdir -p data logs && php tests/run.php
 
       - name: OpenAPI contract
         run: python3 bin/check-openapi-strict.py openapi.yaml
