@@ -419,11 +419,20 @@ final class Parser
             $id = (string) (int) $id;
         }
         $id = trim((string) $id);
-        if ($id === '' || !preg_match('/^\d{1,5}$/', $id)) {
+        if ($id === '') {
             return '';
         }
+        // 6 位编号（100000+）现在是真实存在的；旧版本在这里把它们丢掉，
+        // 结果是"新卫星永远不出现"，而不是"编号不合法"。
+        if (preg_match('/^\d{1,6}$/', $id)) {
+            return strlen($id) < 5 ? str_pad($id, 5, '0', STR_PAD_LEFT) : $id;
+        }
+        // Alpha-5：TLE 里 100000 以上的编号写成 A0000..Z9999。
+        if (preg_match('/^[A-HJ-NP-Z]\d{4}$/i', $id)) {
+            return Omm::decodeSatnum(strtoupper($id));
+        }
 
-        return str_pad($id, 5, '0', STR_PAD_LEFT);
+        return '';
     }
 
     private static function extractNorad($line1)

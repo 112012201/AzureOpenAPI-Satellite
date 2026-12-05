@@ -201,7 +201,9 @@ T::same('00965', Parser::normalizeNorad('965'), 'normalizeNorad pads low ids');
 T::same('00965', Parser::normalizeNorad(965), 'normalizeNorad accepts integers');
 T::same('25544', Parser::normalizeNorad('25544'), 'normalizeNorad keeps five digit ids');
 T::same('', Parser::normalizeNorad('abc'), 'normalizeNorad rejects non numeric input');
-T::same('', Parser::normalizeNorad('123456'), 'normalizeNorad rejects six digit input');
+// 六位编号现在是真的（AutoTLE 也在处理 100000+）。旧断言把"不合法"和"新卫星"
+// 混成了一件事：结果是新卫星永远不出现。
+T::same('123456', Parser::normalizeNorad('123456'), 'normalizeNorad accepts a six-digit NORAD');
 T::same('ISS (ZARYA)', Parser::cleanName('0 ISS (ZARYA)'), 'cleanName strips the line number');
 T::same('A B', Parser::cleanName("A \t B "), 'cleanName collapses whitespace');
 
@@ -657,10 +659,10 @@ T::same(90, Config::get('metrics.mysql.retention_days'), 'MySQL retention expres
 // up as a single failure here instead of as a silent public-contract mismatch.
 T::same('AzureOpenAPI for Satellite', Config::get('service.name'), 'service name is the agreed public name');
 T::same('azureopenapi-for-satellite', Config::get('service.slug'), 'service slug is the agreed slug');
-T::same('3.4.0+ra', Config::get('service.version'), 'service version matches the release');
+T::same('3.5.0+ra', Config::get('service.version'), 'service version matches the release');
 T::same('v1', Config::get('service.api_version'), 'api_version stays v1 (service version is separate)');
 T::truthy(
-    strpos((string) Config::get('http.user_agent'), '3.4.0+ra') !== false,
+    strpos((string) Config::get('http.user_agent'), '3.5.0+ra') !== false,
     'upstream User-Agent carries the release version'
 );
 T::truthy(
@@ -801,7 +803,7 @@ foreach ($summaries as $case => $summary) {
 if (method_exists('SatApi\\Api\\Endpoints\\Base', 'dataOnlyEnvelope')) {
     $dummyMeta = array(
         'service'   => 'AzureOpenAPI for Satellite',
-        'version'   => '3.4.0+ra',
+        'version'   => '3.5.0+ra',
         'generated' => gmdate('Y-m-d\TH:i:s\Z'),
         'count'     => 2,
         'total'     => 2,
@@ -2752,5 +2754,38 @@ T::same('json', $oifOf('json'), 'OIF=json is the OMM JSON body');
 T::same('tlejson', $oifOf('tlejson'), 'OIF=tlejson is the TLE envelope');
 T::same('tle', $oifOf('tle'), 'OIF=tle is the classical text');
 T::same(null, $oifOf(''), 'no OIF falls through to the legacy format switches');
+
+/*
+ * AutoTLE 对照后补的三件事：大编号、KVN/XML 往返、CSV 表头。
+ */
+T::group('orbit encodings');
+
+T::same('A0000', Omm::encodeSatnum(100000), 'NORAD 100000 encodes as Alpha-5 A0000');
+T::same('Z9999', Omm::encodeSatnum(339999), 'NORAD 339999 encodes as Alpha-5 Z9999');
+T::same('25544', Omm::encodeSatnum(25544), 'a five-digit NORAD still pads, it does not encode');
+T::same('100000', Omm::decodeSatnum('A0000'), 'Alpha-5 A0000 decodes back to 100000');
+T::same('100000', Parser::normalizeNorad('A0000'), 'normalizeNorad accepts Alpha-5 instead of dropping it');
+T::same('100469', Parser::normalizeNorad('100469'), 'normalizeNorad accepts a six-digit NORAD');
+
+$alphaRecord = Omm::toRecord(array(
+    'object_name' => 'FUTURE-1', 'object_id' => '2024-001A', 'epoch' => '2026-12-04T18:42:02.594016',
+    'mean_motion' => 15.1, 'eccentricity' => 0.001, 'inclination' => 51.6, 'ra_of_asc_node' => 10.0,
+    'arg_of_pericenter' => 20.0, 'mean_anomaly' => 30.0, 'norad_cat_id' => 100469,
+    'element_set_no' => 999, 'rev_at_epoch' => 12, 'bstar' => 0.0001,
+));
+T::same('A0469', substr($alphaRecord['line1'], 2, 5), 'a six-digit NORAD lands in the TLE satnum field as Alpha-5');
+T::same(100469, Omm::fromRecord($alphaRecord)['norad_cat_id'], 'and it round-trips back to the original number');
+
+$kvnBody = Omm::toKvn(array($alphaRecord));
+$kvnParsed = Omm::parseKvn($kvnBody, 'test');
+T::same(1, count($kvnParsed), 'KVN output parses back into one record');
+T::same(100469, reset($kvnParsed)['norad_cat_id'], 'the KVN round trip keeps the catalogue number');
+
+$xmlBody = Omm::toXml(array($alphaRecord));
+$xmlParsed = Omm::parseXml($xmlBody, 'test');
+T::same(1, count($xmlParsed), 'XML output parses back into one record');
+
+$csvBody = Omm::toCsv(array($alphaRecord));
+T::truthy(strpos($csvBody, 'OBJECT_NAME,OBJECT_ID,EPOCH') === 0, 'CSV starts with the CelesTrak column order');
 
 exit(T::summary());

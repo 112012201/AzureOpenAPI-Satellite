@@ -106,23 +106,43 @@ final class Repository
                          * 所以不做 SourceMerge 的补数逻辑，只做"编码回落"。
                          */
                         $attempts = array();
-                        if (!empty($source['url_omm'])) {
+                        if (!empty($source['url_base']) && !empty($source['formats'])) {
+                            // 同一数据集的多种编码，按配置顺序逐个试。每个编码的
+                            // 解析器不同，但都是"同一份平均根数"的不同写法。
+                            $parsers = array(
+                                'json' => 'omm-json', 'kvn' => 'omm-kvn', 'csv' => 'omm-csv',
+                                'xml'  => 'omm-xml', 'tle' => 'tle-text',
+                            );
+                            foreach ((array) $source['formats'] as $format) {
+                                $format = strtolower((string) $format);
+                                if (!isset($parsers[$format])) {
+                                    continue;
+                                }
+                                $attempts[] = array(
+                                    'url'    => (string) $source['url_base'] . '&FORMAT=' . $format,
+                                    'parser' => $parsers[$format],
+                                    'accept' => $format === 'tle' ? 'text/plain' : 'application/json, text/plain',
+                                    'timeout' => 20,
+                                );
+                            }
+                        }
+                        if (!$attempts) {
                             $attempts[] = array(
-                                'url'    => (string) $source['url_omm'],
-                                'parser' => isset($source['parser_omm']) ? (string) $source['parser_omm'] : 'omm-csv',
-                                'accept' => 'text/csv, application/json',
+                                'url'    => (string) $source['url'],
+                                'parser' => isset($source['parser']) ? (string) $source['parser'] : 'tle-text',
+                                'accept' => isset($source['accept']) ? (string) $source['accept'] : '',
+                                'timeout' => null,
                             );
                         }
-                        $attempts[] = array(
-                            'url'    => (string) $source['url'],
-                            'parser' => isset($source['parser']) ? (string) $source['parser'] : 'tle-text',
-                            'accept' => isset($source['accept']) ? (string) $source['accept'] : '',
-                        );
 
                         $result = array('ok' => false, 'error' => 'no attempt', 'ms' => 0);
                         $parsed = array();
                         foreach ($attempts as $attempt) {
-                            $result = Client::get($attempt['url'], array('accept' => $attempt['accept']));
+                            $options = array('accept' => $attempt['accept']);
+                            if (!empty($attempt['timeout'])) {
+                                $options['timeout'] = (int) $attempt['timeout'];
+                            }
+                            $result = Client::get($attempt['url'], $options);
                             Metrics::upstream($id, $result['ok'], $result['ms'], $result['error']);
                             if (!$result['ok']) {
                                 continue;
@@ -283,6 +303,10 @@ final class Repository
                 return self::ommRecords(Omm::parseCsv($body, $id));
             case 'omm-json':
                 return self::ommRecords(Omm::parseJson($body, $id));
+            case 'omm-kvn':
+                return self::ommRecords(Omm::parseKvn($body, $id));
+            case 'omm-xml':
+                return self::ommRecords(Omm::parseXml($body, $id));
             case 'tle-text':
             default:
                 $records = Parser::parseText($body, $id);

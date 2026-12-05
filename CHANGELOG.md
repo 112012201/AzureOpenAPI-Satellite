@@ -9,6 +9,28 @@ after `-` would be a pre-release.
 
 ## [Unreleased]
 
+## [3.5.0] — 2026-12-05
+
+### Added
+
+- **`OIF=csv` and `OIF=xml`**, plus `?pretty=true` for the JSON encodings. Between
+  `tle`, `tlejson`, `json`, `omm`, `kvn`, `csv` and `xml` the same element set can
+  now be had in every encoding AutoTLE publishes.
+- **Alpha-5 catalogue numbers.** A NORAD id above 99999 is no longer dropped: it is
+  encoded into TLE's five-character satellite-number field the standard way
+  (`A0000` = 100000 … `Z9999` = 339999), and the original number stays in
+  OMM/JSON/KVN/CSV/XML. `normalizeNorad()` accepts six digits and Alpha-5.
+- **Multi-format upstream fetch for CelesTrak**: `JSON → KVN → CSV → XML → TLE`,
+  the order AutoTLE uses. Each encoding is one attempt with a 20 s timeout; the
+  first one that parses wins, and TLE remains the last resort.
+
+### Changed
+
+- `openapi.yaml` re-orchestrated: paths grouped by tag, a `problem+json` body on
+  every failure a route can produce, `OifParam` documenting all seven encodings.
+  28 paths / 30 operations / 55 schemas unchanged.
+
+
 ## [3.4.0] — 2026-12-05
 
 ### Added
@@ -68,7 +90,8 @@ after `-` would be a pre-release.
 - Version moved from `3.2.12-RA` to `3.3.0+ra`. `-RA` reads as a *pre-release*
   of 3.2.12 to every SemVer tool; `+ra` is build metadata.
 
-[Unreleased]: https://github.com/112012201/AzureOpenAPI-Satellite/compare/v3.4.0...HEAD
+[Unreleased]: https://github.com/112012201/AzureOpenAPI-Satellite/compare/v3.5.0...HEAD
+[3.5.0]: https://github.com/112012201/AzureOpenAPI-Satellite/releases/tag/v3.5.0
 [3.4.0]: https://github.com/112012201/AzureOpenAPI-Satellite/releases/tag/v3.4.0
 [3.3.1]: https://github.com/112012201/AzureOpenAPI-Satellite/releases/tag/v3.3.1
 [3.3.0]: https://github.com/112012201/AzureOpenAPI-Satellite/releases/tag/v3.3.0

@@ -88,6 +88,20 @@ final class Tle extends Base
             $oif = self::resolveFormat($request) === 'json' ? 'json' : 'tle';
         }
 
+        if ($oif === 'csv') {
+            $headers['ETag'] = self::etag(array('v' => Config::get('service.version'), 'oif' => 'csv', 'stamp' => $lastModified, 'data' => $records));
+            Response::raw(Omm::toCsv($records), 'text/csv; charset=utf-8', 200, $headers, $deferred);
+
+            return;
+        }
+
+        if ($oif === 'xml') {
+            $headers['ETag'] = self::etag(array('v' => Config::get('service.version'), 'oif' => 'xml', 'stamp' => $lastModified, 'data' => $records));
+            Response::raw(Omm::toXml($records), 'application/xml; charset=utf-8', 200, $headers, $deferred);
+
+            return;
+        }
+
         if ($oif === 'kvn') {
             $headers['ETag'] = self::etag(array('v' => Config::get('service.version'), 'oif' => 'kvn', 'stamp' => $lastModified, 'data' => $records));
             Response::raw(
@@ -105,7 +119,11 @@ final class Tle extends Base
             $ommRows = Omm::toJson($records);
             $headers['ETag'] = self::etag(array('v' => Config::get('service.version'), 'oif' => 'omm', 'stamp' => $lastModified, 'data' => $ommRows));
             Response::raw(
-                (string) json_encode($ommRows, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                (string) json_encode(
+                    $ommRows,
+                    JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
+                        | ($request->bool('pretty', false) ? JSON_PRETTY_PRINT : 0)
+                ),
                 'application/json; charset=utf-8',
                 200,
                 $headers,
@@ -186,6 +204,20 @@ final class Tle extends Base
             $oif = self::resolveFormat($request) === 'json' ? 'json' : 'tle';
         }
 
+        if ($oif === 'csv') {
+            $headers['ETag'] = self::etag(array('v' => Config::get('service.version'), 'oif' => 'csv', 'stamp' => $lastModified, 'data' => $records));
+            Response::raw(Omm::toCsv($records), 'text/csv; charset=utf-8', 200, $headers, $deferred);
+
+            return;
+        }
+
+        if ($oif === 'xml') {
+            $headers['ETag'] = self::etag(array('v' => Config::get('service.version'), 'oif' => 'xml', 'stamp' => $lastModified, 'data' => $records));
+            Response::raw(Omm::toXml($records), 'application/xml; charset=utf-8', 200, $headers, $deferred);
+
+            return;
+        }
+
         if ($oif === 'kvn') {
             $headers['ETag'] = self::etag(array('v' => Config::get('service.version'), 'oif' => 'kvn', 'source' => $id, 'stamp' => $lastModified, 'data' => $records));
             Response::raw(Omm::toKvn($records, self::textHeader($request, $route, $result, $ttl, $lastModified)), 'text/plain; charset=utf-8', 200, $headers, $deferred);
@@ -253,6 +285,8 @@ final class Tle extends Base
      *   tle      经典两行文本（默认）
      *   tlejson  TLE 的 JSON 形态：带 meta 信封，每条记录里有 `tle` 两行
      *   json     OMM 的 JSON 形态：CCSDS 小写键、裸数组（`omm` 是它的旧名）
+     *   csv      OMM 的 CSV 形态（表头列序与 CelesTrak 的 FORMAT=omm 一致）
+     *   xml      OMM 的 CCSDS XML 形态
      *
      * 一次只能选一种。传多个（`?OIF=json,tle`）直接 400 —— 一个响应体里同时放两种
      * 表示，会让"这条响应是什么"取决于客户端怎么解析，而不是 URL。
@@ -286,11 +320,11 @@ final class Tle extends Base
             );
         }
         $value = $parts[0];
-        if (!in_array($value, array('tle', 'tlejson', 'json', 'omm', 'kvn'), true)) {
+        if (!in_array($value, array('tle', 'tlejson', 'json', 'omm', 'kvn', 'csv', 'xml'), true)) {
             Problem::send(
                 400,
                 'Bad Request',
-                'Unknown OIF "' . $raw . '". Valid values: tle, tlejson, json, omm, kvn.',
+                'Unknown OIF "' . $raw . '". Valid values: tle, tlejson, json, omm, kvn, csv, xml.',
                 'bad_request',
                 array('parameter' => 'OIF')
             );

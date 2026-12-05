@@ -31,6 +31,54 @@ final class Omm
     const VERSION = '2.0';
 
     /**
+     * Alpha-5：TLE 的卫星编号字段只有 5 个字符，编号到 100000 就写不下了。
+     * 标准做法（CelesTrak / Space-Track 都用它）是把首位换成一个字母：
+     *   A0000 = 100000 … H9999 = 179999，跳过 I 和 O（和 0/1 太像），Z9999 = 339999。
+     *
+     * 不用 AutoTLE 那种"重映射到 70000..89999"的方案：那里是真实卫星的编号段，
+     * 借用会和真实记录撞号，而且是按列表顺序分配、换一次顺序就换一次号。
+     * 原始 NORAD 编号始终保留在 OMM/JSON/KVN/CSV/XML 里，只有 TLE 的 5 字符字段
+     * 需要编码，这正是 Alpha-5 存在的理由。
+     */
+    private static $alpha5 = array(
+        'A' => 10, 'B' => 11, 'C' => 12, 'D' => 13, 'E' => 14, 'F' => 15, 'G' => 16, 'H' => 17,
+        'J' => 18, 'K' => 19, 'L' => 20, 'M' => 21, 'N' => 22, 'P' => 23, 'Q' => 24, 'R' => 25,
+        'S' => 26, 'T' => 27, 'U' => 28, 'V' => 29, 'W' => 30, 'X' => 31, 'Y' => 32, 'Z' => 33,
+    );
+
+    /** NORAD 编号 → TLE 的 5 字符卫星编号字段。 */
+    public static function encodeSatnum($norad)
+    {
+        $norad = (int) $norad;
+        if ($norad <= 99999) {
+            return str_pad((string) $norad, 5, ' ', STR_PAD_LEFT);
+        }
+        $prefix = intdiv($norad, 10000);
+        $letter = array_search($prefix, self::$alpha5, true);
+        if ($letter === false) {
+            // 超出 Alpha-5 的 339999 上界：退回低 5 位并保持宽度，不制造更长的字段。
+            return str_pad((string) ($norad % 100000), 5, '0', STR_PAD_LEFT);
+        }
+
+        return $letter . str_pad((string) ($norad % 10000), 4, '0', STR_PAD_LEFT);
+    }
+
+    /** TLE 的 5 字符卫星编号字段 → NORAD 编号（数字字符串）。 */
+    public static function decodeSatnum($field)
+    {
+        $field = trim((string) $field);
+        if ($field === '') {
+            return '';
+        }
+        $first = strtoupper($field[0]);
+        if (isset(self::$alpha5[$first]) && strlen($field) === 5) {
+            return (string) (self::$alpha5[$first] * 10000 + (int) substr($field, 1));
+        }
+
+        return (string) (int) $field;
+    }
+
+    /**
      * CelesTrak / SpaceTrack 的字段名是 UPPER_SNAKE，CCSDS JSON 是 lower_snake。
      * 这张表把两者统一到 CCSDS 的小写键名上。
      */
@@ -294,7 +342,8 @@ final class Omm
         $class = isset($omm['classification_type']) && $omm['classification_type'] !== ''
             ? substr((string) $omm['classification_type'], 0, 1) : 'U';
 
-        $line1 = '1 ' . str_pad((string) $norad, 5, ' ', STR_PAD_LEFT) . $class . ' '
+        $satnum = self::encodeSatnum($norad);
+        $line1 = '1 ' . $satnum . $class . ' '
             . str_pad($intl, 8, ' ')
             . ' ' . $epoch
             . ' ' . self::ndot(isset($omm['mean_motion_dot']) ? (float) $omm['mean_motion_dot'] : 0.0)
@@ -304,7 +353,7 @@ final class Omm
             . ' ' . str_pad((string) (isset($omm['element_set_no']) ? (int) $omm['element_set_no'] : 0), 4, ' ', STR_PAD_LEFT);
         $line1 = self::withChecksum($line1);
 
-        $line2 = '2 ' . str_pad((string) $norad, 5, ' ', STR_PAD_LEFT)
+        $line2 = '2 ' . $satnum
             . ' ' . sprintf('%8.4f', (float) $omm['inclination'])
             . ' ' . sprintf('%8.4f', (float) $omm['ra_of_asc_node'])
             . ' ' . str_pad((string) (int) round(((float) $omm['eccentricity']) * 10000000), 7, '0', STR_PAD_LEFT)
@@ -360,7 +409,7 @@ final class Omm
             'mean_anomaly'        => (float) trim(substr($line2, 43, 8)),
             'ephemeris_type'      => (int) trim(substr($line1, 62, 1)),
             'classification_type' => trim(substr($line1, 7, 1)),
-            'norad_cat_id'        => (int) trim(substr($line1, 2, 5)),
+            'norad_cat_id'        => (int) self::decodeSatnum(substr($line1, 2, 5)),
             'element_set_no'      => (int) trim(substr($line1, 64, 4)),
             'rev_at_epoch'        => (int) trim(substr($line2, 63, 5)),
             'bstar'               => self::fromExpo(substr($line1, 53, 8)),
@@ -430,6 +479,191 @@ final class Omm
         }
 
         return $prefix . implode("\n\n", $blocks) . ($blocks ? "\n" : '');
+    }
+
+    /**
+     * CCSDS KVN 文本 → OMM 记录。一条记录以 `CCSDS_OMM_VERS` 开头，块之间可以没有空行。
+     *
+     * @param string $body
+     * @param string $sourceId
+     * @return array<string,array>
+     */
+    public static function parseKvn($body, $sourceId = 'unknown')
+    {
+        $out = array();
+        if (!is_string($body) || trim($body) === '') {
+            return $out;
+        }
+        $blocks = array();
+        $current = array();
+        foreach (preg_split('/
+||
+/', $body) as $line) {
+            $line = trim($line);
+            if ($line === '' || $line[0] === '#') {
+                continue;
+            }
+            if (stripos($line, 'CCSDS_OMM_VERS') === 0) {
+                if ($current !== array()) {
+                    $blocks[] = $current;
+                }
+                $current = array();
+                continue;
+            }
+            $pos = strpos($line, '=');
+            if ($pos === false) {
+                continue;
+            }
+            $current[trim(substr($line, 0, $pos))] = trim(substr($line, $pos + 1));
+        }
+        if ($current !== array()) {
+            $blocks[] = $current;
+        }
+        foreach ($blocks as $block) {
+            $omm = self::normalize($block, $sourceId);
+            if ($omm !== null) {
+                $out[(string) $omm['norad_cat_id']] = $omm;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * CCSDS OMM XML → OMM 记录。元素名按 OMM 关键字（大小写不敏感）匹配，
+     * 不依赖具体的嵌套层级 —— 上游的 header/metadata 结构变过好几次。
+     *
+     * @param string $body
+     * @param string $sourceId
+     * @return array<string,array>
+     */
+    public static function parseXml($body, $sourceId = 'unknown')
+    {
+        $out = array();
+        if (!is_string($body) || trim($body) === '' || !function_exists('simplexml_load_string')) {
+            return $out;
+        }
+        $previous = libxml_use_internal_errors(true);
+        $xml = simplexml_load_string($body);
+        libxml_use_internal_errors($previous);
+        if ($xml === false) {
+            return $out;
+        }
+        $segments = $xml->xpath('//*[local-name()="segment"]');
+        if ($segments === false || $segments === array()) {
+            $segments = array($xml);
+        }
+        foreach ($segments as $segment) {
+            $row = array();
+            $nodes = $segment->xpath('.//*');
+            if (!is_array($nodes)) {
+                continue;
+            }
+            foreach ($nodes as $node) {
+                $name = strtoupper($node->getName());
+                if (isset(self::$aliases[$name]) || in_array($name, array('CCSDS_OMM_VERS'), true)) {
+                    $row[$name] = trim((string) $node);
+                }
+            }
+            $omm = self::normalize($row, $sourceId);
+            if ($omm !== null) {
+                $out[(string) $omm['norad_cat_id']] = $omm;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * 记录 → OMM CSV（表头 + 每行一条，列序和 CelesTrak 的 `FORMAT=omm` 一致）。
+     *
+     * @param array<int,array> $records
+     * @return string
+     */
+    public static function toCsv(array $records)
+    {
+        $columns = array(
+            'OBJECT_NAME', 'OBJECT_ID', 'EPOCH', 'MEAN_MOTION', 'ECCENTRICITY', 'INCLINATION',
+            'RA_OF_ASC_NODE', 'ARG_OF_PERICENTER', 'MEAN_ANOMALY', 'EPHEMERIS_TYPE',
+            'CLASSIFICATION_TYPE', 'NORAD_CAT_ID', 'ELEMENT_SET_NO', 'REV_AT_EPOCH',
+            'BSTAR', 'MEAN_MOTION_DOT', 'MEAN_MOTION_DDOT',
+        );
+        $lines = array(implode(',', $columns));
+        foreach ($records as $record) {
+            $omm = self::fromRecord($record);
+            if ($omm === null) {
+                continue;
+            }
+            $cells = array();
+            foreach ($columns as $column) {
+                $key = isset(self::$aliases[$column]) ? self::$aliases[$column] : strtolower($column);
+                $value = isset($omm[$key]) ? $omm[$key] : '';
+                if (is_float($value)) {
+                    $value = self::formatFloat($value);
+                }
+                $text = (string) $value;
+                $cells[] = (strpos($text, ',') !== false || strpos($text, '"') !== false)
+                    ? '"' . str_replace('"', '""', $text) . '"'
+                    : $text;
+            }
+            $lines[] = implode(',', $cells);
+        }
+
+        return implode("
+", $lines) . "
+";
+    }
+
+    /**
+     * 记录 → CCSDS OMM XML（`<ndm>` 下每条一个 `<omm>`）。
+     *
+     * 只写有值的字段：编造一个 0 比缺字段更糟，读的人分不清"没有"和"确实是 0"。
+     *
+     * @param array<int,array> $records
+     * @return string
+     */
+    public static function toXml(array $records)
+    {
+        $doc = new \SimpleXMLElement('<?xml version="1.0" encoding="UTF-8"?><ndm/>');
+        foreach ($records as $record) {
+            $omm = self::fromRecord($record);
+            if ($omm === null) {
+                continue;
+            }
+            $ommNode = $doc->addChild('omm');
+            $ommNode->addAttribute('id', 'CCSDS_OMM_VERS');
+            $ommNode->addAttribute('version', self::VERSION);
+            $body = $ommNode->addChild('body');
+            $segment = $body->addChild('segment');
+            $metadata = $segment->addChild('metadata');
+            foreach (array('OBJECT_NAME', 'OBJECT_ID', 'CENTER_NAME', 'REF_FRAME', 'TIME_SYSTEM', 'MEAN_ELEMENT_THEORY') as $field) {
+                $key = self::$aliases[$field];
+                if (isset($omm[$key]) && $omm[$key] !== '') {
+                    $metadata->addChild($field, htmlspecialchars((string) $omm[$key], ENT_XML1));
+                }
+            }
+            $data = $segment->addChild('data');
+            $mean = $data->addChild('meanElements');
+            foreach (array('EPOCH', 'MEAN_MOTION', 'ECCENTRICITY', 'INCLINATION', 'RA_OF_ASC_NODE', 'ARG_OF_PERICENTER', 'MEAN_ANOMALY') as $field) {
+                $key = self::$aliases[$field];
+                if (!isset($omm[$key]) || $omm[$key] === '') {
+                    continue;
+                }
+                $value = is_float($omm[$key]) ? self::formatFloat($omm[$key]) : (string) $omm[$key];
+                $mean->addChild($field, htmlspecialchars($value, ENT_XML1));
+            }
+            $tleParams = $data->addChild('tleParameters');
+            foreach (array('EPHEMERIS_TYPE', 'CLASSIFICATION_TYPE', 'NORAD_CAT_ID', 'ELEMENT_SET_NO', 'REV_AT_EPOCH', 'BSTAR', 'MEAN_MOTION_DOT', 'MEAN_MOTION_DDOT') as $field) {
+                $key = self::$aliases[$field];
+                if (!isset($omm[$key]) || $omm[$key] === '') {
+                    continue;
+                }
+                $value = is_float($omm[$key]) ? self::formatFloat($omm[$key]) : (string) $omm[$key];
+                $tleParams->addChild($field, htmlspecialchars($value, ENT_XML1));
+            }
+        }
+
+        return $doc->asXML();
     }
 
     /* ---------------------------------------------------------------- 小工具 */

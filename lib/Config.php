@@ -37,7 +37,7 @@ final class Config
             'service' => array(
                 'name'        => 'AzureOpenAPI for Satellite',
                 'slug'        => 'azureopenapi-for-satellite',
-                'version'     => '3.4.0+ra',
+                'version'     => '3.5.0+ra',
                 'api_version' => 'v1',
                 'description' => 'Unified TLE and satellite metadata proxy (CelesTrak, AMSAT, SatNOGS).',
                 // The official site of the operator, not the API hostname. It is where
@@ -315,7 +315,7 @@ final class Config
             ),
 
             'http' => array(
-                'user_agent'  => 'AzureOpenAPI-for-Satellite/3.4.0+ra (+https://satellite.api.authskin.xyz)',
+                'user_agent'  => 'AzureOpenAPI-for-Satellite/3.5.0+ra (+https://satellite.api.authskin.xyz)',
                 'verify_tls'  => true,
                 'ca_bundle'   => '',
                 'retries'     => 2,
@@ -636,11 +636,11 @@ final class Config
                 'weather' => array(
                     'label'   => 'CelesTrak Weather',
                     'url'     => 'https://celestrak.org/NORAD/elements/gp.php?GROUP=weather&FORMAT=tle',
-                    // OMM 优先：同样的平均根数，但小数位不受 TLE 定宽格式限制
-                    // （偏心率 7 位、平运动 8 位）。取不到再回落到上面的 TLE 地址。
-                    // `url_omm` 是**同一个数据集的另一种编码**，不是第二个数据源。
-                    'url_omm' => 'https://celestrak.org/NORAD/elements/gp.php?GROUP=weather&FORMAT=omm',
-                    'parser_omm' => 'omm-csv',
+                    // 同一个数据集的多种编码，不是一个数据集的多次拉取。顺序照抄 AutoTLE：
+                    // JSON → KVN → CSV → XML → TLE。OMM 的小数位不受 TLE 定宽格式限制，
+                    // 而 TLE 是最后一步兜底（每一个 TLE 消费者都认得它）。
+                    'url_base' => 'https://celestrak.org/NORAD/elements/gp.php?GROUP=weather',
+                    'formats'  => array('json', 'kvn', 'csv', 'xml', 'tle'),
                     'ttl'     => 10800,
                     'parser'  => 'tle-text',
                     'accept'  => 'text/plain',
@@ -649,8 +649,8 @@ final class Config
                 'amateur' => array(
                     'label'   => 'CelesTrak Amateur',
                     'url'     => 'https://celestrak.org/NORAD/elements/gp.php?GROUP=amateur&FORMAT=tle',
-                    'url_omm' => 'https://celestrak.org/NORAD/elements/gp.php?GROUP=amateur&FORMAT=omm',
-                    'parser_omm' => 'omm-csv',
+                    'url_base' => 'https://celestrak.org/NORAD/elements/gp.php?GROUP=amateur',
+                    'formats'  => array('json', 'kvn', 'csv', 'xml', 'tle'),
                     'ttl'     => 10800,
                     'parser'  => 'tle-text',
                     'accept'  => 'text/plain',
