@@ -77,28 +77,19 @@ final class AmsatProxy
         $url = self::upstreamUrl($slug, $request);
         $cacheKey = 'amsat:' . $slug . ':' . md5($url);
 
-        $entry = Store::read($cacheKey, 'raw');
-        $body = is_array($entry) && array_key_exists('value', $entry) ? (string) $entry['value'] : '';
-        $cacheStatus = 'HIT';
-        if ($body === '') {
-            $cacheStatus = 'MISS';
-            $result = Client::get($url, array(
-                'accept' => 'application/json',
-                'timeout' => 20,
-            ));
-            if (!$result['ok']) {
-                Logger::warning('amsat_proxy_failed', array('document' => $slug, 'error' => $result['error']));
-                Problem::send(
-                    502,
-                    'Bad Gateway',
-                    'AMSAT did not answer the request for "' . $slug . '": ' . $result['error'],
-                    'upstream_unavailable',
-                    array('parameter' => 'name')
-                );
-            }
-            $body = (string) $result['body'];
-            Store::write($cacheKey, $body, self::TTL, 'raw');
+        $fetched = self::fetchBody($slug, $url);
+        if ($fetched['error'] !== '') {
+            Logger::warning('amsat_proxy_failed', array('document' => $slug, 'error' => $fetched['error']));
+            Problem::send(
+                502,
+                'Bad Gateway',
+                'AMSAT did not answer the request for "' . $slug . '": ' . $fetched['error'],
+                'upstream_unavailable',
+                array('parameter' => 'document')
+            );
         }
+        $body = $fetched['body'];
+        $cacheStatus = $fetched['cache'];
 
         Response::raw(
             $body,
@@ -113,6 +104,57 @@ final class AmsatProxy
                 // Attribution is a licence condition (CC BY 4.0), not a courtesy.
                 'X-Data-License' => 'CC BY 4.0 — Satellite status data: AMSAT, https://status.amsat.org',
             )
+        );
+    }
+
+    /**
+     * Cached body for one document. Shared by the request path and by the
+     * warmup job, so both read and fill exactly the same cache entry.
+     *
+     * @return array{body:string,cache:string,error:string}
+     */
+    public static function fetchBody($slug, $url)
+    {
+        $cacheKey = 'amsat:' . $slug . ':' . md5($url);
+        $entry = Store::read($cacheKey, 'raw');
+        $body = is_array($entry) && array_key_exists('value', $entry) ? (string) $entry['value'] : '';
+        if ($body !== '') {
+            return array('body' => $body, 'cache' => 'HIT', 'error' => '');
+        }
+        $result = Client::get($url, array('accept' => 'application/json', 'timeout' => 20));
+        if (!$result['ok']) {
+            return array('body' => '', 'cache' => 'MISS', 'error' => (string) $result['error']);
+        }
+        $body = (string) $result['body'];
+        Store::write($cacheKey, $body, self::TTL, 'raw');
+
+        return array('body' => $body, 'cache' => 'MISS', 'error' => '');
+    }
+
+    /**
+     * Fill the cache for every proxied document. Used by `refresh --target=amsat-api`
+     * and therefore by bin/warmup.sh.
+     *
+     * @return array{data:array<int,array>,cache:array,error:string}
+     */
+    public static function warmAll()
+    {
+        $rows = array();
+        $errors = array();
+        foreach (array_keys(self::SOURCES) as $slug) {
+            $url = self::upstreamUrl($slug, new Request('GET', '/v1/amsat/' . $slug));
+            $fetched = self::fetchBody($slug, $url);
+            if ($fetched['error'] !== '') {
+                $errors[] = $slug . ': ' . $fetched['error'];
+                continue;
+            }
+            $rows[] = array('document' => $slug, 'bytes' => strlen($fetched['body']), 'cache' => $fetched['cache']);
+        }
+
+        return array(
+            'data'   => $rows,
+            'cache'  => array('status' => 'MISS', 'age' => 0, 'ttl' => self::TTL),
+            'error'  => implode('; ', $errors),
         );
     }
 

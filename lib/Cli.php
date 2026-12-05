@@ -111,7 +111,7 @@ final class Cli
 
     private static function refresh(array $options)
     {
-        $targets = !empty($options['targets']) ? $options['targets'] : array('tle', 'satellites', 'transmitters', 'amsat-status');
+        $targets = !empty($options['targets']) ? $options['targets'] : array('tle', 'satellites', 'transmitters', 'amsat-api');
         if (!empty($options['target']) && !is_array($options['target']) && $options['target'] !== true) {
             $targets = array();
             foreach (explode(',', (string) $options['target']) as $target) {
@@ -128,6 +128,7 @@ final class Cli
                     $tleIds = array_merge($tleIds, Repository::TLE_SOURCES);
                     break;
                 case 'all':
+                    $dataSets[] = 'amsat-api';
                     // `all` used to fall through to the `tle` case, so a "refresh
                     // everything" silently left satellites, transmitters and the
                     // AMSAT status page on whatever old copy they already had. It now
@@ -147,7 +148,11 @@ final class Cli
                 case 'transmitters':
                     $dataSets[] = 'satnogs_transmitters';
                     break;
-                case 'amsat-status':
+                case 'amsat-api':
+                    // Read-only proxy of AMSAT's own API: warm each document
+                    // through the same cache entry the request path reads.
+                    $dataSets[] = 'amsat-api';
+                    break;
                 case 'health':
                     break;
                 default:
@@ -171,8 +176,8 @@ final class Cli
 
         foreach ($dataSets as $datasetId) {
             $started = microtime(true);
-            if (false) {
-                $result = Repository::amsatReports(true);
+            if ($datasetId === 'amsat-api') {
+                $result = \SatApi\Api\Endpoints\AmsatProxy::warmAll();
             } else {
                 $result = Repository::dataset($datasetId, true);
             }

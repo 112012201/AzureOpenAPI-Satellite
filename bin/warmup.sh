@@ -25,7 +25,7 @@
 # =============================================================================
 SITE_ROOT=/www/wwwroot/satellite.api.authskin.xyz
 PHP_BIN=/www/server/php/84/bin/php
-TARGETS=tle,satellites,transmitters,amsat-status
+TARGETS=tle,satellites,transmitters,amsat-api
 LOG_FILE=/www/wwwroot/satellite.api.authskin.xyz/logs/warmup.log
 MAX_LOG_BYTES=5242880
 
@@ -37,7 +37,7 @@ LOG_DIR="${LOG_DIR:-$SITE_ROOT/logs}"
 LOG_FILE="${LOG_FILE:-$LOG_DIR/warmup.log}"
 LOCK_FILE="${LOCK_FILE:-$SITE_ROOT/data/warmup.lock}"
 MAX_LOG_BYTES="${MAX_LOG_BYTES:-5242880}"
-TARGETS="${TARGETS:-tle,satellites,transmitters,amsat-status}"
+TARGETS="${TARGETS:-tle,satellites,transmitters,amsat-api}"
 
 QUIET=0
 DRY_RUN=0

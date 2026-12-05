@@ -9,6 +9,19 @@ after `-` would be a pre-release.
 
 ## [Unreleased]
 
+## [4.1.1] — 2026-12-05
+
+### Changed
+
+- `openapi.yaml`: each AMSAT document is its own path (`/v1/amsat/catalog`,
+  `/reports`, `/summary`, `/statuses`, `/health`, `/satellites`, `/sat-info`),
+  all under the AMSAT tag, with only the parameters AMSAT documents for that
+  document. The tag moves between Catalogue and Admin.
+- `bin/warmup.sh` targets `tle,satellites,transmitters,amsat-api`; the dead
+  `amsat-status` target (deleted dataset, 4.0.0) is gone. `refresh --target=amsat-api`
+  warms the seven proxied documents through the same cache the request path reads.
+
+
 ## [4.1.0] — 2026-12-05
 
 ### Added
