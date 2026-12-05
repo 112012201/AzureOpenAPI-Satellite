@@ -9,6 +9,23 @@ after `-` would be a pre-release.
 
 ## [Unreleased]
 
+## [3.6.0] — 2026-12-05
+
+### Added
+
+- TLS policy on the site vhost: TLS 1.2 and 1.3 only (1.1 and below retired),
+  HTTP/3 over QUIC alongside HTTP/2 and HTTP/1.1, and the post-quantum hybrid
+  X25519MLKEM768 with classical fallback.
+- HSTS is sent for every non-API response (`max-age=31536000; includeSubDomains`);
+  API responses do not send it, so the API stays reachable over plain HTTP.
+- Non-API paths on plain HTTP redirect to HTTPS with 301.
+
+### Changed
+
+- Version numbers drop the `+ra` build suffix: `3.6.0` is the first release
+  named in plain SemVer. Earlier tags keep their names.
+
+
 ## [3.5.0] — 2026-12-05
 
 ### Added
@@ -90,7 +107,8 @@ after `-` would be a pre-release.
 - Version moved from `3.2.12-RA` to `3.3.0+ra`. `-RA` reads as a *pre-release*
   of 3.2.12 to every SemVer tool; `+ra` is build metadata.
 
-[Unreleased]: https://github.com/112012201/AzureOpenAPI-Satellite/compare/v3.5.0...HEAD
+[Unreleased]: https://github.com/112012201/AzureOpenAPI-Satellite/compare/v3.6.0...HEAD
+[3.6.0]: https://github.com/112012201/AzureOpenAPI-Satellite/releases/tag/v3.6.0
 [3.5.0]: https://github.com/112012201/AzureOpenAPI-Satellite/releases/tag/v3.5.0
 [3.4.0]: https://github.com/112012201/AzureOpenAPI-Satellite/releases/tag/v3.4.0
 [3.3.1]: https://github.com/112012201/AzureOpenAPI-Satellite/releases/tag/v3.3.1
