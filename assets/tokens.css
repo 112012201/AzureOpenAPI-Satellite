@@ -275,3 +275,49 @@ html:not(.is-booted) body:has(.boot) > *:not(.boot) {
 @keyframes boot-reveal {
   to { visibility: visible; }
 }
+
+/* ==========================================================================
+   字体文件（自托管，2026-12-05）
+   local() 在前：装了本地字体的机器直接命中；否则用站点自己的文件。
+   HarmonyOS 交付的是拉丁字面（约 145 KB/字重），中日韩字形仍走系统栈。
+   FHWA 三档宽度共用家族名，靠 font-stretch 区分。
+   ========================================================================== */
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local("HarmonyOS Sans SC"), local("HarmonyOS Sans"),
+       url("/assets/fonts/HarmonyOS_Sans_Regular.ttf") format("truetype");
+}
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local("HarmonyOS Sans SC Bold"), local("HarmonyOS Sans Bold"),
+       url("/assets/fonts/HarmonyOS_Sans_Bold.ttf") format("truetype");
+}
+@font-face {
+  font-family: "USA Highway Gothic";
+  font-style: normal;
+  font-weight: 400 700;
+  font-stretch: 87.5%;
+  font-display: swap;
+  src: local("Highway Gothic Condensed"), url("/assets/fonts/HWYGCOND.woff2") format("woff2");
+}
+@font-face {
+  font-family: "USA Highway Gothic";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: local("Highway Gothic"), local("FHWA Series"), url("/assets/fonts/HWYGNRRW.woff2") format("woff2");
+}
+@font-face {
+  font-family: "USA Highway Gothic";
+  font-style: normal;
+  font-weight: 400 700;
+  font-stretch: 112.5%;
+  font-display: swap;
+  src: local("Highway Gothic Expanded"), url("/assets/fonts/HWYGEXPD.woff2") format("woff2");
+}
