@@ -227,16 +227,13 @@ final class Legal
             . '</div></main>'
             . '</body>' . "\n" . '</html>' . "\n";
 
-        // A cache that cannot key on the address must not store an answer that
-        // depends on it. The international document is cacheable as before; the
-        // mainland one (and any explicitly selected one) is not.
-        // Same rule as the landing page: a document whose default language is chosen
-        // by the address is not stored by a cache that cannot key on it.
-        $addressDependent = $zone !== Region::INTL;
+        // Never shared-cacheable. Which edition a visitor gets is decided by the client
+        // ADDRESS (mainland edition vs international), and a cache cannot key on an
+        // address: the `public` international copy of a legal page is exactly what an
+        // edge would hand to a mainland reader, which is the wrong EDITION and not just
+        // the wrong language. Same measurement as lib/HomePage.php (2026-12-06).
         $headers = array(
-            'Cache-Control' => ($addressDependent || $pinned || \SatApi\Support\Season::pinned())
-                ? 'no-store, max-age=0'
-                : 'public, max-age=3600, s-maxage=3600',
+            'Cache-Control' => 'no-store, max-age=0',
             'Vary'          => 'Accept-Language, Accept-Encoding',
             'X-Region'      => $zone,
         );

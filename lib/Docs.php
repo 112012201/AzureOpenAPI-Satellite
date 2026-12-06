@@ -287,16 +287,13 @@ final class Docs
         }
 
         $etag = '"' . substr(hash('sha256', $html), 0, 32) . '"';
-        // A document that selects its own language and its own picker from the client
-        // ADDRESS cannot be shared by a cache that cannot key on it. The international
-        // answer stays cacheable (every language is in the document and the script
-        // picks the stored one); the mainland answer -- which is the one carrying a
-        // filtered picker -- is not stored at all.
-        $addressDependent = (string) $region['zone'] !== \SatApi\Support\Region::INTL;
+        // Never shared-cacheable, for the same reason as the landing page: the
+        // switcher's language list follows the client ADDRESS, and a cache cannot key
+        // on an address. It used to be `public, s-maxage=3600` for the international
+        // variant, and that is exactly the copy an edge served to mainland visitors
+        // (measured 2026-12-06, see lib/HomePage.php).
         $headers = array(
-            'Cache-Control' => ($addressDependent || $pinned || \SatApi\Support\Season::pinned())
-                ? 'no-store, max-age=0'
-                : 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400',
+            'Cache-Control' => 'no-store, max-age=0',
             'Vary'          => 'Accept-Language, Accept-Encoding',
             'ETag'          => $etag,
             'X-Region'      => (string) $region['zone'],

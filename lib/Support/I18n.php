@@ -135,18 +135,40 @@ final class I18n
     /**
      * Resolve the locale for a request.
      *
-     * The ADDRESS decides the language:
+     * The visitor's own choice decides; the address does not.
      *
-     *   mainland China            zh-Hans
-     *   Hong Kong / Macao / Taiwan  zh-Hant
-     *   everywhere else           en-US or en-GB, by the browser's English subtag
+     *   ?lang=xx        explicit, from the switcher or an hreflang link
+     *   satapi-lang     the choice made last time on this browser
+     *   default         zh-Hans
      *
-     * A visitor's own choice (`?lang=`, then the cookie) wins over the address, but
-     * only among the languages that zone offers: a mainland reader may read English,
-     * a reader outside the mainland may read either Chinese script. Accept-Language
-     * no longer chooses the language -- it only says which flavour of English an
-     * English reader expects. That is the point of serving three zones: what a
-     * visitor is shown should follow where they are, not which browser they installed.
+     * WHY NOT THE ADDRESS ANY MORE (2026-12-06)
+     *
+     * This used to follow the client address: mainland -> zh-Hans, Hong Kong /
+     * Macao / Taiwan -> zh-Hant, everywhere else -> en-US or en-GB. That rule cannot
+     * survive a shared cache. The document language, the <title>, the meta
+     * description and the og: locale all followed the ADDRESS, while the URL stayed
+     * `/`, and no CDN keys on an address. Measured on the EdgeOne address:
+     *
+     *   GET /                -> eo-cache-status HIT, x-region intl, lang=en-US,
+     *                           Cache-Control public, max-age=300, s-maxage=600
+     *   GET /?x=<timestamp>  -> eo-cache-status MISS, x-region cn, lang=zh-Hans,
+     *                           Cache-Control no-store
+     *
+     * i.e. the edge had cached an English copy produced for some other client and
+     * served it to a mainland one -- the report "the EdgeOne address shows zh-CN
+     * visitors en-US and en-GB". The mainland `no-store` never helped: the poisoned
+     * entry was already there, written by an international request.
+     *
+     * So the zone no longer chooses the language. It still decides which languages
+     * the switcher may offer (`allowed()`), because a mainland reader cannot be given
+     * the Traditional legal documents, and it still decides jurisdiction in Legal.
+     * Choosing Simplified by default is also what the SEO description needs: a
+     * crawler that sends no Accept-Language, or a crawler whose address lands in the
+     * Hong Kong / Taiwan table, now indexes the Simplified text instead of the
+     * Traditional one.
+     *
+     * The other two languages are still reachable: the switcher stores a cookie, and
+     * assets/consent.js applies the browser's own preference on a first visit.
      *
      * @param \SatApi\Http\Request|null $request
      * @return array{code:string, tag:string, source:string, requested:string, zone:string, allowed:array<int,string>, en_tag:string}
@@ -203,13 +225,10 @@ final class I18n
             }
         }
 
-        if ($zone === Region::CN) {
-            $tag = 'zh-Hans';
-        } elseif ($zone === Region::HMT) {
-            $tag = 'zh-Hant';
-        } else {
-            $tag = $enTag;
-        }
+        // 默认简体。地址不再参与：共享缓存无法按地址分键，按地址分语言的结果就是
+        // 把某个地区的副本发给所有人（见上面的实测）。其它语言通过 ?lang= / cookie /
+        // 浏览器偏好（assets/consent.js）得到。
+        $tag = 'zh-Hans';
 
         return self::remember(array(
             'code'      => self::contentOf($tag),

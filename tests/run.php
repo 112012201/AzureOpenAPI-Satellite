@@ -1981,8 +1981,10 @@ Season::boot(Request::fromParts('/', array('season' => 'newyear')));
 T::truthy(count(Season::tracks()) >= 1, 'the New Year theme has at least one track');
 
 // Greetings replace the loading screen's tagline, in the request's language.
+// The default locale is zh-Hans (the address no longer picks a language), so a
+// request without an explicit choice gets the Chinese greeting.
 Season::boot(Request::fromParts('/', array('season' => 'christmas')));
-T::same('Merry Christmas!', Season::greeting(), 'the Christmas greeting reaches the loading screen');
+T::same('圣诞快乐！', Season::greeting(), 'the Christmas greeting reaches the loading screen');
 Season::boot(Request::fromParts('/', array('season' => 'spring')));
 T::truthy(Season::greeting() !== '', 'the Spring Festival theme greets too');
 Season::boot(Request::fromParts('/'));

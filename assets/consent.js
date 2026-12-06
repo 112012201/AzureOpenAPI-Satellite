@@ -118,15 +118,48 @@
     }
   }
 
+  /* The browser's own preference, mapped onto the tags this site publishes.
+     Only consulted on a first visit (no stored choice); the server default is the
+     fallback when the browser says nothing usable. */
+  function browserLocale() {
+    var list = [];
+    try {
+      if (navigator.languages && navigator.languages.length) { list = navigator.languages; }
+      else if (navigator.language) { list = [navigator.language]; }
+    } catch (e) { list = []; }
+
+    for (var i = 0; i < list.length; i++) {
+      var tag = String(list[i] || '').toLowerCase().replace(/_/g, '-');
+      if (!tag) { continue; }
+      if (tag.indexOf('zh') === 0) {
+        /* zh-Hant / zh-TW / zh-HK / zh-MO read Traditional; every other zh variety
+           (zh, zh-CN, zh-SG, zh-Hans) reads Simplified. */
+        return /(^|-)(hant|tw|hk|mo)(-|$)/.test(tag) ? 'zh-Hant' : 'zh-Hans';
+      }
+      if (tag.indexOf('en') === 0) {
+        /* One English text; the subtag only decides the locale tag. */
+        return /^en-(gb|uk|ie|au|nz|za|in|sg|my|hk|mt|cy)(-|$)/.test(tag) ? 'en-GB' : 'en-US';
+      }
+    }
+
+    return '';
+  }
+
   function initLanguageSwitch() {
     /* The stored choice wins over the server's answer.
        The document is cached by the CDN and cannot vary on a cookie, so a returning
        visitor can be served the copy another visitor's request produced. Reading the
        cookie here is what makes the choice stick through a cache hit -- the server's
-       answer is only the first-visit default. */
+       answer is only the first-visit default.
+
+       A first visit has no cookie, so the browser's own preference decides before
+       the server default is used. The server can no longer do this by itself: it
+       used to pick the language from the client address, which a shared cache cannot
+       key on, and the edge ended up serving an English copy to mainland visitors
+       (measured 2026-12-06 on the EdgeOne address). */
     var stored = '';
     try { stored = readCookie(boot.langCookie || 'satapi-lang') || ''; } catch (e) { stored = ''; }
-    applyLocale(stored || boot.locale);
+    applyLocale(stored || browserLocale() || boot.locale);
 
     var buttons = document.querySelectorAll('[data-lang-choice]');
     for (var i = 0; i < buttons.length; i++) {

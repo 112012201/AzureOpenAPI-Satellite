@@ -1268,8 +1268,8 @@ consent.required = false  → 宽松模式：不阻断，只在响应里标注
 |---|---|---|
 | `/v1/tle/weather` 503 | `tail logs/app.log`；看 `SourceMerge::remainingCooldown('weather')` | 主源被限流且备源也失败；或缓存被清且上游不可用 |
 | 端点返回 451 | `grep consent conf/config.php` | 同意强制被打开。加 `?consent=privacy,terms&consent_version=1` 或改回宽松 |
-| 页面变成英文 | 请求头 `Accept-Language` | 语言协商按 `?lang=` > Cookie > `Accept-Language` > en |
-| 首页改动不生效 | `curl -sI https://.../` 看 `eo-cache-status` | CDN 缓存（1h）。刷缓存，或等 `max-age` 到期 |
+| 页面变成英文 | `curl -sI` 看 `cache-control` 是否 `no-store` | 2026-12-06 起语言不再由地址决定：`?lang=` > Cookie > **默认简体**。若仍看到英文，是浏览器 `satapi-lang` cookie 或 `assets/consent.js` 按 `navigator.languages` 自动切换 |
+| 首页改动不生效 | `curl -sI https://.../` 看 `cache-control` | HTML 已全部 `no-store`（地址/语言相关，CDN 无法分键）；仍见旧页面说明边缘还留着旧缓存，刷一次即可 |
 | JS/CSS 改动不生效 | 看页面里的 `?v=` 是否变化 | 若未变化说明未部署；若变化了则是浏览器缓存 |
 | PoW 覆盖层一直转 | 浏览器控制台是否有 `/cap/vendor/*.wasm` 404 | `CAP_CUSTOM_*` 指错（必须是文件 URL，不能是目录） |
 | PoW 覆盖层一直转（2） | Network 里是否有 `POST /cap/{siteKey}/challenge` | 若没有，widget 未启动（需 `solve()`）；若有且 500，端点缺 siteKey |

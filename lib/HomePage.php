@@ -75,13 +75,6 @@ final class HomePage
          */
         $region = \SatApi\Support\Region::forRequest($request);
         $mainland = !empty($region['mainland']);
-        $pinned = $region['source'] === 'query';
-        // Anything other than `intl` gets a document whose DEFAULT LANGUAGE depends
-        // on the address, and a shared cache cannot key on an address. Hong Kong,
-        // Macao and Taiwan are included deliberately: their document is identical to
-        // the international one except for which language is marked active, and a
-        // cache hit would hand a Taiwanese reader an English page.
-        $addressDependent = (string) $region['zone'] !== \SatApi\Support\Region::INTL;
 
         // One block of text per locale, all present, one active: the same contract the
         // shell uses, so the language switcher and a no-JS reader both work.
@@ -155,27 +148,23 @@ final class HomePage
         }
 
         $headers = array(
-            // The document embeds a locale decision, so a shared cache must key on
-            // the header that produced it.
+            // Never shared-cacheable. The document still carries state a cache cannot
+            // key on: the jurisdiction notice (`$mainland`) and the switcher's language
+            // list (`allowed($zone)`) both follow the client ADDRESS, and `?season=`
+            // follows the query. The old split -- no-store for the mainland variants,
+            // `public, s-maxage=600` for the international one -- is what produced the
+            // reported bug: an edge cached the English copy for `/` and then served it
+            // to a mainland visitor.
             //
-            // `Cookie` is deliberately NOT in this list any more. It was, because the
-            // document used to carry the visitor's own cookie decision in
-            // window.__SATAPI_BOOT__ -- and that is precisely what broke: a CDN edge
-            // served one visitor's variant to another, so the consent dialog either
-            // reappeared on every page or never appeared at all (measured
-            // 2026-10-28: identical request and cookie, "hasConsentCookie":true on a
-            // MISS and false on the next HIT). Per-visitor state is now read from
-            // document.cookie by assets/consent.js, which makes this document
-            // byte-identical for every visitor and removes the variant explosion at
-            // the edge: one object per language instead of one per cookie combination.
-            //
-            // Verified by comparing the rendered body with and without
-            // `Cookie: cookie_consent=accept_all` -- see the comment in partials/shell.php.
-            // A skin chosen by the visitor (or by ?season=) is per-visitor, so it
-            // follows the same rule as the region and language decisions above.
-            'Cache-Control' => ($addressDependent || $pinned || \SatApi\Support\Season::pinned())
-                ? 'no-store, max-age=0'
-                : 'public, max-age=300, s-maxage=600, stale-while-revalidate=86400',
+            // Measured 2026-12-06 on the EdgeOne address (satellite.api.authskin.xyz),
+            // same zh-CN client, same URL:
+            //   GET /                 -> HIT,  x-region intl, lang=en-US, public s-maxage=600
+            //   GET /?x=<timestamp>   -> MISS, x-region cn,   lang=zh-Hans, no-store
+            // A cache that cannot key on an address must not be allowed to store a
+            // document whose bytes depend on one. Correctness first; the static assets
+            // (CSS, JS, fonts, images) are still edge-cached, and they are the bulk of
+            // the payload.
+            'Cache-Control' => 'no-store, max-age=0',
             'Vary'          => 'Accept-Language, Accept-Encoding',
             'X-Region'      => (string) $region['zone'],
         );

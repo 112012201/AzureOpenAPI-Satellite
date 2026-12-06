@@ -9,6 +9,32 @@ after `-` would be a pre-release.
 
 ## [Unreleased]
 
+### Fixed
+
+- Language no longer follows the client address. It used to be
+  mainland → zh-Hans, Hong Kong/Macao/Taiwan → zh-Hant, elsewhere → en-US/en-GB,
+  while the URL stayed `/` — state a shared cache cannot key on. On the EdgeOne
+  address an edge copy of the English document was served to mainland visitors
+  (measured 2026-12-06: same zh-CN client, `GET /` → `eo-cache-status HIT`,
+  `x-region intl`, `lang=en-US`, `public, s-maxage=600`; `GET /?x=<ts>` → `MISS`,
+  `x-region cn`, `lang=zh-Hans`, `no-store`). The report was "the EdgeOne address
+  shows zh-CN visitors en-US and en-GB".
+  Now `?lang=` > cookie > **zh-Hans**, and a first visit is switched client-side
+  from `navigator.languages` (`assets/consent.js`). The zone still limits which
+  languages the switcher offers and still decides jurisdiction in `Legal`.
+- HTML documents are never shared-cacheable: `Home`, `Docs` and `Legal` all send
+  `Cache-Control: no-store`. A cache that cannot key on the address (or on
+  `Vary: Accept-Language`, which edge caches here demonstrably ignored) must not
+  store a document whose bytes depend on one. Static assets stay edge-cached.
+- The meta description, `og:description`, `<title>` and `og:locale` on the
+  canonical `/` are now Simplified Chinese for every visitor, so a crawler that
+  sends no `Accept-Language`, or whose address lands in the Hong Kong/Taiwan
+  table, can no longer index the Traditional text.
+- `theme.greeting.christmas` said 圣诞节快乐！ / 聖誕節快樂！ while the badge and
+  the music rotation say 圣诞快乐！ / 聖誕快樂！ — the same rule the table's own
+  comment states ("theme.name.* and theme.greeting.* say the same thing in a
+  given language"). Aligned, which the locale change surfaced.
+
 ### Added
 
 - NORAD mirroring (`TleAlias`): `data/tle-alias.txt` declares "this satellite is
