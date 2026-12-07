@@ -9,6 +9,24 @@ after `-` would be a pre-release.
 
 ## [Unreleased]
 
+### Security
+
+- The proof-of-work gate that protects `/media-key` could not fail. Three defects
+  had stacked: the verify URL was derived from `service.homepage` — the marketing
+  site, which answers 404 for `/cap/siteverify`; `Pow::verify()` treated every
+  non-2xx as "the service is unreachable" and fell open, while Cap answers each
+  rejection with a 4xx (400 malformed, 404 unknown key or consumed token, 403 wrong
+  secret or expired), so every invalid token was upgraded to a session; and
+  `assets/consent.js` base64url-wrapped the token while nothing unwrapped it, so Cap
+  never saw the three colon-separated parts it splits on. One unauthenticated request
+  returned the media decryption key. `pow.verify_url` (or `SATAPI_POW_VERIFY_URL`)
+  now names the service and keeps the old derivation as the fallback, fail-open is
+  restricted to a transport failure or a 5xx, and `Pow::tokenFromWire()` accepts both
+  the raw and the wrapped token so a browser holding the cached script keeps working.
+- `/verify?return=` rejects a backslash. Browsers resolve `/\evil.example` to
+  `//evil.example`, so the value passed the "exactly one leading slash" test and left
+  the site through the 302, the `<a href>` fallback and `consent.js` alike.
+
 ### Added
 
 - A live status board. `/v1/status` (and its `/status` alias) now opens a WebSocket
