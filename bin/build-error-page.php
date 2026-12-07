@@ -67,7 +67,7 @@ $loc = static function ($key) {
 };
 
 $links = array(
-    array('/v1/tle', 'GET /v1/tle', 'Merged TLE feed, text or JSON'),
+    array('/v1/soi', 'GET /v1/soi', 'Merged TLE feed, OMM JSON or 20-column TLE'),
     array('/v1/satellites', 'GET /v1/satellites', 'SatNOGS satellite catalogue'),
     array('/v1/transmitters', 'GET /v1/transmitters', 'SatNOGS transmitter catalogue'),
     array('/v1/amsat/status', 'GET /v1/amsat/status', 'AMSAT live status reports'),

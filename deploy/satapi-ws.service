@@ -1,0 +1,41 @@
+# satapi-ws — the live metrics daemon behind /ws
+#
+# Install:
+#   cp deploy/satapi-ws.service /etc/systemd/system/satapi-ws.service
+#   systemctl daemon-reload && systemctl enable --now satapi-ws
+# Logs: journalctl -u satapi-ws -f
+#
+# The daemon binds 127.0.0.1 only; nginx terminates TLS and proxies to it
+# (conf/nginx-ws.conf). Restart is cheap: the states are in Redis and the
+# cache directory, so nothing is lost but the listener.
+
+[Unit]
+Description=satapi live metrics WebSocket (behind nginx /ws)
+After=network.target redis-server.service
+Wants=network.target
+
+[Service]
+Type=simple
+User=www
+Group=www
+WorkingDirectory=/www/wwwroot/satellite.api.authskin.xyz
+Environment=SATAPI_WS_HOST=127.0.0.1
+Environment=SATAPI_WS_PORT=8731
+# The feed is public (the same numbers are on /v1/health), so the allowlist is a
+# courtesy, not an authority: it stops an unrelated page from opening the socket
+# on a visitor's behalf.
+Environment=SATAPI_WS_ORIGINS=https://satellite.authskin.xyz,https://satellite.api.authskin.xyz,https://satellite.db.authskin.xyz
+ExecStart=/www/server/php/84/bin/php bin/ws-server.php
+Restart=always
+RestartSec=3
+# Modest ceilings: this process serves numbers, not requests.
+MemoryMax=192M
+CPUQuota=40%
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/www/wwwroot/satellite.api.authskin.xyz/data /www/wwwroot/satellite.api.authskin.xyz/logs
+
+[Install]
+WantedBy=multi-user.target

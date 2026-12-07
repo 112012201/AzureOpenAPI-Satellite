@@ -937,6 +937,51 @@ chattr +i .user.ini    # 改回防篡改
 
 ---
 
+## 5.13 实时指标通道（`/ws`）
+
+状态页每秒刷新靠一个常驻 PHP 进程，不是轮询。
+
+```
+浏览器 --wss--> nginx (TLS, /ws) --http upgrade--> 127.0.0.1:8731 (bin/ws-server.php)
+```
+
+| 件 | 位置 | 说明 |
+|---|---|---|
+| 守护进程 | `bin/ws-server.php`（随仓库部署） | 绑定 `127.0.0.1:8731`，无证书，只管 WebSocket |
+| 服务单元 | `/etc/systemd/system/satapi-ws.service`（`deploy/satapi-ws.service`） | `systemctl restart satapi-ws`；`journalctl -u satapi-ws -f` |
+| 反向代理 | `/www/server/panel/vhost/nginx/extension/satellite.authskin.xyz/10.satapi-ws.conf`（`conf/nginx-ws.conf`） | 站点 server 块的 `include .../extension/*.conf` 自动收进来；回滚＝删这个文件再 reload |
+| 地址 | `lib/Config.php` 的 `service.ws_url`（可用 `SATAPI_SERVICE_WS_URL` 覆盖） | 默认 `wss://satellite.authskin.xyz/ws`，**源站地址，不经 EdgeOne** |
+
+**为什么是源站地址**：EdgeOne 正常加速 `satellite.api.authskin.xyz`，但长连接升级与空闲超时
+在 CDN 上不可控；把 WSS 落在源站域名上，CDN 只负责静态与 API，互不牵连。
+
+**日常检查**
+
+```bash
+systemctl is-active satapi-ws
+ss -ltnp | grep 8731                      # 应在 127.0.0.1 上监听（不是 0.0.0.0）
+journalctl -u satapi-ws -n 20 --no-pager  # 每行一条 "[hh:mm:ss] listening/stopped"
+```
+
+**排查**
+
+| 症状 | 先看什么 |
+|---|---|
+| 状态页一直显示 `polling · 5s` | 浏览器开不了 socket：查 nginx 是否带 `Upgrade`/`Connection`、`systemctl status satapi-ws`、`curl -i https://satellite.authskin.xyz/ws`（应 400/426 而不是 404） |
+| 页面显示 `live · 1s` 但数字不动 | 服务端没有新请求（计数器本来就不会动）；打几个 `curl /v1/health/live` 再看 |
+| 数字停了但 socket 开着 | `Metrics::reload()` 是否还在 `bin/ws-server.php` 的 `sample_metrics()` 里——没有它就一直在广播守护进程启动时的快照 |
+| 服务反复重启 | `journalctl -u satapi-ws`；常见是 8731 被占（旧进程没退）或 `User=www` 读不到 `conf/` |
+
+**容量**：单进程、单线程、`stream_select`；每客户端只有一条 socket 与一个读缓冲。上限
+`WS_MAX_CLIENTS = 200`，超了直接 503。每条连接每秒 1 帧（约 1–2KB），100 个观察者约
+150KB/s 出口，远低于带宽上限。
+
+**安全边界（下一轮安全审查的入口）**：数据与 `/v1/health` 公开内容一致，不涉及凭证；
+`Origin` 允许列表用来阻止第三方页面借访客浏览器开这条连接；服务只监听 loopback，
+不直接暴露公网端口。
+
+---
+
 ## 6. 数据层运维
 
 ### 6.1 手动预热

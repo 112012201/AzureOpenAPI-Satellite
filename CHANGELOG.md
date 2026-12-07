@@ -11,6 +11,16 @@ after `-` would be a pre-release.
 
 ### Added
 
+- A live status board. `/v1/status` (and its `/status` alias) now opens a WebSocket
+  — `bin/ws-server.php`, run by `deploy/satapi-ws.service` and published through
+  nginx at `/ws` — and repaints every second: request totals, errors, average
+  latency, bytes served, per-dataset cache age, per-source upstream latency, and a
+  60-second request pulse drawn as it happens. The full health document arrives every
+  tenth second; between those the cheap aggregate carries the last verdict forward,
+  so the board never invents one. If the socket cannot be opened the page polls
+  `/v1/health` every five seconds and says so.
+- `Metrics::reload()`, because a daemon that boots once and samples forever would
+  otherwise broadcast the counters it started with.
 - The loading screen draws the site's own mark, animated: the pass is drawn from the
   tail while the satellite rides its head, so the mark and the percentage say the
   same thing. It replaces a placeholder — a 26px square with a diagonal line inside a
@@ -52,6 +62,21 @@ after `-` would be a pre-release.
 
 ### Changed
 
+- The status board was rebuilt on the site's own stylesheets. It used to be a
+  self-contained document with its own palette, rounded cards, drop shadows and
+  tracked-out uppercase labels — the default shape of a status page, and a different
+  product from the site it reports on. It now shares tokens, type and the
+  square/hairline language with every other page, and keeps its own layer only for
+  the board's layout.
+- The loading screen's backdrop paints again. `.boot__bg` had no `position` and no
+  size, so as an empty grid item it measured 0×0 and every contour and gradient in
+  the rule went with it: the overlay has been a flat block of ink. Measured on the
+  live page before the fix — `w=0 h=0 position=static`.
+- The backdrop now comes into focus as the load proceeds: `blur(10px)` at 0%, sharp
+  from 90% on, in eight steps rather than every frame (changing a blur radius
+  re-rasterises the whole layer; the old comment records p95 216ms when this followed
+  the count continuously). Reduced motion gets the sharp picture immediately.
+- The 404 index points at `/v1/soi` instead of the deprecated `/v1/tle`.
 - The loading screen's mark and tagline moved out of the centre and into the
   bottom-right corner, diagonally opposite the progress rail. The two decorations
   that used to sit between them (the filled deco plate and the pair of triangle

@@ -335,16 +335,26 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
  * 背景只挂 .boot__bg 上，不进 body，因此不触碰第 3 条。
  */
 .boot__bg {
+  /* THIS LAYER WAS NEVER PAINTED. With no position and no size it was a static grid
+     item with no content, so it measured 0x0 and every contour and gradient in the
+     rule below went with it -- the loading screen has been a flat block of ink. The
+     absolute box is what makes the background below exist at all. */
+  position: absolute;
+  inset: 0;
+  z-index: 0;
   background:
     /* 等高线：三组不同间距的闭合曲线，最淡的一层负责远景 */
-    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 800' preserveAspectRatio='xMidYMid slice'><g fill='none' stroke='%23ffffff' stroke-opacity='0.055' stroke-width='1'><path d='M-80 210C120 150 300 260 470 232S820 120 1290 196'/><path d='M-80 250C130 190 310 300 480 272S830 160 1290 236'/><path d='M-80 292C140 232 320 342 490 314S840 202 1290 278'/><path d='M-80 336C150 276 330 386 500 358S850 246 1290 322'/><path d='M-80 382C160 322 340 432 510 404S860 292 1290 368'/></g><g fill='none' stroke='%23fffa00' stroke-opacity='0.07' stroke-width='1'><path d='M-60 560C180 470 360 640 560 600S900 470 1260 540'/><path d='M-60 600C190 510 370 680 570 640S910 510 1260 580'/><path d='M-60 642C200 552 380 722 580 682S920 552 1260 622'/></g></svg>") center / 130% auto no-repeat,
-    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 900 900' preserveAspectRatio='xMidYMid slice'><g fill='none' stroke='%23ffffff' stroke-opacity='0.04' stroke-width='1'><circle cx='450' cy='450' r='120'/><circle cx='450' cy='450' r='180'/><circle cx='450' cy='450' r='250'/><circle cx='450' cy='450' r='330'/><circle cx='450' cy='450' r='420'/></g></svg>") 88% 12% / 70% auto no-repeat,
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 800' preserveAspectRatio='xMidYMid slice'><g fill='none' stroke='%23ffffff' stroke-opacity='0.042' stroke-width='1'><path d='M-80 210C120 150 300 260 470 232S820 120 1290 196'/><path d='M-80 250C130 190 310 300 480 272S830 160 1290 236'/><path d='M-80 292C140 232 320 342 490 314S840 202 1290 278'/><path d='M-80 336C150 276 330 386 500 358S850 246 1290 322'/><path d='M-80 382C160 322 340 432 510 404S860 292 1290 368'/></g><g fill='none' stroke='%23fffa00' stroke-opacity='0.05' stroke-width='1'><path d='M-60 560C180 470 360 640 560 600S900 470 1260 540'/><path d='M-60 600C190 510 370 680 570 640S910 510 1260 580'/><path d='M-60 642C200 552 380 722 580 682S920 552 1260 622'/></g></svg>") center / 130% auto no-repeat,
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 900 900' preserveAspectRatio='xMidYMid slice'><g fill='none' stroke='%23ffffff' stroke-opacity='0.03' stroke-width='1'><circle cx='450' cy='450' r='120'/><circle cx='450' cy='450' r='180'/><circle cx='450' cy='450' r='250'/><circle cx='450' cy='450' r='330'/><circle cx='450' cy='450' r='420'/></g></svg>") 88% 12% / 70% auto no-repeat,
     radial-gradient(120% 90% at 18% 12%, color-mix(in oklab, var(--primary) 30%, transparent), transparent 62%),
     radial-gradient(90% 80% at 88% 84%, color-mix(in oklab, var(--secondary) 24%, transparent), transparent 60%),
     linear-gradient(160deg, oklch(0.22 0.02 240), oklch(0.13 0.01 240));
-  /* 固定的模糊：以前跟着进度改 blur 半径，等于每帧把整层重新栅格化一次，
-     实测 p95 帧时间 216ms。启动屏只需要"糊着"，不需要"逐渐清晰"。 */
-  filter: blur(6px);
+  /* De-focus, stepped rather than continuous. Following the progress every frame
+     re-rasterises the whole layer (measured p95 216ms on this machine), so the radius
+     moves in eight steps and only when the count crosses one -- at most nine style
+     writes for a whole load, and the eye reads it as "the picture comes into focus".
+     0% is the blurriest, 90% and beyond is sharp. */
+  filter: blur(var(--boot-defocus, 10px));
   animation: boot-fade 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: opacity;
   transform: scale(1.04);
@@ -719,7 +729,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   .boot--done { transition: opacity 120ms linear; }
   .boot--leaving::after { animation-duration: 1ms; }
   .btn { transition: none; }
-  .boot__bg { animation: none; }
+  /* Nothing to focus on if the visitor asked for less motion: hand them the picture
+     already sharp instead of a nine-step blur ladder. */
+  .boot__bg { animation: none; filter: none; }
 }
 
 /* --- locale spans: one visible at a time, on every page ------------------ */

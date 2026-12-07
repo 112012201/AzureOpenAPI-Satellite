@@ -1319,6 +1319,42 @@ $cardZh = (string) @file_get_contents(Config::path('assets/brand/cards/card-zh.h
 T::truthy(strpos($cardZh, 'data:font/woff2;base64,') !== false, 'the card embeds its own typeface');
 T::truthy(strpos($cardZh, 'card--still') !== false, 'the card can be frozen for its still');
 
+// --- the status board is a page of this site, and it is live ------------------
+// It used to be a self-contained document with its own palette and rounded cards,
+// which is how it drifted into looking like a different product. It must now be
+// built from the site's own stylesheets and carry a socket to the live feed.
+
+$statusPage = (string) @file_get_contents(Config::path('lib/Api/Endpoints/StatusPage.php'));
+T::truthy($statusPage !== '', 'the status board source exists');
+T::truthy(strpos($statusPage, "array('tokens', 'app', 'md3', 'metro')") !== false,
+    'the status board is built from the site stylesheets');
+T::truthy(strpos($statusPage, 'data-ws=') !== false, 'the status board carries its feed address');
+T::truthy(strpos($statusPage, 'service.ws_url') !== false, 'the feed address comes from config, not a literal');
+T::truthy(strpos($statusPage, 'border-radius') === false, 'the rounded-card kit is gone from the status board');
+
+$wsServer = (string) @file_get_contents(Config::path('bin/ws-server.php'));
+T::truthy($wsServer !== '', 'the websocket daemon exists');
+T::truthy(strpos($wsServer, '258EAFA5-E914-47DA-95CA-C5AB0DC85B11') !== false, 'the daemon speaks RFC 6455');
+T::truthy(strpos($wsServer, 'SATAPI_WS_ORIGINS') !== false, 'the daemon checks the Origin header');
+T::truthy(strpos($wsServer, 'Metrics::reload()') !== false,
+    'the daemon re-reads the metrics document instead of broadcasting its boot-time copy');
+
+$metricsSource = (string) @file_get_contents(Config::path('lib/Support/Metrics.php'));
+T::truthy(strpos($metricsSource, 'public static function reload()') !== false,
+    'Metrics offers a reload for long-lived readers');
+
+// --- the loading screen's backdrop is painted, and it focuses ------------------
+$md3Boot = (string) @file_get_contents(Config::path('assets/md3.css'));
+T::truthy((bool) preg_match('/\.boot__bg\s*\{[^}]*position:\s*absolute/', $md3Boot),
+    'the boot backdrop has a box (it used to be a 0x0 static grid item and never painted)');
+T::truthy(strpos($md3Boot, 'blur(var(--boot-defocus') !== false, 'the boot backdrop blurs by a variable');
+T::truthy(strpos($md3Boot, 'position: absolute;') !== false && strpos($md3Boot, 'inset: 0;') !== false,
+    'the backdrop fills the viewport');
+
+$consentJs = (string) @file_get_contents(Config::path('assets/consent.js'));
+T::truthy(strpos($consentJs, 'paintDefocus') !== false, 'the counter drives the de-focus');
+T::truthy(strpos($consentJs, '11.25') !== false, 'the de-focus is stepped in eight rungs, not per frame');
+
 // --- flat/square design invariants ------------------------------------------
 // The direction is flat and square. Assert the tokens rather than the stylesheet,
 // because the tokens are what a component reads.

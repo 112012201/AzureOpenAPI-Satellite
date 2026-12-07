@@ -88,6 +88,21 @@ final class Metrics
         return self::$data;
     }
 
+    /**
+     * Forget the in-memory copy so the next read comes from the file.
+     *
+     * A request process loads this once and then owns the numbers for the rest of
+     * the request, which is correct for a request. A long-lived reader is the other
+     * case: bin/ws-server.php boots once and samples every second, so without this
+     * it would broadcast the totals it happened to boot with, and a status board
+     * would show a request counter that never moves. Nothing is written here.
+     */
+    public static function reload()
+    {
+        self::$data = null;
+        self::$dirty = false;
+    }
+
     public static function record($endpoint, $status, $ms, $cacheStatus = '', $bytes = 0)
     {
         $data = &self::data();

@@ -53,6 +53,12 @@ final class Config
                 // The address the privacy policy and the terms publish. Kept in one
                 // place so a change cannot leave one document pointing at an old box.
                 'contact_email' => '1422769173@qq.com',
+                // Where the status board opens its live feed. The origin address on
+                // purpose: EdgeOne fronts the API hostname and a long-lived upgrade
+                // through a CDN is not something this project can rely on. Empty
+                // disables the socket and leaves the board on its server-rendered
+                // snapshot, which is what a static copy would see anyway.
+                'ws_url'      => 'wss://satellite.authskin.xyz/ws',
                 'build'       => 'local',
             ),
 
@@ -769,6 +775,7 @@ final class Config
         $map = array(
             'SATAPI_SERVICE_VERSION'      => 'service.version',
             'SATAPI_SERVICE_HOMEPAGE'     => 'service.homepage',
+            'SATAPI_SERVICE_WS_URL'       => 'service.ws_url',
             // The canonical host for canonical/og:url/sitemap. Separate from
             // service.homepage on purpose: one is where the operator lives, the
             // other is where THIS site answers.

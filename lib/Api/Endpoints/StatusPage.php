@@ -5,17 +5,38 @@ namespace SatApi\Api\Endpoints;
 use SatApi\Config;
 
 /**
- * Self-contained HTML status dashboard.
+ * Live status board.
  *
- * The previous dashboard loaded MDUI and Material Icons from jsDelivr plus
- * Google Fonts; those requests are slow or blocked for a large part of the
- * audience, so this page ships zero external dependencies, a dark/light
- * theme driven by prefers-color-scheme, and an optional auto refresh.
+ * WHAT THIS PAGE IS
+ *   The answer to one question — is the feed up, and how stale is it — for someone
+ *   who is about to trust the API with their orbit tooling. It is not a dashboard
+ *   for the operator; the JSON behind it (/v1/health) is where the detail lives.
+ *
+ * WHY IT LOOKS LIKE THIS
+ *   It used to be a grid of rounded cards with shadows and tracked-out uppercase
+ *   labels: the default shape of a status page, which read as a different product
+ *   from the site it reports on. It now borrows the site's own language — square
+ *   panels, hairline rules, one accent — and is served from the same stylesheets as
+ *   every other page, so the board cannot drift away from the rest of the site.
+ *
+ * WHY IT IS LIVE
+ *   A status page that has to be reloaded to be believed is a screenshot. The board
+ *   opens bin/ws-server.php over WebSocket and repaints every second: counters, cache
+ *   ages, per-source latencies, and a 60-second request pulse drawn as it happens.
+ *   The server sends the full health document every tenth second; between those the
+ *   cheap aggregate carries the last verdict forward, so the page never invents one.
+ *
+ *   If the socket cannot be opened the board polls /v1/health every five seconds and
+ *   says so — a degraded transport is visible, not silent.
+ *
+ * The rendered HTML is the first frame: everything below is already correct without
+ * JavaScript, which is also what a crawler, a monitor or a text browser sees.
  */
 final class StatusPage
 {
     /**
      * @param array $health
+     * @param mixed $request
      * @return string
      */
     public static function render(array $health, $request = null)
@@ -23,56 +44,62 @@ final class StatusPage
         $version = htmlspecialchars((string) Config::get('service.version', ''), ENT_QUOTES, 'UTF-8');
         $service = htmlspecialchars((string) Config::get('service.name', 'AzureOpenAPI for Satellite'), ENT_QUOTES, 'UTF-8');
         $overall = (string) $health['overall'];
-        $badgeClass = $overall === 'ok' ? 'ok' : ($overall === 'degraded' ? 'warn' : 'bad');
-        $timestamp = htmlspecialchars((string) $health['timestamp'], ENT_QUOTES, 'UTF-8');
+        $verdict = $overall === 'ok' ? 'operational' : ($overall === 'degraded' ? 'degraded' : 'outage');
+        $clarity = $overall === 'ok' ? 'ok' : ($overall === 'degraded' ? 'warn' : 'bad');
+        $checked = htmlspecialchars((string) $health['timestamp'], ENT_QUOTES, 'UTF-8');
         $uptime = self::duration((int) $health['uptime_seconds']);
         $redis = htmlspecialchars((string) $health['checks']['redis'], ENT_QUOTES, 'UTF-8');
-        $storage = $health['checks']['storage'];
-        $backend = htmlspecialchars((string) $storage['backend'], ENT_QUOTES, 'UTF-8');
         $totals = $health['metrics']['totals'];
+
+        $requests = number_format((int) $totals['requests']);
+        $errors = number_format((int) $totals['errors']);
+        $avgMs = htmlspecialchars((string) $totals['avg_ms'], ENT_QUOTES, 'UTF-8');
+        $bytes = self::bytes((int) $totals['bytes']);
 
         $cacheRows = '';
         foreach ($health['checks']['cache_files'] as $name => $entry) {
             $exists = !empty($entry['exists']);
             $fresh = !empty($entry['fresh']);
             $state = !$exists ? 'missing' : ($fresh ? 'fresh' : 'stale');
-            $chip = !$exists ? 'bad' : ($fresh ? 'ok' : 'warn');
-            $size = $exists ? self::bytes((int) $entry['size']) : '—';
-            $age = $exists ? htmlspecialchars((string) $entry['age_human'], ENT_QUOTES, 'UTF-8') : '—';
-            $ttl = $exists && !empty($entry['ttl']) ? (int) $entry['ttl'] . 's' : '—';
-            $pct = 0;
-            if ($exists && !empty($entry['ttl'])) {
-                $pct = max(0, min(100, (int) round(100 - ($entry['age_seconds'] / max(1, $entry['ttl'])) * 100)));
-            }
-            $cacheRows .= '<tr>'
-                . '<td><code>' . htmlspecialchars((string) $name, ENT_QUOTES, 'UTF-8') . '</code></td>'
-                . '<td><span class="chip ' . $chip . '">' . $state . '</span></td>'
-                . '<td class="num">' . $size . '</td>'
-                . '<td class="num">' . $age . '</td>'
-                . '<td class="num">' . $ttl . '</td>'
-                . '<td><div class="bar"><span style="width:' . $pct . '%"></span></div></td>'
+            $ttl = $exists && !empty($entry['ttl']) ? (int) $entry['ttl'] : 0;
+            $age = $exists ? (int) $entry['age_seconds'] : 0;
+            $pct = $ttl > 0 ? max(0, min(100, (int) round(100 - ($age / $ttl) * 100))) : 0;
+            $safeName = htmlspecialchars((string) $name, ENT_QUOTES, 'UTF-8');
+            $cacheRows .= '<tr class="row row--' . $state . '" data-cache="' . $safeName . '">'
+                . '<td class="row__name"><code>' . $safeName . '</code></td>'
+                . '<td data-col="state"><span class="st st--' . $state . '">' . $state . '</span></td>'
+                . '<td class="num" data-col="size">' . ($exists ? self::bytes((int) $entry['size']) : '—') . '</td>'
+                . '<td class="num" data-col="age">' . ($exists ? htmlspecialchars((string) $entry['age_human'], ENT_QUOTES, 'UTF-8') : '—') . '</td>'
+                . '<td class="num" data-col="ttl">' . ($ttl > 0 ? $ttl . 's' : '—') . '</td>'
+                . '<td class="row__bar" data-col="bar"><span style="width:' . $pct . '%"></span></td>'
                 . '</tr>';
         }
 
         $maintenanceRows = '';
         foreach ($health['checks']['maintenance'] as $id => $state) {
             $on = !empty($state['enabled']);
-            $maintenanceRows .= '<tr>'
-                . '<td><code>' . htmlspecialchars((string) $id, ENT_QUOTES, 'UTF-8') . '</code></td>'
-                . '<td><span class="chip ' . ($on ? 'warn' : 'ok') . '">' . ($on ? 'maintenance' : 'live') . '</span></td>'
-                . '<td>' . ($on ? htmlspecialchars((string) $state['message'], ENT_QUOTES, 'UTF-8') : '—') . '</td>'
-                . '<td class="num">' . htmlspecialchars((string) $state['source'], ENT_QUOTES, 'UTF-8') . '</td>'
+            $safeId = htmlspecialchars((string) $id, ENT_QUOTES, 'UTF-8');
+            $maintenanceRows .= '<tr data-maint="' . $safeId . '">'
+                . '<td class="row__name"><code>' . $safeId . '</code></td>'
+                . '<td data-col="state"><span class="st st--' . ($on ? 'stale' : 'fresh') . '">'
+                . ($on ? 'paused' : 'live') . '</span></td>'
+                . '<td class="muted" data-col="msg">' . ($on ? htmlspecialchars((string) $state['message'], ENT_QUOTES, 'UTF-8') : '—') . '</td>'
+                . '<td class="num muted">' . htmlspecialchars((string) $state['source'], ENT_QUOTES, 'UTF-8') . '</td>'
                 . '</tr>';
+        }
+        if ($maintenanceRows === '') {
+            $maintenanceRows = '<tr><td colspan="4" class="muted">No switches are registered.</td></tr>';
         }
 
         $upstreamRows = '';
         foreach ($health['metrics']['upstream'] as $source => $stats) {
-            $upstreamRows .= '<tr>'
-                . '<td><code>' . htmlspecialchars((string) $source, ENT_QUOTES, 'UTF-8') . '</code></td>'
-                . '<td class="num">' . (int) $stats['ok'] . '</td>'
-                . '<td class="num">' . (int) $stats['fail'] . '</td>'
-                . '<td class="num">' . (int) $stats['last_ms'] . ' ms</td>'
-                . '<td class="small">' . htmlspecialchars((string) $stats['last_error'], ENT_QUOTES, 'UTF-8') . '</td>'
+            $safeSource = htmlspecialchars((string) $source, ENT_QUOTES, 'UTF-8');
+            $upstreamRows .= '<tr data-up="' . $safeSource . '">'
+                . '<td class="row__name"><code>' . $safeSource . '</code></td>'
+                . '<td class="num" data-col="ok">' . (int) $stats['ok'] . '</td>'
+                . '<td class="num" data-col="fail">' . (int) $stats['fail'] . '</td>'
+                . '<td class="num" data-col="ms">' . (int) $stats['last_ms'] . ' ms</td>'
+                . '<td class="muted small" data-col="err">' . htmlspecialchars((string) $stats['last_error'], ENT_QUOTES, 'UTF-8') . '</td>'
                 . '</tr>';
         }
         if ($upstreamRows === '') {
@@ -81,166 +108,433 @@ final class StatusPage
 
         $endpointRows = '';
         foreach ($health['metrics']['endpoints'] as $endpoint => $stats) {
-            $cache = array();
-            foreach ((array) $stats['cache'] as $key => $count) {
-                $cache[] = $key . ':' . $count;
-            }
-            $endpointRows .= '<tr>'
-                . '<td><code>' . htmlspecialchars((string) $endpoint, ENT_QUOTES, 'UTF-8') . '</code></td>'
-                . '<td class="num">' . (int) $stats['requests'] . '</td>'
-                . '<td class="num">' . (int) $stats['errors'] . '</td>'
-                . '<td class="num">' . htmlspecialchars((string) $stats['avg_ms'], ENT_QUOTES, 'UTF-8') . ' ms</td>'
-                . '<td class="small">' . htmlspecialchars(implode(' ', $cache), ENT_QUOTES, 'UTF-8') . '</td>'
+            $safeEndpoint = htmlspecialchars((string) $endpoint, ENT_QUOTES, 'UTF-8');
+            $endpointRows .= '<tr data-ep="' . $safeEndpoint . '">'
+                . '<td class="row__name"><code>' . $safeEndpoint . '</code></td>'
+                . '<td class="num" data-col="req">' . (int) $stats['requests'] . '</td>'
+                . '<td class="num" data-col="err">' . (int) $stats['errors'] . '</td>'
+                . '<td class="num" data-col="avg">' . htmlspecialchars((string) $stats['avg_ms'], ENT_QUOTES, 'UTF-8') . ' ms</td>'
                 . '</tr>';
         }
         if ($endpointRows === '') {
-            $endpointRows = '<tr><td colspan="5" class="muted">No requests recorded yet.</td></tr>';
+            $endpointRows = '<tr><td colspan="4" class="muted">No requests recorded yet.</td></tr>';
         }
 
-        $requests = number_format((int) $totals['requests']);
-        $errors = number_format((int) $totals['errors']);
-        $avgMs = htmlspecialchars((string) $totals['avg_ms'], ENT_QUOTES, 'UTF-8');
-        $bytes = self::bytes((int) $totals['bytes']);
+        // The board is served from PHP, so its stylesheets and its socket address are
+        // decisions of this class rather than of the page.
+        $css = '';
+        foreach (array('tokens', 'app', 'md3', 'metro') as $sheet) {
+            $css .= '<link rel="stylesheet" href="/assets/' . $sheet . '.css'
+                . \SatApi\HomePage::assetQueryFor($sheet . '.css') . '">' . "\n";
+        }
+        $wsUrl = (string) Config::get('service.ws_url', '');
+        $wsAttr = $wsUrl !== '' ? htmlspecialchars($wsUrl, ENT_QUOTES, 'UTF-8') : '';
 
-        return <<<HTML
+        $template = <<<'HTML'
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>{$service} v{$version} · status</title>
+<title>%TITLE%</title>
+%CSS%
+<script>(function(){try{var c=window.localStorage.getItem("satapi-theme");if(c==="light"||c==="dark"){document.documentElement.setAttribute("data-theme",c);}}catch(e){}})();</script>
 <style>
-:root{color-scheme:light dark;--bg:#f5f7fa;--fg:#0f172a;--muted:#64748b;--card:#fff;--line:#e2e8f0;--accent:#0891b2;--ok:#16a34a;--warn:#d97706;--bad:#dc2626}
-@media (prefers-color-scheme:dark){:root{--bg:#070c17;--fg:#e2e8f0;--muted:#94a3b8;--card:#0f172a;--line:#1e293b;--accent:#22d3ee}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans SC","Microsoft YaHei",sans-serif}
-.wrap{max-width:1080px;margin:0 auto;padding:28px 20px 60px}
-header.top{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;margin-bottom:22px}
-h1{font-size:1.35rem;margin:0;display:flex;align-items:center;gap:10px}
-h1 svg{width:26px;height:26px;flex:none}
-h2{font-size:1.02rem;margin:0 0 12px;display:flex;align-items:center;gap:8px}
-.muted{color:var(--muted)}
-.small{font-size:.82rem}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:22px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:18px}
-.kpi .label{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
-.kpi .value{font-size:1.5rem;font-weight:600;margin-top:6px}
-.chip{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.75rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
-.chip.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
-.chip.warn{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
-.chip.bad{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
-table{width:100%;border-collapse:collapse;font-size:.9rem}
-th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}
-th{font-size:.74rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
-td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
-tr:last-child td{border-bottom:none}
-code{background:color-mix(in srgb,var(--fg) 8%,transparent);padding:2px 6px;border-radius:6px;font-size:.85em}
-.bar{background:color-mix(in srgb,var(--fg) 10%,transparent);border-radius:999px;height:6px;width:110px;overflow:hidden}
-.bar span{display:block;height:100%;background:var(--accent)}
-.controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.btn{display:inline-block;padding:7px 13px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--fg);text-decoration:none;font-size:.85rem;cursor:pointer}
-.btn:hover{border-color:var(--accent);color:var(--accent)}
-footer{margin-top:26px;color:var(--muted);font-size:.85rem;display:flex;gap:14px;flex-wrap:wrap;justify-content:space-between}
-a{color:var(--accent)}
+/* The board's own layer. Everything it needs beyond this comes from the site's
+   stylesheets: colour roles, the square/hairline language, the header rhythm. */
+.board { max-width: 1120px; margin: 0 auto; padding: 0 var(--gutter) 72px; }
+.board__head {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 14px 0; border-bottom: 1px solid var(--line); margin-bottom: 0;
+}
+body[data-page="status"] .board__brand { display: inline-flex; align-items: center; gap: 10px; color: var(--fg); font-weight: 700; letter-spacing: -0.01em; text-decoration: none; margin-right: auto; }
+.board__brand svg { display: block; }
+.board__links { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+body[data-page="status"] .board__links a { font-size: 0.85rem; padding: 5px 10px; border: 1px solid var(--line); color: var(--fg-muted); text-decoration: none; }
+body[data-page="status"] .board__links a:hover { color: var(--primary); border-color: currentColor; }
+
+/* The verdict block is the page's one loud element: a single word, at scale, with
+   the figure that qualifies it right next to it. */
+.verdict { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.7fr); gap: 0; border-bottom: 1px solid var(--line); }
+.verdict__state { padding: 34px 0 30px; display: flex; flex-direction: column; gap: 10px; }
+.verdict__word { display: flex; align-items: baseline; gap: 12px; font-size: clamp(1.9rem, 1.2rem + 2.2vw, 3rem); font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
+.verdict__dot { width: 0.42em; height: 0.42em; background: var(--ok); display: inline-block; flex: none; transform: translateY(-0.12em); }
+.verdict--warn .verdict__dot, .verdict--warn .verdict__word { color: var(--warn); background: var(--warn); }
+.verdict--bad .verdict__dot, .verdict--bad .verdict__word { color: var(--bad); background: var(--bad); }
+.verdict--warn .verdict__word, .verdict--bad .verdict__word { background: none; }
+.verdict__meta { color: var(--fg-muted); font-size: 0.9rem; display: flex; gap: 18px; flex-wrap: wrap; }
+.verdict__meta b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.counters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-left: 1px solid var(--line); }
+.count { padding: 22px 0 22px 22px; border-bottom: 1px solid var(--line); }
+.count:last-child, .count:nth-last-child(-n+2) { border-bottom: 0; }
+.count__label { font-size: 0.78rem; color: var(--fg-muted); }
+.count__value { font-size: 1.45rem; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; margin-top: 4px; }
+.count__value small { font-size: 0.7em; font-weight: 500; color: var(--fg-muted); }
+
+.pulse { display: block; width: 100%; height: 46px; border-bottom: 1px solid var(--line); }
+.pulse polyline { fill: none; stroke: var(--primary); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.pulse line { stroke: var(--line); stroke-width: 1; }
+
+.section { padding-top: 26px; }
+.section__head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+body[data-page="status"] .section__head h2 { margin: 0; font-size: 0.95rem; font-weight: 600; letter-spacing: 0.01em; }
+.section__head span { color: var(--fg-muted); font-size: 0.8rem; }
+.section__head::after { content: ""; flex: 1 1 auto; height: 1px; background: var(--line); align-self: center; }
+
+body[data-page="status"] table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+body[data-page="status"] th { text-align: left; font-weight: 500; font-size: 0.76rem; color: var(--fg-muted); padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); }
+body[data-page="status"] td { padding: 9px 10px 9px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+body[data-page="status"] tr:last-child td { border-bottom: 0; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.muted { color: var(--fg-muted); }
+.small { font-size: 0.82rem; }
+.row__name code { font-size: 0.85em; }
+.row__bar { width: 132px; }
+.row__bar span { display: block; height: 4px; background: var(--ok); min-width: 0; transition: width 600ms linear; }
+.row--stale .row__bar span { background: var(--warn); }
+.row--missing .row__bar span { background: var(--bad); }
+.st { font-size: 0.76rem; padding: 1px 7px; border: 1px solid currentColor; }
+.st--fresh { color: var(--ok); }
+.st--stale { color: var(--warn); }
+.st--missing { color: var(--bad); }
+
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; }
+.foot { margin-top: 34px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--fg-muted); font-size: 0.82rem; display: flex; gap: 16px; flex-wrap: wrap; justify-content: space-between; }
+body[data-page="status"] .foot a { color: var(--primary); }
+
+/* The feed indicator is also the transport's confession: it says "1s" only while
+   messages are actually arriving. */
+.live { display: inline-flex; align-items: center; gap: 7px; font-size: 0.8rem; color: var(--fg-muted); }
+.live__dot { width: 7px; height: 7px; background: var(--primary); display: inline-block; }
+.live[data-mode="poll"] .live__dot { background: var(--warn); }
+.live[data-mode="off"] .live__dot { background: var(--bad); }
+.live--beat .live__dot { animation: live-beat 420ms ease-out; }
+@keyframes live-beat { 0% { transform: scale(1); } 40% { transform: scale(2.1); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .live--beat .live__dot { animation: none; } }
+
+@media (max-width: 900px) {
+  .verdict { grid-template-columns: minmax(0, 1fr); }
+  .counters { grid-template-columns: repeat(2, minmax(0, 1fr)); border-left: 0; border-top: 1px solid var(--line); }
+  .count { padding-left: 0; }
+  .two { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+}
 </style>
 </head>
-<body>
-<div class="wrap">
-  <header class="top">
-    <h1>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-        <circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
-        <path d="M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>
+<body class="metro" data-page="status" data-ws="%WS%">
+<main class="board">
+  <header class="board__head">
+    <a class="board__brand" href="/">
+      <svg viewBox="0 0 64 64" width="30" height="30" aria-hidden="true" focusable="false">
+        <path class="logo__tile" d="M20 3H61V44L44 61H3V20Z"></path>
+        <path class="logo__arc" d="M12 50C22 34 34 24 50 16"></path>
+        <circle class="logo__sat" cx="50" cy="16" r="6.8"></circle>
       </svg>
-      {$service} <span class="muted small">v{$version}</span>
-    </h1>
-    <div class="controls">
-      <span class="chip {$badgeClass}">{$overall}</span>
-      <select id="refresh" class="btn" aria-label="Auto refresh">
-        <option value="0">Auto refresh: off</option>
-        <option value="10">Every 10s</option>
-        <option value="30">Every 30s</option>
-        <option value="60">Every 60s</option>
-      </select>
-      <a class="btn" href="/v1/health">JSON</a>
-      <a class="btn" href="/docs.html">API docs</a>
-      <a class="btn" href="/openapi.yaml">OpenAPI</a>
-    </div>
+      <span>%SERVICE%</span>
+    </a>
+    <span class="live" data-live-state data-mode="connecting" title="Feed status">
+      <span class="live__dot"></span><span data-live-label>connecting…</span>
+    </span>
+    <nav class="board__links">
+      <a href="/v1/health">JSON</a>
+      <a href="/docs.html">API docs</a>
+      <a href="/openapi.yaml">OpenAPI</a>
+    </nav>
   </header>
 
-  <section class="grid">
-    <div class="card kpi"><div class="label">Checked at</div><div class="value small" style="font-weight:500">{$timestamp}</div></div>
-    <div class="card kpi"><div class="label">Redis</div><div class="value small" style="font-weight:500">{$redis}</div></div>
-    <div class="card kpi"><div class="label">Cache backend</div><div class="value small" style="font-weight:500">{$backend}</div></div>
-    <div class="card kpi"><div class="label">Uptime</div><div class="value small" style="font-weight:500">{$uptime}</div></div>
-    <div class="card kpi"><div class="label">Requests</div><div class="value">{$requests}</div></div>
-    <div class="card kpi"><div class="label">Errors</div><div class="value">{$errors}</div></div>
-    <div class="card kpi"><div class="label">Avg latency</div><div class="value">{$avgMs} ms</div></div>
-    <div class="card kpi"><div class="label">Served</div><div class="value">{$bytes}</div></div>
+  <section class="verdict %CLARITY_CLASS%">
+    <div class="verdict__state">
+      <div class="verdict__word"><span class="verdict__dot"></span><span data-live="verdict">%VERDICT%</span></div>
+      <div class="verdict__meta">
+        <span>uptime <b data-live="uptime">%UPTIME%</b></span>
+        <span>version <b>v%VERSION%</b></span>
+        <span>redis <b data-live="redis">%REDIS%</b></span>
+      </div>
+      <div class="verdict__meta"><span>checked <b data-live="checked">%CHECKED%</b></span></div>
+    </div>
+    <div class="counters">
+      <div class="count"><div class="count__label">Requests</div><div class="count__value" data-live="requests">%REQUESTS%</div></div>
+      <div class="count"><div class="count__label">Errors</div><div class="count__value" data-live="errors">%ERRORS%</div></div>
+      <div class="count"><div class="count__label">Average latency</div><div class="count__value"><span data-live="avg_ms">%AVGMS%</span><small> ms</small></div></div>
+      <div class="count"><div class="count__label">Served</div><div class="count__value" data-live="bytes">%BYTES%</div></div>
+    </div>
   </section>
 
-  <section class="card">
-    <h2>Cache freshness</h2>
+  <svg class="pulse" viewBox="0 0 240 46" preserveAspectRatio="none" aria-hidden="true">
+    <line x1="0" y1="45" x2="240" y2="45"></line>
+    <polyline data-live="pulse" points=""></polyline>
+  </svg>
+
+  <section class="section">
+    <div class="section__head"><h2>Data freshness</h2><span>age against the dataset's own TTL</span></div>
     <table>
-      <thead><tr><th>Dataset</th><th>State</th><th>Size</th><th>Age</th><th>TTL</th><th>Freshness</th></tr></thead>
-      <tbody>{$cacheRows}</tbody>
+      <thead><tr><th>Dataset</th><th>State</th><th>Size</th><th>Age</th><th>TTL</th><th>Remaining</th></tr></thead>
+      <tbody>%CACHE_ROWS%</tbody>
     </table>
   </section>
 
-  <section class="card">
-    <h2>Maintenance switches</h2>
+  <div class="two">
+    <section class="section">
+      <div class="section__head"><h2>Endpoint traffic</h2><span>since the process started</span></div>
+      <table>
+        <thead><tr><th>Endpoint</th><th>Requests</th><th>Errors</th><th>Avg</th></tr></thead>
+        <tbody>%ENDPOINT_ROWS%</tbody>
+      </table>
+    </section>
+
+    <section class="section">
+      <div class="section__head"><h2>Upstream providers</h2><span>last observed call</span></div>
+      <table>
+        <thead><tr><th>Source</th><th>OK</th><th>Failed</th><th>Last</th><th>Last error</th></tr></thead>
+        <tbody>%UPSTREAM_ROWS%</tbody>
+      </table>
+    </section>
+  </div>
+
+  <section class="section">
+    <div class="section__head"><h2>Maintenance switches</h2><span>per endpoint</span></div>
     <table>
-      <thead><tr><th>Endpoint</th><th>State</th><th>Message</th><th>Source</th></tr></thead>
-      <tbody>{$maintenanceRows}</tbody>
+      <thead><tr><th>Endpoint</th><th>State</th><th>Message</th><th>Set by</th></tr></thead>
+      <tbody>%MAINT_ROWS%</tbody>
     </table>
   </section>
 
-  <section class="card">
-    <h2>Upstream providers</h2>
-    <table>
-      <thead><tr><th>Source</th><th>OK</th><th>Failed</th><th>Last latency</th><th>Last error</th></tr></thead>
-      <tbody>{$upstreamRows}</tbody>
-    </table>
-  </section>
-
-  <section class="card">
-    <h2>Request metrics</h2>
-    <table>
-      <thead><tr><th>Endpoint</th><th>Requests</th><th>Errors</th><th>Avg latency</th><th>Cache</th></tr></thead>
-      <tbody>{$endpointRows}</tbody>
-    </table>
-  </section>
-
-  <footer>
-    <span>Data sources: CelesTrak · AMSAT · SatNOGS DB</span>
+  <footer class="foot">
+    <span>Sources: CelesTrak / AMSAT / SatNOGS DB</span>
     <span><a href="/v1/meta">/v1/meta</a> · <a href="/v1/health/ready">readiness</a> · <a href="/v1/health/live">liveness</a></span>
   </footer>
-</div>
+</main>
+
 <script>
 (function () {
-  var select = document.getElementById('refresh');
-  var timer = null;
-  function schedule(seconds) {
-    if (timer) { clearTimeout(timer); timer = null; }
-    if (seconds > 0) { timer = setTimeout(function () { location.reload(); }, seconds * 1000); }
+  var body = document.body;
+  var wsUrl = body.getAttribute('data-ws') || '';
+  var stateEl = document.querySelector('[data-live-state]');
+  var labelEl = document.querySelector('[data-live-label]');
+  var pulseEl = document.querySelector('[data-live="pulse"]');
+  var history = [];
+  var lastTotal = null;
+  var socket = null;
+  var failures = 0;
+  var pollTimer = null;
+
+  function q(name) { return document.querySelector('[data-live="' + name + '"]'); }
+  function set(name, value) { var el = q(name); if (el && value !== null && value !== undefined) { el.textContent = value; } }
+  function nf(n) { return Number(n || 0).toLocaleString('en-US'); }
+  function dur(s) {
+    s = Math.max(0, Math.floor(s || 0));
+    if (s < 60) { return s + 's'; }
+    if (s < 3600) { return Math.floor(s / 60) + 'm'; }
+    if (s < 86400) { return Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm'; }
+    return Math.floor(s / 86400) + 'd ' + Math.floor((s % 86400) / 3600) + 'h';
   }
-  select.addEventListener('change', function () {
-    try { localStorage.setItem('satapi-refresh', select.value); } catch (e) {}
-    schedule(parseInt(select.value, 10) || 0);
-  });
-  try {
-    var saved = localStorage.getItem('satapi-refresh');
-    if (saved && select.querySelector('option[value="' + saved + '"]')) {
-      select.value = saved;
-      schedule(parseInt(saved, 10) || 0);
+  function bytes(b) {
+    b = Number(b || 0);
+    if (b < 1048576) { return (b / 1024).toFixed(1) + ' KB'; }
+    if (b < 1073741824) { return (b / 1048576).toFixed(1) + ' MB'; }
+    return (b / 1073741824).toFixed(2) + ' GB';
+  }
+
+  function beat() {
+    if (!stateEl) { return; }
+    stateEl.classList.remove('live--beat');
+    // force the animation to restart without a timer per message
+    void stateEl.offsetWidth;
+    stateEl.classList.add('live--beat');
+  }
+
+  function mode(name, text) {
+    if (stateEl) { stateEl.setAttribute('data-mode', name); }
+    if (labelEl) { labelEl.textContent = text; }
+  }
+
+  /* The strip is the only place the page shows a RATE rather than a total: the
+     difference between two totals is what "live" actually looks like. */
+  function pushPulse(total) {
+    var delta = lastTotal === null ? 0 : Math.max(0, total - lastTotal);
+    lastTotal = total;
+    history.push(delta);
+    while (history.length > 60) { history.shift(); }
+    if (!pulseEl) { return; }
+    var max = Math.max.apply(null, history.concat([1]));
+    var step = 240 / 59;
+    var points = [];
+    for (var i = 0; i < history.length; i++) {
+      var x = i * step;
+      var y = 45 - (history[i] / max) * 40;
+      points.push(x.toFixed(1) + ',' + y.toFixed(1));
     }
-  } catch (e) {}
+    pulseEl.setAttribute('points', points.join(' '));
+  }
+
+  function paintVerdict(overall) {
+    var word = overall === 'ok' ? 'operational' : (overall === 'degraded' ? 'degraded' : 'outage');
+    set('verdict', word);
+    var block = document.querySelector('.verdict');
+    if (block) {
+      block.className = 'verdict' + (overall === 'ok' ? '' : (overall === 'degraded' ? ' verdict--warn' : ' verdict--bad'));
+    }
+  }
+
+  function paintCaches(list) {
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      var row = document.querySelector('[data-cache="' + c.name + '"]');
+      if (!row) { continue; }
+      row.className = 'row row--' + c.state;
+      var state = row.querySelector('[data-col="state"]');
+      if (state) { state.innerHTML = '<span class="st st--' + c.state + '">' + c.state + '</span>'; }
+      var age = row.querySelector('[data-col="age"]');
+      if (age) { age.textContent = c.state === 'missing' ? '—' : dur(c.age_seconds); }
+      var size = row.querySelector('[data-col="size"]');
+      if (size && c.size) { size.textContent = bytes(c.size); }
+      var ttl = row.querySelector('[data-col="ttl"]');
+      if (ttl) { ttl.textContent = c.ttl > 0 ? c.ttl + 's' : '—'; }
+      var bar = row.querySelector('[data-col="bar"] span');
+      if (bar) {
+        var pct = c.ttl > 0 ? Math.max(0, Math.min(100, 100 - (c.age_seconds / c.ttl) * 100)) : 0;
+        bar.style.width = pct.toFixed(1) + '%';
+      }
+    }
+  }
+
+  function paintEndpoints(list) {
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i];
+      var row = document.querySelector('[data-ep="' + e.name + '"]');
+      if (!row) { continue; }
+      var req = row.querySelector('[data-col="req"]');
+      if (req) { req.textContent = nf(e.requests); }
+      var err = row.querySelector('[data-col="err"]');
+      if (err) { err.textContent = nf(e.errors); }
+      var avg = row.querySelector('[data-col="avg"]');
+      if (avg) { avg.textContent = e.avg_ms + ' ms'; }
+    }
+  }
+
+  function paintUpstream(map) {
+    for (var name in map) {
+      if (!Object.prototype.hasOwnProperty.call(map, name)) { continue; }
+      var row = document.querySelector('[data-up="' + name + '"]');
+      if (!row) { continue; }
+      var s = map[name];
+      var ok = row.querySelector('[data-col="ok"]');
+      if (ok) { ok.textContent = nf(s.ok); }
+      var fail = row.querySelector('[data-col="fail"]');
+      if (fail) { fail.textContent = nf(s.fail); }
+      var ms = row.querySelector('[data-col="ms"]');
+      if (ms) { ms.textContent = (s.last_ms || 0) + ' ms'; }
+      var err = row.querySelector('[data-col="err"]');
+      if (err) { err.textContent = s.last_error || ''; }
+    }
+  }
+
+  function paintMetrics(m) {
+    paintVerdict(m.overall);
+    set('uptime', dur(m.uptime_seconds));
+    set('redis', m.redis);
+    set('requests', nf(m.requests.requests));
+    set('errors', nf(m.requests.errors));
+    set('avg_ms', m.requests.avg_ms);
+    set('bytes', bytes(m.requests.bytes));
+    set('checked', new Date(m.t * 1000).toISOString().replace('T', ' ').slice(0, 19) + ' UTC');
+    paintCaches(m.caches || []);
+    paintEndpoints(m.endpoints || []);
+    paintUpstream(m.upstream || {});
+    pushPulse(m.requests.requests);
+    beat();
+  }
+
+  function paintSnapshot(s) {
+    paintVerdict(s.overall);
+    set('redis', s.checks && s.checks.redis ? s.checks.redis : '');
+    set('uptime', dur(s.uptime_seconds));
+    set('checked', s.timestamp || '');
+    if (s.checks && s.checks.maintenance) {
+      for (var id in s.checks.maintenance) {
+        if (!Object.prototype.hasOwnProperty.call(s.checks.maintenance, id)) { continue; }
+        var row = document.querySelector('[data-maint="' + id + '"]');
+        if (!row) { continue; }
+        var st = s.checks.maintenance[id];
+        var cell = row.querySelector('[data-col="state"]');
+        if (cell) {
+          cell.innerHTML = '<span class="st st--' + (st.enabled ? 'stale' : 'fresh') + '">' +
+            (st.enabled ? 'paused' : 'live') + '</span>';
+        }
+        var msg = row.querySelector('[data-col="msg"]');
+        if (msg) { msg.textContent = st.enabled ? (st.message || '') : '—'; }
+      }
+    }
+  }
+
+  function handle(raw) {
+    var message;
+    try { message = JSON.parse(raw); } catch (e) { return; }
+    // Order matters: a snapshot also carries "overall", so it has to be recognised
+    // by type before the metrics shape is assumed.
+    if (message.type === 'snapshot') { paintSnapshot(message); }
+    else if (message.type === 'metrics') { paintMetrics(message); }
+    else if (message.type === 'hello') { mode('live', 'live · 1s'); }
+  }
+
+  function startPolling() {
+    if (pollTimer) { return; }
+    mode('poll', 'polling · 5s');
+    pollTimer = setInterval(function () {
+      fetch('/v1/health', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (data) { paintSnapshot(data); beat(); })
+        .catch(function () { mode('off', 'offline'); });
+    }, 5000);
+  }
+
+  function connect() {
+    if (!wsUrl || !('WebSocket' in window)) { startPolling(); return; }
+    try { socket = new WebSocket(wsUrl); } catch (e) { startPolling(); return; }
+
+    socket.onopen = function () { failures = 0; mode('live', 'live · 1s'); if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } };
+    socket.onmessage = function (event) { handle(String(event.data)); };
+    socket.onerror = function () { /* close follows */ };
+    socket.onclose = function () {
+      mode('off', 'reconnecting…');
+      failures++;
+      if (failures >= 3) { startPolling(); }
+      var wait = Math.min(15000, 800 * failures);
+      window.setTimeout(connect, wait);
+    };
+  }
+
+  // The rendered page is already the first frame; the socket only makes it move.
+  pushPulse(%SEED_TOTAL%);
+  connect();
 })();
 </script>
 </body>
 </html>
 HTML;
+
+        return strtr($template, array(
+            '%TITLE%'         => $service . ' v' . $version . ' · status',
+            '%CSS%'           => rtrim($css),
+            '%SERVICE%'       => $service,
+            '%WS%'            => $wsAttr,
+            '%CLARITY_CLASS%' => $clarity === 'ok' ? '' : ('verdict--' . $clarity),
+            '%VERDICT%'       => $verdict,
+            '%UPTIME%'        => $uptime,
+            '%VERSION%'       => $version,
+            '%REDIS%'         => $redis,
+            '%CHECKED%'       => $checked,
+            '%REQUESTS%'      => $requests,
+            '%ERRORS%'        => $errors,
+            '%AVGMS%'         => $avgMs,
+            '%BYTES%'         => $bytes,
+            '%CACHE_ROWS%'    => $cacheRows,
+            '%ENDPOINT_ROWS%' => $endpointRows,
+            '%UPSTREAM_ROWS%' => $upstreamRows,
+            '%MAINT_ROWS%'    => $maintenanceRows,
+            '%SEED_TOTAL%'    => (string) max(0, (int) $totals['requests']),
+        ));
     }
 
     private static function duration($seconds)

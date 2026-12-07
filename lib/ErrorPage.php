@@ -82,7 +82,7 @@ final class ErrorPage
         // A short, useful index instead of a bare apology: on an API service the most
         // likely reason someone is here is a mistyped path.
         $links = array(
-            array('/v1/tle', 'GET /v1/tle', 'error.link.tle', 'Merged TLE feed, text or JSON'),
+            array('/v1/soi', 'GET /v1/soi', 'error.link.tle', 'Merged TLE feed, OMM JSON or 20-column TLE'),
             array('/v1/satellites', 'GET /v1/satellites', 'error.link.sats', 'SatNOGS satellite catalogue'),
             array('/v1/transmitters', 'GET /v1/transmitters', 'error.link.tx', 'SatNOGS transmitter catalogue'),
             array('/v1/amsat/status', 'GET /v1/amsat/status', 'error.link.amsat', 'AMSAT live status reports'),
