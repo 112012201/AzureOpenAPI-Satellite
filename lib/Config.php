@@ -594,6 +594,10 @@ final class Config
                 'site_key'     => '',
                 // Prefer SATAPI_POW_SECRET_KEY so the secret stays out of the repo.
                 'secret_key'   => '',
+                // Absolute base URL of the service that answers /cap, when it is
+                // not reachable at service.homepage (see Pow::verifyUrl). Empty
+                // keeps the historical derivation from service.homepage.
+                'verify_url'   => '',
                 'timeout_ms'   => 5000,
                 'fail_open'    => true,
                 'session_ttl'  => 43200,   // cap_session cookie lifetime, seconds
@@ -852,6 +856,7 @@ final class Config
             'SATAPI_POW_ENDPOINT'         => 'pow.endpoint',
             'SATAPI_POW_SITE_KEY'         => 'pow.site_key',
             'SATAPI_POW_SECRET_KEY'       => 'pow.secret_key',
+            'SATAPI_POW_VERIFY_URL'       => 'pow.verify_url',
             'SATAPI_POW_FAIL_OPEN'        => 'pow.fail_open',
         );
 

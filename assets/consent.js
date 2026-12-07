@@ -991,7 +991,11 @@
       };
       request.ontimeout = function () { reject(new Error('verify-pow timeout')); };
       request.onerror = function () { reject(new Error('verify-pow network error')); };
-      request.send(JSON.stringify({ token: tokenToBase64Url(token) }));
+      // The token itself, not a base64url wrapper. Cap's /siteverify splits the
+      // value on ":" and needs the three parts it minted; the wrapped form left it
+      // with none, so the server could only ever see a 400. The server still
+      // accepts the wrapper so a cached copy of this file keeps working.
+      request.send(JSON.stringify({ token: token }));
     });
   }
 

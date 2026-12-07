@@ -128,7 +128,7 @@ final class Pow
      */
     public static function verify($token, Request $request)
     {
-        $token = trim((string) $token);
+        $token = self::tokenFromWire(trim((string) $token));
         if (!self::enabled()) {
             return array('ok' => true, 'state' => self::STATE_DISABLED, 'error' => '', 'session' => self::mintSession());
         }
@@ -145,8 +145,7 @@ final class Pow
             return self::failOpen('pow secret key is not configured');
         }
 
-        $url = rtrim((string) Config::get('pow.endpoint', '/cap'), '/') . '/siteverify';
-        $absolute = Config::get('service.homepage', '') . $url;
+        $absolute = self::verifyUrl();
 
         $started = microtime(true);
         $res = self::httpPost($absolute, array(
@@ -154,15 +153,29 @@ final class Pow
             'response' => $token,
         ), max(500, (int) Config::get('pow.timeout_ms', 5000)));
         $ms = (int) round((microtime(true) - $started) * 1000);
+        $code = (int) $res['code'];
 
         Logger::info('pow_verify', array(
-            'state' => $res['ok'] ? 'ok' : 'failed',
-            'code'  => $res['code'],
+            'state' => $code >= 200 && $code < 300 ? 'ok' : 'failed',
+            'code'  => $code,
             'ms'    => $ms,
         ));
 
-        if (!$res['ok']) {
-            return self::failOpen('the challenge service could not be reached (' . $res['error'] . ')');
+        /*
+         * Fail open ONLY when the service could not answer: no response at all
+         * (code 0, which is also what a timeout produces) or a 5xx. Both mean
+         * "there is no working challenge service right now", which is the case
+         * the class comment's policy is written for.
+         *
+         * A 4xx is the opposite: Cap answered and the answer was "no". Cap
+         * reports every rejection that way -- 400 for a malformed token, 404 for
+         * an unknown site key or an already-consumed token, 403 for a wrong
+         * secret or an expired token -- so folding "not 2xx" into the fail-open
+         * branch accepted every invalid token and made the gate pass anything.
+         * A rejection is a rejection and must never be upgraded to a session.
+         */
+        if ($code === 0 || $code >= 500) {
+            return self::failOpen('the challenge service could not be reached (HTTP ' . $code . ')');
         }
 
         $decoded = json_decode($res['body'], true);
@@ -176,6 +189,71 @@ final class Pow
         }
 
         return array('ok' => true, 'state' => self::STATE_OK, 'error' => '', 'session' => self::mintSession());
+    }
+
+    /**
+     * The Cap token, in the form Cap's /siteverify expects.
+     *
+     * Cap hands the browser a plain "siteKey:part:part" string, and its
+     * /siteverify splits `response` on ":" -- fewer than three parts is a 400.
+     * assets/consent.js used to base64url that string before posting (a leftover
+     * from carrying a JSON blob), and nothing decoded it on the way back out, so
+     * every verification reached Cap with no colon in it and came back 400. The
+     * old code treated that as "the service is unreachable" and fell open, which
+     * is why the gate passed every token.
+     *
+     * Both forms are accepted here rather than only the new one: a browser can
+     * still be holding the previous consent.js from cache, and it will keep
+     * sending the encoded value for as long as it does.
+     */
+    public static function tokenFromWire($token)
+    {
+        $token = (string) $token;
+        if ($token === '' || strpos($token, ':') !== false) {
+            return $token;
+        }
+
+        $padded = strtr($token, '-_', '+/');
+        $remainder = strlen($padded) % 4;
+        if ($remainder > 0) {
+            $padded .= str_repeat('=', 4 - $remainder);
+        }
+        $decoded = base64_decode($padded, true);
+        if (!is_string($decoded) || $decoded === '') {
+            return $token;
+        }
+
+        $probe = json_decode($decoded, true);
+        if (is_array($probe) && isset($probe['token']) && is_string($probe['token'])) {
+            $decoded = $probe['token'];
+        }
+
+        return strpos($decoded, ':') !== false ? $decoded : $token;
+    }
+
+    /**
+     * Absolute URL of the challenge service's verify endpoint.
+     *
+     * Why this is configurable: `service.homepage` is the marketing site, while
+     * the service that answers /cap may be reached on a different host. On this
+     * deployment the derived URL was https://www.authskin.xyz/cap/siteverify,
+     * which answers 404 -- so verification never reached Cap, every attempt fell
+     * open, and a single request without any challenge minted a session that
+     * /media-key accepts.
+     *
+     * The fallback keeps the old derivation for deployments where the homepage
+     * and the challenge service do share a host.
+     */
+    public static function verifyUrl()
+    {
+        $explicit = rtrim(trim((string) Config::get('pow.verify_url', '')), '/');
+        if ($explicit !== '') {
+            return $explicit . '/siteverify';
+        }
+
+        return (string) Config::get('service.homepage', '')
+            . rtrim((string) Config::get('pow.endpoint', '/cap'), '/')
+            . '/siteverify';
     }
 
     /**

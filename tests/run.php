@@ -1095,6 +1095,66 @@ T::truthy(!\SatApi\Support\Pow::hasValidSession(Request::fromParts('/', array(),
 T::truthy(strpos(\SatApi\Support\Pow::sessionCookie($minted), 'HttpOnly') !== false, 'the session cookie is HttpOnly');
 T::truthy(strpos(\SatApi\Support\Pow::sessionCookie($minted), 'SameSite=Lax') !== false, 'the session cookie is SameSite=Lax');
 
+// The verify endpoint is configurable because the service that answers /cap is
+// not necessarily reachable at service.homepage: deriving it from the marketing
+// site made every verification 404, and a 404 was folded into the fail-open
+// branch, so one request with no challenge minted a session /media-key accepted.
+$savedVerifyUrl = Config::get('pow.verify_url', '');
+$savedHomepage  = Config::get('service.homepage', '');
+$savedEndpoint  = Config::get('pow.endpoint', '/cap');
+Config::set('pow.verify_url', 'https://satellite.example/cap/');
+T::same('https://satellite.example/cap/siteverify', \SatApi\Support\Pow::verifyUrl(), 'an explicit pow.verify_url wins and is not left with a doubled slash');
+Config::set('pow.verify_url', '');
+Config::set('service.homepage', 'https://home.example');
+Config::set('pow.endpoint', '/cap');
+T::same('https://home.example/cap/siteverify', \SatApi\Support\Pow::verifyUrl(), 'an empty pow.verify_url keeps the service.homepage derivation');
+Config::set('pow.verify_url', $savedVerifyUrl);
+Config::set('service.homepage', $savedHomepage);
+Config::set('pow.endpoint', $savedEndpoint);
+
+// A rejection is NOT the fail-open case. Cap answers every refusal with a 4xx
+// (400 malformed token, 404 unknown site key or consumed token, 403 wrong secret
+// or expired token), so a branch keyed on "not 2xx" accepted every invalid token
+// and the gate passed anything. The guard must mean "no answer at all, or a 5xx".
+$powSrc = (string) file_get_contents(__DIR__ . '/../lib/Support/Pow.php');
+T::truthy(strpos($powSrc, 'if ($code === 0 || $code >= 500)') !== false, 'fail-open is restricted to a transport failure or a 5xx');
+T::truthy(strpos($powSrc, "if (!\$res['ok'])") === false, 'a challenge rejection is never treated as an unreachable service');
+
+// Cap's /siteverify splits `response` on ":" and answers 400 with fewer than
+// three parts. The client base64url-wrapped the token and nothing unwrapped it,
+// so every verification reached Cap without a colon. Both wire forms are
+// accepted: the raw one now, the wrapped one for a browser holding the old file.
+$rawCapToken = 'e3c6ce384f:aaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbb';
+$wrap = static function ($value) {
+    return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
+};
+T::same($rawCapToken, \SatApi\Support\Pow::tokenFromWire($rawCapToken), 'a raw Cap token passes through unchanged');
+T::same($rawCapToken, \SatApi\Support\Pow::tokenFromWire($wrap($rawCapToken)), 'a base64url-wrapped token is unwrapped');
+T::same('a:b:c', \SatApi\Support\Pow::tokenFromWire($wrap(json_encode(array('token' => 'a:b:c')))), 'a wrapped JSON token is unwrapped to its token field');
+T::same('not-a-token', \SatApi\Support\Pow::tokenFromWire('not-a-token'), 'a value that decodes to nothing token-shaped is left alone');
+$consentJsSrc = (string) file_get_contents(__DIR__ . '/../assets/consent.js');
+T::truthy(strpos($consentJsSrc, 'JSON.stringify({ token: token })') !== false, 'the browser sends the raw Cap token');
+
+// --- verify page: the return target must not become an off-site redirect -----
+// Browsers treat "\" as "/" for http(s) links, so "/\evil.example" satisfies
+// "starts with a single slash" while a browser resolves it to "//evil.example".
+$returnCases = array(
+    '/\\evil.example'       => '/',
+    '/\\/evil.example'      => '/',
+    '//evil.example'        => '/',
+    'https://evil.example'  => '/',
+    'javascript:alert(1)'   => '/',
+    '/v1/health'            => '/v1/health',
+    '/'                     => '/',
+);
+foreach ($returnCases as $given => $expected) {
+    T::same(
+        $expected,
+        \SatApi\VerifyPage::returnTarget(Request::fromParts('/verify', array('return' => $given))),
+        'return target ' . var_export($given, true) . ' resolves to ' . $expected
+    );
+}
+
 // --- i18n: normalisation table, both scripts, and the alias forms -----------
 $localeCases = array(
     'en' => 'en', 'en-US' => 'en', 'EN-gb' => 'en',

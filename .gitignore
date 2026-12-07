@@ -69,3 +69,6 @@ data/*.php
 
 # Brand kit build output (bin/build-brand-kit.py): regenerated, never edited.
 dist/
+
+# Security audit reports are a map of live vulnerabilities: never commit them.
+SECURITY-AUDIT-*.md

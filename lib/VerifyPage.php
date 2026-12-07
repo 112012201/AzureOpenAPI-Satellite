@@ -60,6 +60,23 @@ final class VerifyPage
             return '/';
         }
         $raw = str_replace(array("\r", "\n", "\t", "\0"), '', $raw);
+        /*
+         * Reject a backslash outright.
+         *
+         * Browsers resolve URLs with the WHATWG parser, which treats "\" as "/"
+         * for http(s) links. "/\evil.example" therefore passes the "exactly one
+         * leading slash" test below -- the second character is "\", not "/" --
+         * and then resolves to "//evil.example", i.e. off this site. That makes
+         * the server's prefix comparison and the browser's parse disagree, which
+         * is the whole of this bug: the 302 Location, the <a href> and the
+         * window.location.replace(returnTo) call in consent.js all carry it.
+         *
+         * A site-relative target never needs a backslash, so dropping the value
+         * is cheaper and safer than normalising it and re-testing.
+         */
+        if (strpos($raw, '\\') !== false) {
+            return '/';
+        }
         // Exactly one leading slash, and no scheme.
         if ($raw[0] !== '/' || substr($raw, 0, 2) === '//') {
             return '/';
