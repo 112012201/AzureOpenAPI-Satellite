@@ -369,13 +369,34 @@ $bootBlock = static function ($key, $tag = 'span', $attrs = '') use ($bootTAll, 
            markup carries only what the phases need: a bar, a figure, and a caption. */ ?>
   <div class="boot__bg" data-boot-bg aria-hidden="true"></div>
 
-  <div class="boot__logo" aria-hidden="true">
-    <span class="boot__glyph"></span>
-  </div>
+  <?php /* The mark and the line above it sit in the bottom-right corner, diagonally
+           opposite the progress rail: the eye reads the figure at the lower left,
+           then the name at the lower right, and lands back on the growing bar.
+           The corner group is one element so the two never drift apart at any
+           breakpoint.
 
-  <div class="boot__moreDeco" aria-hidden="true">
-    <div class="boot__deco"></div>
-    <div class="boot__divider"></div>
+           The mark here is the site's own, animated: the pass is drawn from the
+           tail to the head while the satellite rides its leading edge, so the
+           loader's motion and the loader's percentage are the same idea. It is
+           inline (not <img>) because its colours have to come from the theme
+           tokens, and the boot surface is dark in every theme -- hence --boot-ink
+           rather than --bg for the knocked-out pass. */ ?>
+  <div class="boot__corner" aria-hidden="true">
+    <div class="boot__logo">
+      <svg class="boot__mark" viewBox="0 0 64 64" width="72" height="72" focusable="false">
+        <path class="boot__tile" d="M20 3H61V44L44 61H3V20Z"></path>
+        <path class="boot__trace--ghost" d="M12 50C22 34 34 24 50 16"></path>
+        <path class="boot__trace" d="M12 50C22 34 34 24 50 16" pathLength="100"></path>
+        <?php /* cx/cy are 0 on purpose: offset-path positions the element against the
+                 SVG origin, and a circle that also carried cx="50" cy="16" would be
+                 pushed 50/16 units past the head of the path and clipped away. The
+                 static position (reduced motion, or a browser without offset-path)
+                 comes from offset-distance: 100%, which lands on the head. */ ?>
+        <circle class="boot__sat" cx="0" cy="0" r="6.8"></circle>
+      </svg>
+    </div>
+    <div class="boot__moreDeco">
+      <div class="boot__divider"></div>
     <?php /* THE TAGLINE LIVES IN THIS LITERAL, AND THAT IS NOT AN OVERSIGHT TO TIDY UP.
            Config::get('service.tagline', …) is asked for, but the key is set NOWHERE: not in
            lib/Config.php's `service` block, not in the operator's conf/config.php, and there is no
@@ -395,12 +416,12 @@ $bootBlock = static function ($key, $tag = 'span', $attrs = '') use ($bootTAll, 
      */
     $bootGreeting = \SatApi\Support\Season::greeting();
     ?>
-    <p class="boot__slogan"><?php echo htmlspecialchars(
-        $bootGreeting !== '' ? $bootGreeting : (string) Config::get('service.tagline', 'The Satellite Keeps Spinning...'),
-        ENT_QUOTES,
-        'UTF-8'
-    ); ?></p>
-    <div class="boot__triangles"></div>
+      <p class="boot__slogan"><?php echo htmlspecialchars(
+          $bootGreeting !== '' ? $bootGreeting : (string) Config::get('service.tagline', 'The Satellite Keeps Spinning...'),
+          ENT_QUOTES,
+          'UTF-8'
+      ); ?></p>
+    </div>
   </div>
 
   <div class="boot__progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"

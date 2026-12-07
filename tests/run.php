@@ -1285,6 +1285,40 @@ foreach (array('favicon-16x16.png', 'favicon-32x32.png', 'favicon-48x48.png', 'a
     T::truthy(is_file(Config::path($iconFile)), $iconFile . ' is built');
 }
 
+// --- the loading screen carries the same mark, moving ------------------------
+// The boot mark is inline (its colours come from the theme tokens) and animated by
+// md3.css, so this asserts three separate things that used to be true of nothing:
+// the geometry matches the master, the old placeholder glyph is gone, and the
+// reduced-motion state is the finished frame rather than an empty one.
+
+$bootMark = (string) @file_get_contents(Config::path('partials/shell.php'));
+T::truthy(strpos($bootMark, 'boot__corner') !== false, 'the boot screen groups the mark and the tagline');
+T::truthy($brandTile !== '' && strpos($bootMark, $brandTile) !== false,
+    'the boot mark uses the same tile geometry as the master');
+T::truthy(strpos($bootMark, 'boot__glyph') === false, 'the placeholder glyph is gone from the boot screen');
+
+$md3 = (string) @file_get_contents(Config::path('assets/md3.css'));
+T::truthy(strpos($md3, '@keyframes boot-trace') !== false, 'the pass draws itself');
+T::truthy(strpos($md3, '@keyframes boot-ride') !== false, 'the satellite rides the pass');
+T::truthy((bool) preg_match('/\.boot__sat\s*\{[^}]*offset-path:\s*path\(/', $md3),
+    'the satellite follows the pass by offset-path');
+T::truthy((bool) preg_match('/prefers-reduced-motion[^{]*\{[^@]*\.boot__trace\s*\{[^}]*animation:\s*none/', $md3),
+    'reduced motion freezes the mark on its finished frame');
+T::truthy(strpos($md3, '--boot-signal') !== false, 'the dark boot surface pins its own accent');
+
+// --- /docs wears the same mark as the home page ------------------------------
+$docsTemplate = (string) @file_get_contents(Config::path('docs.html'));
+T::truthy(strpos($docsTemplate, 'logo__tile') !== false, 'the docs header draws the brand mark');
+T::truthy(strpos($docsTemplate, 'M12 2v3M12 19v3') === false, 'the retired sun glyph is gone from the docs header');
+
+// --- the card exists in both languages, as one file each --------------------
+foreach (array('card-zh.html', 'card-en.html', 'card-zh-1200x675.png', 'card-en-1200x675.png') as $cardFile) {
+    T::truthy(is_file(Config::path('assets/brand/cards/' . $cardFile)), $cardFile . ' is built');
+}
+$cardZh = (string) @file_get_contents(Config::path('assets/brand/cards/card-zh.html'));
+T::truthy(strpos($cardZh, 'data:font/woff2;base64,') !== false, 'the card embeds its own typeface');
+T::truthy(strpos($cardZh, 'card--still') !== false, 'the card can be frozen for its still');
+
 // --- flat/square design invariants ------------------------------------------
 // The direction is flat and square. Assert the tokens rather than the stylesheet,
 // because the tokens are what a component reads.

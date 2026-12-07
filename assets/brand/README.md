@@ -7,6 +7,8 @@ the PNGs come from these SVGs via [`bin/build-icons.js`](../../bin/build-icons.j
 ```
 python bin/build-brand.py     # SVG masters  (needs fonttools + uharfbuzz)
 node   bin/build-icons.js     # PNGs + favicon.ico + webroot icons (needs Edge/Chrome)
+node   bin/build-card.js      # the two visiting cards + their PNGs
+python bin/build-brand-kit.py # dist/satapi-brand-kit/ and its zip
 ```
 
 `python bin/build-brand.py --check` and `node bin/build-icons.js --check` report
@@ -52,10 +54,12 @@ system, so the dot is the one place violet is allowed to appear.
 | `satapi-mark-dark.svg` | the same mark on a dark surface |
 | `satapi-mark-inverse.svg` | on a surface that is already the brand colour (maskable app icon) |
 | `satapi-mark-mono.svg` | one colour. The tile is `currentColor`, the pass and satellite are knocked out, so it works on any background |
+| `satapi-mark-animated.svg` | the loading screen's version: the pass draws itself, the satellite rides its head. Needs `offset-path`; without it the satellite parks at the head, which is the intended still |
 | `satapi-lockup.svg` (and `-dark`, `-mono`) | horizontal lockup: mark + full name on one baseline |
 | `satapi-short.svg` | mark + `SatAPI`, for documentation covers |
 | `satapi-wordmark.svg` | the name alone, no mark |
 | `satapi-social-card.svg` | 1200 × 630 link preview |
+| `cards/card-{zh,en}.html` | the visiting card, one self-contained file per language, animated, works offline |
 
 `png/` holds the same drawings as PNG for people who need to paste them
 somewhere: marks at 256–1024, lockups at 2400 wide, the short lockup at 1200, and

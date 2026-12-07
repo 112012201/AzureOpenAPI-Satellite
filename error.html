@@ -9,7 +9,7 @@
 <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="stylesheet" href="/assets/tokens.css?v=eb27036f">
 <link rel="stylesheet" href="/assets/app.css?v=241ce7f0">
-<link rel="stylesheet" href="/assets/md3.css?v=c1adf3c4">
+<link rel="stylesheet" href="/assets/md3.css?v=08aef73c">
 <link rel="stylesheet" href="/assets/metro.css?v=2ac925cb">
 <script>(function(){var b="/cap/vendor";window.CAP_CUSTOM_WASM_URL=b+"/cap_wasm_bg.wasm";window.CAP_CUSTOM_HASHWX_URL=b+"/hashwx.wasm";window.CAP_PAKO_URL=b+"/pako_inflate.min.js";window.CAP_SILENT=true;})();</script>
 </head>
@@ -17,15 +17,19 @@
 <div class="boot" data-boot data-pow-enabled="1" data-pow-endpoint="/cap" data-pow-sitekey="e3c6ce384f">
     <div class="boot__bg" data-boot-bg aria-hidden="true"></div>
 
-  <div class="boot__logo" aria-hidden="true">
-    <span class="boot__glyph"></span>
-  </div>
-
-  <div class="boot__moreDeco" aria-hidden="true">
-    <div class="boot__deco"></div>
-    <div class="boot__divider"></div>
-        <p class="boot__slogan">The Satellite Keeps Spinning...</p>
-    <div class="boot__triangles"></div>
+    <div class="boot__corner" aria-hidden="true">
+    <div class="boot__logo">
+      <svg class="boot__mark" viewBox="0 0 64 64" width="72" height="72" focusable="false">
+        <path class="boot__tile" d="M20 3H61V44L44 61H3V20Z"></path>
+        <path class="boot__trace--ghost" d="M12 50C22 34 34 24 50 16"></path>
+        <path class="boot__trace" d="M12 50C22 34 34 24 50 16" pathLength="100"></path>
+                <circle class="boot__sat" cx="0" cy="0" r="6.8"></circle>
+      </svg>
+    </div>
+    <div class="boot__moreDeco">
+      <div class="boot__divider"></div>
+          <p class="boot__slogan">The Satellite Keeps Spinning...</p>
+    </div>
   </div>
 
   <div class="boot__progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"

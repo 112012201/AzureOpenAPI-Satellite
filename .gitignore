@@ -66,3 +66,6 @@ conf/cap.env.*
 conf/tle-groups.php
 # Generated at runtime (announcement board, compiled region tables)
 data/*.php
+
+# Brand kit build output (bin/build-brand-kit.py): regenerated, never edited.
+dist/

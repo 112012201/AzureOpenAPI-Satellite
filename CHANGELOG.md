@@ -11,6 +11,16 @@ after `-` would be a pre-release.
 
 ### Added
 
+- The loading screen draws the site's own mark, animated: the pass is drawn from the
+  tail while the satellite rides its head, so the mark and the percentage say the
+  same thing. It replaces a placeholder — a 26px square with a diagonal line inside a
+  96px frame that had nothing to do with the brand.
+- `satapi-mark-animated.svg` in `assets/brand/`, the same drawing as a standalone
+  file for anything that is not the loading screen.
+- A visiting card, Simplified Chinese and English, each one self-contained HTML file
+  with the Saira webfont and the animated mark inlined, plus a 2400×1350 PNG of each.
+- `bin/build-brand-kit.py`: assembles `dist/satapi-brand-kit/` and its zip — logo,
+  icons and cards in one hand-off folder.
 - A brand system, generated from one geometry. `bin/build-brand.py` draws the
   mark (a chamfered tile holding one satellite pass) and sets the wordmark in
   Saira Variable — the site's own Latin face — converted to outlines, then writes
@@ -20,9 +30,39 @@ after `-` would be a pre-release.
   browser and the OS ask for, plus a 1200×630 fallback for link previews.
 - `favicon-48x48.png` and `icon-maskable-{192,512}.png`, and the manifest now
   points maskable entries at files that are actually drawn for masking.
+- NORAD mirroring (`TleAlias`): `data/tle-alias.txt` declares "this satellite is
+  also published as that catalogue number", one mapping per line. `php index.php
+  alias` compiles it into `data/tle-alias.json` — the only file the pipeline
+  reads — and `?norad=` finds the mirror like any real record. A mirror copies
+  the record and changes only the catalogue number (name, both element lines and
+  the carried OMM stay verbatim); the mod-10 checksum is recomputed, because a
+  renumbered TLE with a stale checksum is rejected by most clients.
+- Mirroring runs inside `Prepared::build()`, after cleaning and before the
+  snapshot is written, so all seven output formats and the single-satellite
+  filter see the same set. The compiled file's fingerprint is part of the
+  prepared-snapshot key, so editing the map invalidates the snapshot by itself.
+- An occupied target is never overwritten silently: compile stops and asks, and
+  in a non-interactive context it errors and writes nothing unless the line ends
+  with `!` or `--overwrite` is passed. Counters `alias_mirrored`,
+  `alias_overwritten`, `alias_conflict`, `alias_unmatched` and `alias_invalid`
+  are published in the reload report.
+- Structured output marks a mirror (`alias_of` in JSON/OMM, `ALIAS_OF` in KVN,
+  `aliasOf` attribute in XML); TLE text carries no marker (fixed-width) and CSV
+  gains no column.
 
 ### Changed
 
+- The loading screen's mark and tagline moved out of the centre and into the
+  bottom-right corner, diagonally opposite the progress rail. The two decorations
+  that used to sit between them (the filled deco plate and the pair of triangle
+  glyphs) are gone: in a corner they crowded the safe area, and the mark now carries
+  that job alone.
+- The overlay is dark in every theme, so it now pins its own accent
+  (`--boot-signal`, the dark-theme cyan) instead of inheriting `--primary` from the
+  page. In the light theme the 67% readout and the rail were a dark teal on
+  near-black — measurable, and wrong. The mark inherits the same fix.
+- `/docs` wears the brand mark instead of a generic sun-and-rays glyph, so the
+  reference page and the landing page read as the same product.
 - The favicon, the manifest icons and the header mark are one drawing. They used
   to be two: the header drew a planet with a ring inline in
   `partials/page-home.php`, while `bin/build-icons.js` drew a gradient tile with
@@ -60,28 +100,6 @@ after `-` would be a pre-release.
   the music rotation say 圣诞快乐！ / 聖誕快樂！ — the same rule the table's own
   comment states ("theme.name.* and theme.greeting.* say the same thing in a
   given language"). Aligned, which the locale change surfaced.
-
-### Added
-
-- NORAD mirroring (`TleAlias`): `data/tle-alias.txt` declares "this satellite is
-  also published as that catalogue number", one mapping per line. `php index.php
-  alias` compiles it into `data/tle-alias.json` — the only file the pipeline
-  reads — and `?norad=` finds the mirror like any real record. A mirror copies
-  the record and changes only the catalogue number (name, both element lines and
-  the carried OMM stay verbatim); the mod-10 checksum is recomputed, because a
-  renumbered TLE with a stale checksum is rejected by most clients.
-- Mirroring runs inside `Prepared::build()`, after cleaning and before the
-  snapshot is written, so all seven output formats and the single-satellite
-  filter see the same set. The compiled file's fingerprint is part of the
-  prepared-snapshot key, so editing the map invalidates the snapshot by itself.
-- An occupied target is never overwritten silently: compile stops and asks, and
-  in a non-interactive context it errors and writes nothing unless the line ends
-  with `!` or `--overwrite` is passed. Counters `alias_mirrored`,
-  `alias_overwritten`, `alias_conflict`, `alias_unmatched` and `alias_invalid`
-  are published in the reload report.
-- Structured output marks a mirror (`alias_of` in JSON/OMM, `ALIAS_OF` in KVN,
-  `aliasOf` attribute in XML); TLE text carries no marker (fixed-width) and CSV
-  gains no column.
 
 ## [5.2.0] — 2026-12-05
 

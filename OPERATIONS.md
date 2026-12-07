@@ -279,7 +279,13 @@ python bin/build-brand.py           # 或 --check 只看会改哪些
 # 2) SVG 母版 → 站点图标与 PNG 套件（无第三方依赖，用无头 Edge/Chrome 截图）
 node bin/build-icons.js             # 或 --check
 
-# 3) 改了 assets/*.css 之后错误页会过期，顺序见 §5.5 第 2 步
+# 3) 中英文名片（单文件 HTML，内嵌字体与动态标记）+ 各自的 2400×1350 PNG
+node bin/build-card.js
+
+# 4) 打包交付：dist/satapi-brand-kit/ 与同名 .zip（logo + 图标 + 名片）
+python bin/build-brand-kit.py       # dist/ 在 .gitignore 里，是构建产物
+
+# 5) 改了 assets/*.css 之后错误页会过期，顺序见 §5.5 第 2 步
 /www/server/php/84/bin/php bin/build-error-page.php
 ```
 
@@ -287,14 +293,27 @@ node bin/build-icons.js             # 或 --check
 
 | 位置 | 内容 |
 |---|---|
-| `assets/brand/*.svg` | 母版：mark（浅 / 深 / 单色 / 品牌色底）、三个横版锁版、SatAPI 短锁版、纯字标、1200×630 分享卡 |
+| `assets/brand/*.svg` | 母版：mark（浅 / 深 / 单色 / 品牌色底 / 动态）、三个横版锁版、SatAPI 短锁版、纯字标、1200×630 分享卡 |
 | `assets/brand/png/*.png` | 同一批图形的 PNG（mark 256–1024、锁版 2400 宽、分享卡原尺寸） |
+| `assets/brand/cards/` | 中英文名片：`card-{zh,en}.html`（单文件，离线可看，`?still=1` 出静帧）+ 各自 PNG |
 | 站点根 | `favicon.ico`(16+32+48)、`favicon-{16,32,48}x*.png`、`apple-touch-icon.png`、`icon-{192,512}.png`、`icon-maskable-{192,512}.png` |
+| `dist/satapi-brand-kit.zip` | 把上面三类打进一个交付目录（不进仓库） |
 
 **页头那份是内联副本**（`partials/page-home.php` 里的 `.brand__mark`），不是 `<img>`：
 它要能用 `var(--primary)` / `var(--bg)` 跟随皮肤。代价是几何写了两处，所以
 `tests/run.php` 有一条断言拿 `assets/brand/satapi-mark.svg` 的 `d=` 去比对页头 —— 
 改了母版却忘了页头，测试会红。
+
+**加载页那份也是内联**（`partials/shell.php` 的 `.boot__corner`，源码里另有一份
+`satapi-mark-animated.svg`）。动画在 `assets/md3.css`：`boot-trace` 画弧、`boot-ride`
+让卫星用 `offset-path` 沿同一条弧走。两个坑写在这里省一次调试：
+① 圆点的 `cx/cy` 必须是 `0`——`offset-path` 以 SVG 原点为基准，带 `cx="50"` 会把点推出画布；
+② `prefers-reduced-motion` 必须显式 `animation: none`，因为全局规则只把时长压到 1ms，
+动画仍会跑到最后一帧（而最后一帧是淡出的），结果是一枚空框。
+
+**加载页的配色不跟页面主题走**：遮罩在两种主题下都是深色，所以 `.boot` 内部把
+`--primary` / `--secondary` 重定向到 `--boot-signal`（深色主题的青色）。不这么做，
+浅色主题下 67% 读数和进度条是深青压近黑，几乎看不见。
 
 **maskable 要用 `satapi-mark-inverse.svg`**：普通 mark 的底色就是品牌色，铺在同色 field
 上会整个消失，只剩一条弧线。这条是实测踩过的，不是理论。

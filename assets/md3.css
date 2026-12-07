@@ -306,6 +306,22 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 }
 .boot[hidden] { display: none; }
 
+/*
+ * The overlay is dark in EVERY theme -- that is the whole point of the ink below --
+ * so its accent has to be the dark-theme accent too. It used to inherit --primary
+ * from the page, which in the light theme is oklch(0.487 0.098 209): a dark teal on
+ * near-black, i.e. a 67% figure and a progress rail that barely read. Re-pointing
+ * the two roles inside .boot fixes every element in here at once, and keeps the
+ * values in one place instead of scattering per-component overrides.
+ */
+.boot {
+  --boot-signal: var(--p-cyan-300, #5CD2D9);
+  --boot-signal-2: var(--p-violet-300, #C2B4FC);
+  --primary: var(--boot-signal);
+  --on-primary: oklch(0.195 0.030 207);
+  --secondary: var(--boot-signal-2);
+}
+
 /* ---- 终末地等高线背景（纯 SVG data-URI，不新增请求） --------------------
  *
  * 为什么是 data-URI 而不是一张图：启动屏是首屏最贵的一屏，多一个图片请求就多一次
@@ -345,43 +361,70 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   z-index: 1;
 }
 
-/* --- the mark ----------------------------------------------------------- */
+/* --- the corner group: mark, line, tagline -------------------------------
+ *
+ * Moved out of the centre and into the bottom-right corner, diagonally opposite
+ * the progress rail: the figure at the lower left, the name at the lower right,
+ * and the eye crosses the empty middle on the way. The centre stays empty on
+ * purpose -- the background contours are the only thing there.
+ *
+ * The two pieces that used to sit between the mark and the tagline (the filled
+ * deco plate and the pair of triangle glyphs) are gone. In a centred column they
+ * built a layered plate; in a corner they were two more rectangles crowded into
+ * the safe area, and the mark now carries that job by itself.
+ */
+.boot__corner {
+  position: absolute;
+  right: clamp(24px, 4.5vw, 64px);
+  bottom: clamp(24px, 6vh, 64px);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--sp-4);
+  text-align: right;
+  animation: boot-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity, transform;
+}
 .boot__logo {
   width: 96px;
   height: 96px;
   display: grid;
   place-items: center;
+  padding: 10px;
   border: 1px solid color-mix(in oklab, #fff 22%, transparent);
   overflow: hidden;
-  animation: boot-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: opacity, transform;
 }
-.boot__glyph {
-  position: relative;
+.boot__mark {
   display: block;
-  width: 26px;
-  height: 26px;
-  border: 2px solid var(--primary);
-  animation: boot-orbit 2.4s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  width: 100%;
+  height: 100%;
 }
-.boot__glyph::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 178%;
-  height: 1px;
-  background: color-mix(in oklab, var(--primary) 60%, transparent);
-  transform: translate(-50%, -50%) rotate(-32deg);
+.boot__tile { fill: var(--primary); }
+/* The boot surface is dark in every theme, so the knocked-out pass takes the boot
+   ink rather than --bg: --bg is light when the visitor is on the light theme, and a
+   paper-coloured pass on a dark plate would read as a stripe painted on top. */
+.boot__trace,
+.boot__trace--ghost {
+  fill: none;
+  stroke: var(--boot-ink, oklch(0.145 0.009 240));
+  stroke-width: 7;
+  stroke-linecap: round;
 }
-.boot__logo::before {
-  content: "";
-  position: absolute;
-  width: 96px;
-  height: 2px;
-  background: var(--primary);
-  opacity: 0.8;
-  animation: boot-scan 1.6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+.boot__trace--ghost { opacity: 0.16; }
+/* pathLength="100" on the element normalises the dash maths: the pass is drawn from
+   the tail to the head without the CSS having to know its real length. */
+.boot__trace {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+  animation: boot-trace 2.8s cubic-bezier(0.35, 0, 0.5, 1) infinite;
+}
+.boot__sat {
+  fill: var(--boot-signal-2, var(--accent-2));
+  offset-path: path("M12 50C22 34 34 24 50 16");
+  offset-distance: 100%;
+  offset-rotate: 0deg;
+  animation: boot-ride 2.8s cubic-bezier(0.35, 0, 0.5, 1) infinite;
 }
 @keyframes boot-rise {
   from { opacity: 0; transform: translateY(14px); }
@@ -391,54 +434,50 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   from { opacity: 0; }
   to   { opacity: 1; }
 }
-@keyframes boot-orbit {
-  0%   { transform: translateY(-15px); }
-  50%  { transform: translateY(15px); }
-  100% { transform: translateY(-15px); }
+/* Draw, hold, fade, redraw. The satellite and the dash share one time axis, so the
+   satellite always sits on the head of the line it has just drawn. */
+@keyframes boot-trace {
+  0%   { stroke-dashoffset: 100; opacity: 0; }
+  6%   { stroke-dashoffset: 100; opacity: 1; }
+  64%  { stroke-dashoffset: 0;   opacity: 1; }
+  82%  { stroke-dashoffset: 0;   opacity: 1; }
+  92%  { stroke-dashoffset: 0;   opacity: 0; }
+  100% { stroke-dashoffset: 0;   opacity: 0; }
 }
-@keyframes boot-scan {
-  0%   { transform: translateY(-46px); }
-  100% { transform: translateY(46px); }
+@keyframes boot-ride {
+  0%   { offset-distance: 0%;   opacity: 0; }
+  6%   { offset-distance: 0%;   opacity: 1; }
+  64%  { offset-distance: 100%; opacity: 1; }
+  82%  { offset-distance: 100%; opacity: 1; }
+  92%  { offset-distance: 100%; opacity: 0; }
+  100% { offset-distance: 100%; opacity: 0; }
 }
 
-/* --- the deco group ----------------------------------------------------- */
+/* --- the line and the tagline ------------------------------------------- */
 .boot__moreDeco {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--sp-3);
-  white-space: nowrap;
-  margin-top: calc(-1 * var(--sp-1));
   animation: boot-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) 70ms both;
 }
-.boot__moreDeco .boot__deco {
-  width: 141px;
-  height: 56px;
-  background: color-mix(in oklab, var(--primary) 16%, transparent);
-  border: 1px solid color-mix(in oklab, var(--primary) 42%, transparent);
-}
+/* Right-aligned and short: a full-width rule through a corner group would point at
+   nothing. It fades out towards the left so it reads as a heading rule. */
 .boot__divider {
-  width: min(70rem, 88vw);
+  width: 232px;
+  max-width: 60vw;
   height: 2px;
   background: linear-gradient(90deg,
     rgba(255, 255, 255, 0) 0,
-    rgba(255, 255, 255, 0.1) 50%,
-    rgba(255, 255, 255, 0) 100%);
+    rgba(255, 255, 255, 0.16) 78%,
+    rgba(255, 255, 255, 0.28) 100%);
 }
 .boot__slogan {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: 1.375rem;
+  line-height: 1.25;
   letter-spacing: 0.06em;
-  color: color-mix(in oklab, #fff 82%, transparent);
-}
-.boot__triangles {
-  width: 23px;
-  height: 21px;
-  background:
-    conic-gradient(from 90deg at 50% 100%,
-      color-mix(in oklab, var(--primary) 80%, transparent) 0 25%, transparent 0) top / 100% 48% no-repeat,
-    conic-gradient(from 90deg at 50% 100%,
-      color-mix(in oklab, var(--primary) 50%, transparent) 0 25%, transparent 0) bottom / 100% 48% no-repeat;
+  color: color-mix(in oklab, #fff 86%, transparent);
 }
 
 /* --- the rail: a constant 12px, filled by the progress value ------------ */
@@ -651,19 +690,27 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 @media (orientation: portrait) {
   .boot__progressText { left: calc(var(--boot-rail-w, 12px) + var(--sp-5)); }
   .boot__value { font-size: clamp(2rem, 1rem + 6vw, 3rem); }
-  .boot__slogan { font-size: 1.05rem; letter-spacing: 0.04em; }
-  .boot__moreDeco .boot__deco { width: 96px; height: 44px; }
+  /* The corner group shrinks rather than moving: on a phone the tagline would
+     otherwise run off the right edge, and the rail already owns the left one. */
+  .boot__corner { gap: var(--sp-3); right: 20px; bottom: 20px; }
+  .boot__logo { width: 72px; height: 72px; padding: 8px; }
+  .boot__slogan { font-size: 1.05rem; letter-spacing: 0.04em; max-width: 74vw; }
+  .boot__divider { width: 168px; }
 }
 
 /* --- motion on request --------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
-  .boot__logo,
+  .boot__corner,
   .boot__moreDeco,
   .boot__progress,
   .boot__hint,
   .boot__error { animation: none; }
-  .boot__logo::before,
-  .boot__glyph { animation: none; }
+  /* The static mark is the finished one: the pass fully drawn and the satellite
+     parked on its head. `animation: none` matters more than it looks -- the global
+     reduced-motion rule only shortens durations, and a stripped-to-1ms animation
+     still runs to its last keyframe, which here is the faded-out one. */
+  .boot__trace { animation: none; stroke-dashoffset: 0; opacity: 1; }
+  .boot__sat { animation: none; offset-distance: 100%; opacity: 1; }
   .boot__progressBar,
   .boot__progressText,
   .boot__bg { transition: none; }
@@ -805,6 +852,18 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
     height: var(--boot-rail-h, 10px);
     animation: boot-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) 140ms both;
   }
+  /* 窄屏时条横过来占了屏幕下方 12% 这一带，右下角的标记组必须坐到**条的上方**，
+     否则 96px 的框会压在条上。它的底边与读数说明对齐，两者分列左右。
+     读数说明的宽度同时收到 46vw：右下角现在是它的邻居，长词条不能再横穿半屏。 */
+  .boot__corner {
+    right: max(16px, 6vw);
+    bottom: calc(12% + var(--boot-rail-h, 10px) + var(--sp-5));
+    gap: var(--sp-2);
+    max-width: 48vw;
+  }
+  .boot__logo { width: 56px; height: 56px; padding: 6px; }
+  .boot__divider { width: 132px; max-width: 48vw; }
+  .boot__slogan { font-size: 0.95rem; letter-spacing: 0.03em; max-width: 48vw; }
   /* 横条按百分比填充：竖屏没有「高度」可用，--boot-progress 本身就是 0..1。 */
   .boot__progressBar {
     top: 0;
@@ -823,7 +882,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
     top: auto;
     bottom: calc(12% + var(--boot-rail-h, 10px) + var(--sp-5));
     transform: none;
-    max-width: calc(100vw - 2 * max(16px, 6vw));
+    max-width: 46vw;
   }
   .boot__core { line-height: 1; }
   /* 窄屏字号跟着视口走，不再用 vw 的 4.6 斜率（那会在 320px 上仍然偏大）。 */
@@ -835,4 +894,3 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
     overflow-wrap: anywhere;
   }
 }
-
