@@ -316,18 +316,29 @@ hr {
 
 .brand__name { white-space: nowrap; }
 
-/* Logo colours come from CSS so they follow the active theme tokens. */
-.brand__mark { color: var(--accent); fill: none; }
-.logo__planet { fill: var(--accent-2); stroke: none; }
-.logo__sat { fill: var(--fg); stroke: none; }
+/* The mark is a chamfered tile holding one satellite pass (assets/brand/ holds the
+   standalone files; this is the inline copy so it can follow the theme).
 
-.logo__ring {
-  stroke: currentColor;
-  transform-origin: 32px 32px;
-  animation: satapi-orbit 22s linear infinite;
+   The chamfer is load-bearing: it is the API boundary, and it is the corner the
+   pass leaves through. The tile takes the skin's accent — metro, endfield and the
+   seasonal skins all re-point --accent/--primary, so the mark follows whichever
+   one is on without needing a rule of its own. The pass and the satellite are
+   knocked out with var(--bg) rather than painted, so the page shows through and
+   the mark stays legible on every surface. */
+.brand__mark { color: var(--primary, var(--accent)); fill: none; }
+.logo__tile { fill: currentColor; stroke: none; }
+.logo__arc {
+  fill: none;
+  stroke: var(--bg);
+  stroke-width: 7;
+  stroke-linecap: round;
 }
-
-.logo__sat { animation: satapi-beacon 3.2s ease-in-out infinite; }
+/* One second colour in the whole system, and it is only ever the satellite. */
+.logo__sat {
+  fill: var(--accent-2);
+  stroke: none;
+  animation: satapi-beacon 3.2s ease-in-out infinite;
+}
 
 .nav {
   display: flex;
@@ -1028,14 +1039,12 @@ table.data td:first-child { white-space: nowrap; }
    15. Motion, print
    ========================================================================== */
 
-@keyframes satapi-orbit {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
+/* The orbit keyframe went with the old planet-and-ring mark: the new satellite is
+   a fixed point at the end of the pass, so a breathing beacon is the whole of the
+   mark's motion. The reduced-motion rule below already flattens it. */
 @keyframes satapi-beacon {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.45; }
+  50% { opacity: 0.72; }
 }
 
 @keyframes satapi-pulse {

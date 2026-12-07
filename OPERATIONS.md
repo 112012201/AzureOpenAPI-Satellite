@@ -267,6 +267,38 @@ grep -n 'location ~ \^/(?!cap/vendor' conf/bt-panel-rewrite.conf
 # 该行必须是文件里**最后一条**正则 location
 ```
 
+### 5.5.1 品牌素材（logo / 图标）
+
+**不要手改 `assets/brand/` 里的任何文件**，它们是生成物，下次构建会被覆盖。几何、配色、
+字标轮廓全部在 `bin/build-brand.py`；PNG 由 `bin/build-icons.js` 从这些 SVG 出图。
+
+```bash
+# 1) 改几何 / 配色 / 字标 → 重新生成 SVG 母版（需要 fonttools + uharfbuzz，仅出图机器）
+python bin/build-brand.py           # 或 --check 只看会改哪些
+
+# 2) SVG 母版 → 站点图标与 PNG 套件（无第三方依赖，用无头 Edge/Chrome 截图）
+node bin/build-icons.js             # 或 --check
+
+# 3) 改了 assets/*.css 之后错误页会过期，顺序见 §5.5 第 2 步
+/www/server/php/84/bin/php bin/build-error-page.php
+```
+
+产出：
+
+| 位置 | 内容 |
+|---|---|
+| `assets/brand/*.svg` | 母版：mark（浅 / 深 / 单色 / 品牌色底）、三个横版锁版、SatAPI 短锁版、纯字标、1200×630 分享卡 |
+| `assets/brand/png/*.png` | 同一批图形的 PNG（mark 256–1024、锁版 2400 宽、分享卡原尺寸） |
+| 站点根 | `favicon.ico`(16+32+48)、`favicon-{16,32,48}x*.png`、`apple-touch-icon.png`、`icon-{192,512}.png`、`icon-maskable-{192,512}.png` |
+
+**页头那份是内联副本**（`partials/page-home.php` 里的 `.brand__mark`），不是 `<img>`：
+它要能用 `var(--primary)` / `var(--bg)` 跟随皮肤。代价是几何写了两处，所以
+`tests/run.php` 有一条断言拿 `assets/brand/satapi-mark.svg` 的 `d=` 去比对页头 —— 
+改了母版却忘了页头，测试会红。
+
+**maskable 要用 `satapi-mark-inverse.svg`**：普通 mark 的底色就是品牌色，铺在同色 field
+上会整个消失，只剩一条弧线。这条是实测踩过的，不是理论。
+
 ---
 
 ## 5.6 发布一条公告（公告弹窗）

@@ -295,14 +295,17 @@ final class HomePage
         );
 
         /*
-         * The preview image: the film's poster when the band is on screen, the app
-         * icon otherwise.
+         * The preview image: the film's poster when the band is on screen, the brand
+         * card otherwise.
          *
-         * A poster is 1280x720, which is the shape a link preview wants; the icon is
-         * 512x512 and would be letterboxed. It is the SEASONAL poster, so a Christmas
-         * link preview in December is the intended picture rather than a surprise --
-         * but it is fetched with the asset's own ?v= hash, so a rotated still is a new
-         * URL rather than a stale cached preview.
+         * A poster is 1280x720, which is the shape a link preview wants. It is the
+         * SEASONAL poster, so a Christmas link preview in December is the intended
+         * picture rather than a surprise -- but it is fetched with the asset's own ?v=
+         * hash, so a rotated still is a new URL rather than a stale cached preview.
+         *
+         * The fallback used to be the 512x512 app icon, which every wide preview
+         * letterboxes. It is now the 1200x630 brand card: same shape as the poster and
+         * the only one of the two that carries the product name.
          */
         $ogImage = '';
         $ogImageType = 'image/png';
@@ -312,6 +315,13 @@ final class HomePage
             $ogImage = strpos($poster, 'http') === 0 ? $poster : \SatApi\Support\Seo::site() . $poster;
             $ogImageType = 'image/jpeg';
             $ogImageSize = array(1280, 720);
+        } else {
+            // No film means no poster, and a 512 square gets letterboxed into a wide
+            // preview. The brand card is already 1200x630 and carries the name, which
+            // is the one thing a preview of an unnamed square cannot show.
+            $ogImage = \SatApi\Support\Seo::site() . '/assets/brand/png/satapi-social-1200x630.png';
+            $ogImageType = 'image/png';
+            $ogImageSize = array(1200, 630);
         }
 
         $seoNodes = \SatApi\Support\Seo::siteNodes($description);
@@ -340,7 +350,11 @@ final class HomePage
         }
         $head[] = '<meta name="theme-color" content="#0891b2" media="(prefers-color-scheme: light)">';
         $head[] = '<meta name="theme-color" content="#080f18" media="(prefers-color-scheme: dark)">';
-        $head[] = '<link rel="icon" href="/favicon.ico" sizes="16x16 32x32">';
+        // The SVG is first so a browser that understands it never fetches the ICO;
+        // the ICO is the fallback every crawler and RSS reader still asks for, and it
+        // carries 48px because that is the size Windows uses for shortcut icons.
+        $head[] = '<link rel="icon" type="image/svg+xml" href="/assets/brand/satapi-mark.svg">';
+        $head[] = '<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">';
         $head[] = '<link rel="alternate icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">';
         $head[] = '<link rel="apple-touch-icon" href="/apple-touch-icon.png">';
         $head[] = '<link rel="manifest" href="/site.webmanifest">';

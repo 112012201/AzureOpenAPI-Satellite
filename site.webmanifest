@@ -1,21 +1,27 @@
 {
     "name": "AzureOpenAPI for Satellite",
     "short_name": "SatAPI",
-    "description": "Unified TLE and satellite metadata for CelesTrak, AMSAT and SatNOGS.",
+    "description": "把 CelesTrak、AMSAT 与 SatNOGS 去重合并成一份 TLE 与卫星元数据源，边缘缓存，可输出 JSON 或 20 列 TLE。",
     "id": "/",
     "start_url": "/",
     "scope": "/",
     "display": "standalone",
     "orientation": "any",
     "background_color": "#0b1120",
-    "theme_color": "#0891b2",
-    "lang": "en",
+    "theme_color": "#006e7d",
+    "lang": "zh-Hans",
     "dir": "ltr",
     "categories": ["developer", "utilities", "education"],
     "icons": [
         {
+            "src": "/assets/brand/satapi-mark.svg",
+            "sizes": "any",
+            "type": "image/svg+xml",
+            "purpose": "any"
+        },
+        {
             "src": "/favicon.ico",
-            "sizes": "16x16 32x32",
+            "sizes": "16x16 32x32 48x48",
             "type": "image/x-icon"
         },
         {
@@ -25,19 +31,19 @@
             "purpose": "any"
         },
         {
-            "src": "/icon-192.png",
-            "sizes": "192x192",
-            "type": "image/png",
-            "purpose": "maskable"
-        },
-        {
             "src": "/icon-512.png",
             "sizes": "512x512",
             "type": "image/png",
             "purpose": "any"
         },
         {
-            "src": "/icon-512.png",
+            "src": "/icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "/icon-maskable-512.png",
             "sizes": "512x512",
             "type": "image/png",
             "purpose": "maskable"

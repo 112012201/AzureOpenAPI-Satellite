@@ -1259,6 +1259,32 @@ T::truthy(strpos($homePhp, 'Unified TLE and satellite metadata') === false, 'the
 T::truthy(strpos($homePhp, 'satellite.api.authskin.xyz') === false, 'the landing page does not print the retired API address');
 T::truthy(strpos($homePhp, '$homePicker') !== false, 'the header offers the language selector');
 
+// --- one brand mark, not two ------------------------------------------------
+// The header inlines the mark so it can follow the theme, which means the geometry
+// exists in two places: assets/brand/satapi-mark.svg (the master) and
+// partials/page-home.php (the inline copy). They used to disagree outright — the
+// header drew a planet with a ring while the icon build drew a gradient tile — so
+// this compares them rather than trusting that whoever edits one remembers the other.
+
+$brandMaster = (string) @file_get_contents(Config::path('assets/brand/satapi-mark.svg'));
+T::truthy($brandMaster !== '', 'the brand mark master exists');
+$brandTile = '';
+if (preg_match('/<path d="(M[^"]+)" fill="#006E7D"/', $brandMaster, $brandTileMatch)) {
+    $brandTile = $brandTileMatch[1];
+}
+T::truthy($brandTile !== '', 'the master draws a filled tile');
+T::truthy($brandTile !== '' && strpos($homePhp, $brandTile) !== false,
+    'the header inlines the same tile geometry as assets/brand/satapi-mark.svg');
+T::truthy(strpos($homePhp, 'logo__planet') === false, 'the retired planet-and-ring mark is gone from the header');
+
+$manifest = (string) @file_get_contents(Config::path('site.webmanifest'));
+T::truthy(strpos($manifest, 'icon-maskable-512.png') !== false, 'the manifest ships a maskable icon of its own');
+T::truthy(strpos($manifest, 'satapi-mark.svg') !== false, 'the manifest offers the vector icon');
+foreach (array('favicon-16x16.png', 'favicon-32x32.png', 'favicon-48x48.png', 'apple-touch-icon.png',
+               'icon-192.png', 'icon-512.png', 'icon-maskable-192.png', 'icon-maskable-512.png') as $iconFile) {
+    T::truthy(is_file(Config::path($iconFile)), $iconFile . ' is built');
+}
+
 // --- flat/square design invariants ------------------------------------------
 // The direction is flat and square. Assert the tokens rather than the stylesheet,
 // because the tokens are what a component reads.

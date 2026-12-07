@@ -18,6 +18,10 @@ const root = path.resolve(__dirname, '..');
 const inputs = [
   { file: 'favicon-16x16.png', size: 16 },
   { file: 'favicon-32x32.png', size: 32 },
+  // 48px is what Windows uses for the shortcut icon on the desktop and in the
+  // taskbar's jumplist; without it the shell downsamples the 32 and the chamfer
+  // on the tile turns into a smear.
+  { file: 'favicon-48x48.png', size: 48 },
 ];
 
 const entries = inputs.map((i) => {

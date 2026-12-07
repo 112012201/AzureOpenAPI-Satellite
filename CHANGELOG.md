@@ -9,6 +9,32 @@ after `-` would be a pre-release.
 
 ## [Unreleased]
 
+### Added
+
+- A brand system, generated from one geometry. `bin/build-brand.py` draws the
+  mark (a chamfered tile holding one satellite pass) and sets the wordmark in
+  Saira Variable — the site's own Latin face — converted to outlines, then writes
+  nine SVG masters into `assets/brand/`: mark (light, dark, mono, inverse), three
+  lockups, the short `SatAPI` lockup, the wordmark alone, and a 1200×630 share
+  card. `bin/build-icons.js` rasterises those same files into every PNG the
+  browser and the OS ask for, plus a 1200×630 fallback for link previews.
+- `favicon-48x48.png` and `icon-maskable-{192,512}.png`, and the manifest now
+  points maskable entries at files that are actually drawn for masking.
+
+### Changed
+
+- The favicon, the manifest icons and the header mark are one drawing. They used
+  to be two: the header drew a planet with a ring inline in
+  `partials/page-home.php`, while `bin/build-icons.js` drew a gradient tile with
+  a violet dot, so the tab icon never matched the page.
+- The satellite dot is the only second colour in the system, and it takes
+  `--accent-2` rather than a raw violet, so the icon files and the header cannot
+  drift apart.
+- Every HTML entry point (`/`, `/docs`, `/privacy`, `/terms`, the 404 and the
+  error page) advertises the SVG icon first, then the ICO with all three sizes.
+- When no film is configured the link preview falls back to the 1200×630 brand
+  card instead of the 512×512 app icon, which every wide preview letterboxed.
+
 ### Fixed
 
 - Language no longer follows the client address. It used to be

@@ -29,12 +29,14 @@
 <header class="site-header">
   <div class="wrap site-header__inner">
     <a class="brand" href="#overview">
+      <?php /* The mark, inlined rather than <img>'d so it can follow the theme: the
+               tile takes var(--primary) (which every skin re-points) and the pass is
+               knocked out with var(--bg). assets/brand/satapi-mark.svg is the same
+               drawing for everything that needs a file: favicon, manifest, docs. */ ?>
       <svg class="brand__mark" viewBox="0 0 64 64" width="34" height="34" aria-hidden="true" focusable="false">
-        <circle class="logo__planet" cx="32" cy="32" r="10"></circle>
-        <g class="logo__ring">
-          <ellipse cx="32" cy="32" rx="25" ry="12" fill="none" stroke-width="2.2" transform="rotate(-24 32 32)"></ellipse>
-          <circle class="logo__sat" cx="55" cy="21" r="3.4"></circle>
-        </g>
+        <path class="logo__tile" d="M20 3H61V44L44 61H3V20Z"></path>
+        <path class="logo__arc" d="M12 50C22 34 34 24 50 16"></path>
+        <circle class="logo__sat" cx="50" cy="16" r="6.8"></circle>
       </svg>
       <span class="brand__name">AzureOpenAPI for Satellite</span>
     </a>

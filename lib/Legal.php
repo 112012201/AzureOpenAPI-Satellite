@@ -190,7 +190,9 @@ final class Legal
         }
         $head[] = '<meta name="theme-color" content="#0891b2" media="(prefers-color-scheme: light)">';
         $head[] = '<meta name="theme-color" content="#080f18" media="(prefers-color-scheme: dark)">';
-        $head[] = '<link rel="icon" href="/favicon.ico" sizes="16x16 32x32">';
+        $head[] = '<link rel="icon" type="image/svg+xml" href="/assets/brand/satapi-mark.svg">';
+        $head[] = '<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">';
+        $head[] = '<link rel="apple-touch-icon" href="/apple-touch-icon.png">';
         $head[] = '<link rel="stylesheet" href="/assets/app.css">';
         $head[] = '<link rel="stylesheet" href="/assets/metro.css">';
         // Seasonal skin last: a skin overrides the layers under it or it is not a skin.
