@@ -304,6 +304,34 @@
        late web fonts, or a visitor closing the announcement bar. */
     window.addEventListener('resize', fit);
     window.addEventListener('orientationchange', fit);
+    /*
+     * ... and when that layout changes WITHOUT a resize, which is the common case.
+     * The endpoint notice above the header is a <details>: opening it moves the band
+     * down by the height of its panel, and nothing fires a resize event. The band's
+     * height is `100svh - var(--film-top)`, so a measurement taken before the fold
+     * opened leaves the band too tall (its bottom edge, and the scroll hint on it,
+     * below the fold) or, after closing, too short -- the video is the wrong size
+     * for the screen it is on either way.
+     *
+     * Observing the document body rather than listening for `toggle` on one element:
+     * the notice, the announcement strip and the header are all "above the band", and
+     * a fourth strip would silently reintroduce this. The pass settles immediately --
+     * fit() writes the measurement it just took, so the body does not resize again --
+     * and the rAF keeps a batch of observer callbacks down to one measurement.
+     */
+    if (typeof window.ResizeObserver === 'function') {
+      var fitPending = false;
+      new window.ResizeObserver(function () {
+        if (fitPending) {
+          return;
+        }
+        fitPending = true;
+        window.requestAnimationFrame(function () {
+          fitPending = false;
+          fit();
+        });
+      }).observe(document.body);
+    }
     window.setTimeout(fit, 1200);
     window.setTimeout(fit, 3600);
     if (userPaused) {

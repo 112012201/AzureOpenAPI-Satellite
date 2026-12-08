@@ -372,6 +372,34 @@ $inventory = Store::inventory(array('unit' => 'unit:raw'));
 T::truthy($inventory['unit']['exists'] && $inventory['unit']['fresh'], 'inventory reports existence and freshness');
 T::same('/unit:raw', '/' . $inventory['unit']['key'], 'inventory echoes the cache key');
 
+// --- the memo is per REQUEST, and a process that outlives one must forget it ------
+// bin/ws-server.php runs for weeks. Store::readRaw() memoises "per request", which is
+// correct for PHP-FPM and wrong for the daemon: it went on serving the envelopes it
+// read at boot, so every cache on the status board read `stale` while /v1/health read
+// the same files `fresh` (measured live: 86401 seconds behind on every row).
+T::truthy(method_exists(Store::class, 'forget'), 'Store can drop the request-scoped memo');
+if (Store::backendName() !== 'file') {
+    // With Redis in front, readRaw() answers both reads from Redis, so the round-trip
+    // below would test the wrong layer. The daemon path is the file backend either way.
+    T::$skipping = true;
+}
+Store::delete('unit:daemon');
+Store::write('unit:daemon', 'v1', 3600, 'raw', 3600);
+$daemonCache = (string) Config::get('cache.dir', Config::path('data/cache'))
+    . '/' . hash('sha256', 'unit:daemon') . '.cache';
+$daemonRaw = (string) @file_get_contents($daemonCache);
+T::truthy($daemonRaw !== '', 'the cache file is on disk where the inventory expects it');
+T::same('v1', Store::read('unit:daemon', 'raw')['value'], 'a read fills the memo for this key');
+// Another process replaces the file; this one does not exit, so only forget() helps.
+@file_put_contents($daemonCache, preg_replace('/\nv1\z/', "\nv2", $daemonRaw));
+T::same('v1', Store::read('unit:daemon', 'raw')['value'],
+    'a long-lived process keeps answering from its memo (the daemon bug)');
+Store::forget();
+T::same('v2', Store::read('unit:daemon', 'raw')['value'],
+    'Store::forget() lets it see what another process wrote');
+Store::delete('unit:daemon');
+T::$skipping = false;
+
 T::group('Maintenance switches');
 
 Maintenance::set('tle_merge', false);
@@ -1181,6 +1209,20 @@ foreach (I18n::locales() as $localeCode) {
     }
 }
 
+// The endpoint strip is ONE line per address. It used to be a paragraph, and the
+// paragraph is what made the strip tall enough to push the first screen's video out
+// of shape. The ceiling is per script: a CJK sentence says the same thing in fewer
+// characters than the English one needs.
+$noticeCeiling = array('en' => 170, 'zh-Hans' => 60, 'zh-Hant' => 60);
+foreach ($noticeCeiling as $localeCode => $ceiling) {
+    foreach (array('endpoint.notice.direct', 'endpoint.notice.edgeone', 'endpoint.notice.scdn') as $noticeKey) {
+        $noticeText = (string) I18n::translate($localeCode, $noticeKey, '');
+        $noticeLength = function_exists('mb_strlen') ? mb_strlen($noticeText, 'UTF-8') : strlen($noticeText);
+        T::truthy($noticeLength > 0 && $noticeLength <= $ceiling,
+            $localeCode . ' keeps ' . $noticeKey . ' to one short line (' . $noticeLength . '/' . $ceiling . ')');
+    }
+}
+
 // --- i18n coverage completeness: no Traditional string may contain mainland
 //     vocabulary, and no Simplified string may contain Traditional characters ----
 // Only the VALUES are compared. Scanning the file's source instead would flag the
@@ -1445,6 +1487,8 @@ T::truthy(strpos($wsServer, '258EAFA5-E914-47DA-95CA-C5AB0DC85B11') !== false, '
 T::truthy(strpos($wsServer, 'SATAPI_WS_ORIGINS') !== false, 'the daemon checks the Origin header');
 T::truthy(strpos($wsServer, 'Metrics::reload()') !== false,
     'the daemon re-reads the metrics document instead of broadcasting its boot-time copy');
+T::truthy(strpos($wsServer, 'Store::forget()') !== false,
+    'the daemon drops the request-scoped cache memo before each sample');
 
 $metricsSource = (string) @file_get_contents(Config::path('lib/Support/Metrics.php'));
 T::truthy(strpos($metricsSource, 'public static function reload()') !== false,
@@ -2336,6 +2380,15 @@ foreach (Season::themes() as $themeKey => $themeRow) {
  */
 $filmDir = Config::path('assets/film');
 T::truthy(is_dir($filmDir), 'the film directory ships');
+
+// The band's height is `100svh - var(--film-top)`, measured by script. A fold above it
+// changing size is not a resize, so the measurement has to follow the layout, not the
+// window: on the direct address the endpoint notice is expanded right above the band.
+$filmScript = (string) @file_get_contents(Config::path('assets/film.js'));
+T::truthy(strpos($filmScript, 'ResizeObserver') !== false,
+    'the band re-measures when the layout above it changes without a resize');
+T::truthy(strpos($filmScript, '.observe(document.body)') !== false,
+    'the re-measure watches the document, so a strip added later is covered too');
 
 Season::boot(Request::fromParts('/'));
 $plainFilm = Season::film();

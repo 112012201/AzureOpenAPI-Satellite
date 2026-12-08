@@ -970,7 +970,13 @@ journalctl -u satapi-ws -n 20 --no-pager  # 每行一条 "[hh:mm:ss] listening/s
 | 状态页一直显示 `polling · 5s` | 浏览器开不了 socket：查 nginx 是否带 `Upgrade`/`Connection`、`systemctl status satapi-ws`、`curl -i https://satellite.authskin.xyz/ws`（应 400/426 而不是 404） |
 | 页面显示 `live · 1s` 但数字不动 | 服务端没有新请求（计数器本来就不会动）；打几个 `curl /v1/health/live` 再看 |
 | 数字停了但 socket 开着 | `Metrics::reload()` 是否还在 `bin/ws-server.php` 的 `sample_metrics()` 里——没有它就一直在广播守护进程启动时的快照 |
+| 缓存行全部 `stale`，而同一时刻 `/v1/health` 全是 `fresh` | `Store::forget()` 是否还在每轮采样前被调用。`Store::readRaw()` 的 memo 只在**一个请求**内有效；守护进程活几周，没有它就一直播报启动那一刻的 `stored_at`（线上实测：六行全部 86401s 偏大，整体 verdict 也跟着变成 `degraded`） |
 | 服务反复重启 | `journalctl -u satapi-ws`；常见是 8731 被占（旧进程没退）或 `User=www` 读不到 `conf/` |
+
+**部署了 `lib/` 或 `bin/ws-server.php` 就要重启**：PHP 不会热加载，重启前它跑的一直是
+磁盘上旧的那份代码（2026-12-08 的状态页 stale 报告就是这么来的：缓存修复早已部署，守护
+进程还是启动时的逻辑）。`systemctl restart satapi-ws` 只需一秒，状态全在 Redis 与缓存
+目录里，不会丢。
 
 **容量**：单进程、单线程、`stream_select`；每客户端只有一条 socket 与一个读缓冲。上限
 `WS_MAX_CLIENTS = 200`，超了直接 503。每条连接每秒 1 帧（约 1–2KB），100 个观察者约

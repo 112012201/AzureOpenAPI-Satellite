@@ -154,6 +154,25 @@ after `-` would be a pre-release.
 
 ### Fixed
 
+- The live metrics feed reported every cache as `stale` while `/v1/health` reported
+  the same files `fresh`. `Store::readRaw()` memoises envelopes "per request" — true
+  for a PHP-FPM worker, false for `bin/ws-server.php`, which lives for weeks: it went
+  on broadcasting the envelopes it read at boot, `stored_at` included, so the status
+  board aged them past their TTL on screen and the overall verdict drifted to
+  `degraded`. Measured 2026-12-08: the feed was exactly 86401 s behind on all six
+  rows, and `/v1/health` was `ok` at the same moment. `Store::forget()` drops the
+  memo; the daemon calls it before every sample.
+- The first-screen video kept the height it had before the connection strip was
+  folded open or shut. The band is sized `100svh - var(--film-top)`, measured from
+  where the band actually starts — and a `<details>` opening above it is a layout
+  change, not a resize, so nothing re-measured it: opening the panel left the band
+  too tall (its bottom edge, and the scroll hint on it, below the fold), closing it
+  left the video short of the screen. `assets/film.js` now watches the document with
+  a `ResizeObserver`, so any strip above the band — the notice, the announcement
+  bar, one added later — re-measures it.
+- The connection strip's three notices are one sentence each, in all three locales.
+  They had grown into paragraphs, which is what made the strip tall enough for the
+  problem above to be visible in the first place.
 - Language no longer follows the client address. It used to be
   mainland → zh-Hans, Hong Kong/Macao/Taiwan → zh-Hant, elsewhere → en-US/en-GB,
   while the URL stayed `/` — state a shared cache cannot key on. On the EdgeOne

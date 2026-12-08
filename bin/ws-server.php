@@ -41,6 +41,7 @@ if (PHP_SAPI !== 'cli') {
 require dirname(__DIR__) . '/bootstrap.php';
 
 use SatApi\Api\Endpoints\System;
+use SatApi\Cache\Store;
 use SatApi\Data\Repository;
 use SatApi\Support\Metrics;
 
@@ -353,6 +354,15 @@ while (!$stop) {
 
     if ($now >= $nextTick) {
         $nextTick = $now + 1.0;
+
+        /*
+         * A request-scoped process gets an empty Store memo by exiting; this one lives
+         * for weeks, so it has to say so. Without this the feed reports the envelopes
+         * it read at boot -- `stored_at` included -- and the board paints caches that
+         * /v1/health reports fresh as stale, ageing further every second. See
+         * Store::forget() for the measured numbers.
+         */
+        Store::forget();
 
         $freshSnapshot = false;
         if ($snapshot === null || $now >= $nextSnapshot) {

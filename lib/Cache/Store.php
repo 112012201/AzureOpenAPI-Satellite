@@ -234,6 +234,28 @@ final class Store
     }
 
     /**
+     * Drop every envelope this process has memoised.
+     *
+     * The memo is per REQUEST, and that is exactly what it means: a PHP-FPM worker
+     * starts empty and dies with the request that filled it, so the only thing the
+     * memo saves is the same request reading one key twice.
+     *
+     * A process that outlives the request is the other case, and there the memo never
+     * expires. bin/ws-server.php kept broadcasting the envelope it read first --
+     * `stored_at` included -- so every cache on the status board was frozen at the
+     * moment the daemon booted: the rows aged past their TTL and read `stale` while
+     * /v1/health reported the same files fresh. Measured live, the feed was exactly
+     * one restart interval behind: 86401 seconds on every row.
+     *
+     * Such a process calls this before each sample; request-scoped code needs nothing,
+     * because exiting is the same thing.
+     */
+    public static function forget()
+    {
+        self::$memo = array();
+    }
+
+    /**
      * Raw envelope read (Redis first, then file), memoised per request.
      *
      * @return array{meta:array,payload:string,backend:string}|null
