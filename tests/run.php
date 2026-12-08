@@ -1319,6 +1319,53 @@ T::truthy(strpos($homePhp, 'Unified TLE and satellite metadata') === false, 'the
 T::truthy(strpos($homePhp, 'satellite.api.authskin.xyz') === false, 'the landing page does not print the retired API address');
 T::truthy(strpos($homePhp, '$homePicker') !== false, 'the header offers the language selector');
 
+// --- the landing page describes the API that exists -------------------------
+// The hero, the cards and all four quickstart examples used to advertise /v1/tle,
+// which is deprecated and stops in 2027, and the merged-feed example read a
+// .meta.count envelope that the OMM output does not have.
+T::truthy(strpos($homePhp, '/v1/tle') === false, 'the landing page no longer advertises the deprecated /v1/tle');
+T::truthy(strpos($homePhp, '/v1/soi') !== false, 'the landing page advertises /v1/soi');
+T::truthy(strpos($homePhp, '.meta.count') === false, 'the merged-feed example does not read an envelope the OMM output does not send');
+T::truthy(strpos($homePhp, 'object_name') !== false, 'the response example uses the OMM field names it actually returns');
+
+// --- the connection strip --------------------------------------------------
+// The zone comes from the hostname and nothing else: no CDN signs its hop, so a
+// header claiming to be one would be an assertion rather than a fact.
+$zoneCases = array(
+    'satellite.authskin.xyz'     => 'A',
+    'satellite.api.authskin.xyz' => 'B',
+    'satellite.db.authskin.xyz'  => 'C',
+);
+foreach ($zoneCases as $zoneHost => $zoneCode) {
+    $zoneFacts = \SatApi\Support\ConnectionFacts::zone(Request::fromParts('/', array(), array('host' => $zoneHost)));
+    T::same($zoneCode, $zoneFacts['code'], $zoneHost . ' is allocation zone ' . $zoneCode);
+}
+
+$directFacts = \SatApi\Support\ConnectionFacts::describe(Request::fromParts('/', array(), array('host' => 'satellite.authskin.xyz')));
+$edgeFacts = \SatApi\Support\ConnectionFacts::describe(Request::fromParts('/', array(), array('host' => 'satellite.api.authskin.xyz')));
+T::same(false, $directFacts['tls']['origin_leg'], 'the direct address reports the browser leg as its own');
+T::same(true, $edgeFacts['tls']['origin_leg'], 'an edge address marks its TLS reading as the edge-to-origin leg');
+T::same('AnyCDN', \SatApi\Support\ConnectionFacts::zone(Request::fromParts('/', array(), array('host' => 'satellite.db.authskin.xyz')))['name'], 'the third address is labelled AnyCDN');
+
+$shellPhp = (string) @file_get_contents(Config::path('partials/shell.php'));
+T::truthy(strpos($shellPhp, 'data-enote') !== false, 'the connection strip renders a disclosure control');
+T::same(6, substr_count($shellPhp, 'enote__row'), 'the panel carries exactly the six fact rows');
+T::truthy(strpos($shellPhp, 'conn.cache.local') !== false, 'the local cache reading is its own row, not folded into the two edge ones');
+T::truthy(strpos($shellPhp, '<details') !== false, 'the fold is a native disclosure, so it works without JavaScript');
+
+$appJs = (string) @file_get_contents(Config::path('assets/app.js'));
+T::truthy(strpos($appJs, 'nextHopProtocol') !== false, 'the HTTP level is read from the browser rather than inferred');
+T::truthy(strpos($appJs, 'satapi.conn.open') !== false, 'the fold remembers the visitor last choice');
+T::truthy(strpos($appJs, "'/v1/soi'") !== false, 'the cache probe targets the current feed, not the deprecated one');
+
+// The offline table is a deployment artifact (11 MB, gitignored), so its absence is
+// a skip rather than a failure.
+T::$skipping = !\SatApi\Support\IpGeo::available();
+$geoRow = \SatApi\Support\IpGeo::lookup('223.5.5.5');
+T::truthy(is_array($geoRow) && strpos((string) $geoRow['summary'], '中国') !== false, 'the offline table resolves a known mainland address');
+T::same(null, \SatApi\Support\IpGeo::lookup('not-an-ip'), 'a non-address is never looked up');
+T::$skipping = false;
+
 // --- one brand mark, not two ------------------------------------------------
 // The header inlines the mark so it can follow the theme, which means the geometry
 // exists in two places: assets/brand/satapi-mark.svg (the master) and

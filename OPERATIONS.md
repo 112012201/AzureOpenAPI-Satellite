@@ -980,6 +980,60 @@ journalctl -u satapi-ws -n 20 --no-pager  # 每行一条 "[hh:mm:ss] listening/s
 `Origin` 允许列表用来阻止第三方页面借访客浏览器开这条连接；服务只监听 loopback，
 不直接暴露公网端口。
 
+## 5.14 连接信息条（顶部可折叠面板）
+
+页面顶部那条提示带带一个箭头，展开后是六项与本次连接有关的事实。全部数据在**本机**
+产生，不向任何第三方发出请求。
+
+| 字段 | 来源 | 说明 |
+|---|---|---|
+| 连接节点 | `Request::ip()` + `$realip_remote_addr` | 直连地址只有"您的地址"；边缘地址多一行"源站对端"，那是 CDN 节点出口 |
+| 归属地 / 运营商 | `data/ip2region_v{4,6}.xdb`，`lib/Support/IpGeo.php` 读取 | 离线库，按 IP 二分查找；IPv4 与 IPv6 各一份 |
+| 分配区 | 主机名（`lib/Support/ConnectionFacts.php`） | DIR · Zone A / EdgeOne · Zone B / AnyCDN · Zone C；不看任何请求头 |
+| 缓存 | 边缘头 / `X-Origin-Cache-Status` / `CacheStorage` | 前两项来自一次实时 HEAD 探测，第三项由浏览器提供 |
+| HTTP 版本 / 加密传输 / 加密协商 | 浏览器 `nextHopProtocol`；nginx `$ssl_*` | 见下方"两条腿" |
+
+### 两条腿，不要混
+
+`fastcgi_param SSL_*` 描述的是 **nginx 终止的那条 TLS 连接**。直连地址上它等于访客
+自己的连接；EdgeOne / AnyCDN 在边缘终止 TLS，源站看到的是**边缘→源站**那条腿，浏览器
+那一跳在这里不可见。所以面板在边缘地址上会标一行"TLS 由边缘节点终止，源站看不到浏览
+器这一跳"，而 HTTP 版本仍由浏览器提供（`nextHopProtocol`）。
+
+### 三个参数必须放在 `fastcgi.conf` 里
+
+```
+fastcgi_param SSL_PROTOCOL $ssl_protocol;
+fastcgi_param SSL_CIPHER   $ssl_cipher;
+fastcgi_param SSL_CURVE    $ssl_curve;
+fastcgi_param REALIP_PEER  $realip_remote_addr;
+```
+
+**不能**放进站点自己的 `vhost/nginx/extension/<站点>/*.conf`。nginx 的规则是：PHP 的
+location 只要自己声明了任意一条 `fastcgi_param`，server 级那一整组**全部作废**
+（`ngx_http_fastcgi_merge_params`），而面板的 `enable-php-84.conf` 在 location 里声明了
+二十来条。放在 extension 里配置能过 `nginx -t`、却对每个请求静默失效——本项目第一次就是
+这么装错的。正式位置是 `/www/server/nginx/conf/fastcgi.conf`（仓库里的
+`conf/nginx-tls-params.conf` 是同一份内容，带完整说明）。
+
+没有使用"在 extension 里复制一份 PHP location"的写法：那会把 FastCGI socket 与 PHP 版本
+一起钉死，面板换 PHP 版本时该文件指向的 socket 不再存在，整站 502。而 `fastcgi.conf` 被
+面板还原的话，最坏结果只是面板的加密行显示"未知"。
+
+### IP 库
+
+两份 xdb 放在 `data/`，**不入库**（`.gitignore` 的 `data/*.xdb`）。缺失时面板不显示归属地，
+不会报错。更新方式：从 ip2region 仓库取 `data/ip2region_v{4,6}.xdb` 覆盖同名文件即可，
+格式未变，读取器无需改动。
+
+### 已知限制
+
+- EdgeOne 的回源出口会在多个 IP 之间轮换（实测同一分钟内出现 `43.152.14.26` 与
+  `43.152.23.25`），所以"源站对端"每次刷新可能不同，这是真实值而不是抖动。
+- 浏览器不暴露 TLS 版本与密码套件，边缘地址上这两项的浏览器侧数值不可知，面板如实留白。
+- `lib/Support/ConnectionFacts.php` 依赖 nginx 的 `real_ip` 改写；若某天移除
+  `real_ip_header`，直连地址的"源站对端"会退化成与实际对端相同，面板不会报错但会少信息。
+
 ---
 
 ## 6. 数据层运维

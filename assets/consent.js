@@ -473,19 +473,52 @@
    * reading the fallback for its whole life and the de-focus never happened.
    */
   var bootTextMetrics = null;
+  /* Clearance between the travelling readout and the corner group it must not
+     reach. 16px matches the narrow-screen right inset, so the gap looks the same
+     whether the readout stopped there or the corner started there. */
+  var BOOT_TEXT_GAP = 16;
   function bootTextMetric() {
     if (bootTextMetrics) { return bootTextMetrics; }
     var text = document.querySelector('.boot__progressText');
+    var corner = document.querySelector('.boot__corner');
     var w = window.innerWidth, h = window.innerHeight;
     if (window.matchMedia('(max-width: 640px)').matches) {
       var pad = Math.max(16, w * 0.06);
-      bootTextMetrics = { portrait: true, start: pad, travel: Math.max(0, w - pad * 2 - (text ? text.offsetWidth : 0)) };
+      var textWidth = text ? text.offsetWidth : 0;
+      var limit = w - pad - textWidth;
+      /*
+       * 窄屏上读数和右下角的标记组共用同一条带子，而读数是**横穿**这条带的。
+       * 原来的终点是 w - pad - textWidth，等于假设整条带子都归读数所有：实测
+       * 492px 宽时标记组占 x=249..476，读数在 50% 就把右边缘推到了 269，压在
+       * 标记和标语上——这正是「60% 之后重叠」的成因（读数从 15% 起才跟随，
+       * 所以 50% 的填充边缘已经走到那里了）。
+       *
+       * 终点改为「标记组左界 - 间隙」，读数到那里停住，条继续填到底。停住而
+       * 不是改道，是因为标语的换行位置由宽度决定，换道会让它在半途重排。
+       */
+      if (corner) {
+        var cornerLeft = corner.getBoundingClientRect().left;
+        if (cornerLeft > 0) {
+          limit = Math.min(limit, cornerLeft - BOOT_TEXT_GAP - textWidth);
+        }
+      }
+      bootTextMetrics = { portrait: true, start: pad, travel: Math.max(0, limit - pad) };
     } else {
       bootTextMetrics = { portrait: false, start: 12, travel: Math.max(0, h - (text ? text.offsetHeight : 0) - 24) };
     }
     return bootTextMetrics;
   }
   window.addEventListener('resize', function () { bootTextMetrics = null; });
+  /*
+   * A webfont that swaps in mid-load changes the corner group's width, which moves
+   * the boundary the readout may travel to. Measured after the swap: the mark had
+   * shifted ~5px left, so a guard computed before it left an 11px gap where 16 was
+   * intended. Recompute once the fonts settle; the overlay is on screen precisely
+   * while they are still loading, so this is the common case, not the corner one.
+   */
+  if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
+    document.fonts.ready.then(function () { bootTextMetrics = null; });
+  }
 
   function paintProgress(value) {
     var height = window.innerHeight || 800;

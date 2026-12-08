@@ -39,7 +39,7 @@ final class Config
                 'slug'        => 'azureopenapi-for-satellite',
                 'version'     => '5.2.0',
                 'api_version' => 'v1',
-                'description' => 'Unified TLE and satellite metadata proxy (CelesTrak, AMSAT, SatNOGS).',
+                'description' => 'A read-only satellite API: a merged OMM/TLE/CSV orbit feed from CelesTrak, AMSAT and SatNOGS, the satellite and transmitter catalogues, AMSAT status passthrough, and the service\'s own health.',
                 // The official site of the operator, not the API hostname. It is where
                 // the legal documents send a reader who wants the operator's own site.
                 // It is NOT the canonical base for these pages: canonical, og:url and
@@ -585,6 +585,21 @@ final class Config
             // unreachable or slow Cap instance results in a pass plus a logged
             // warning and an X-PoW-Status header the page can surface.
             // ------------------------------------------------------------------
+            /*
+             * Offline IPv4 → 归属地 + 运营商 table (ip2region v2 xdb), used by the
+             * connection strip. An empty path means data/ip2region_v4.xdb.
+             *
+             * The file lives with the deployment rather than in the repository: it
+             * is 11 MB and updated on its own schedule, and a lookup that leaves the
+             * host would hand a visitor's address to a third party.
+             */
+            'geo' => array(
+                // IPv4 and IPv6 tables separately: this host serves both, and the
+                // v4 table answers nothing at all for a v6 visitor.
+                'path'    => '',
+                'path_v6' => '',
+            ),
+
             'pow' => array(
                 'enabled'      => false,
                 'provider'     => 'cap',

@@ -288,10 +288,10 @@ final class HomePage
         $consent = Consent::current();
         $consentRequired = is_array($consent) && empty($consent['accepted']);
 
-        $title = $t('page.home.title', $name . ' · unified TLE and satellite metadata');
+        $title = $t('page.home.title', $name . ' · satellite orbits and metadata');
         $description = $t(
             'page.home.description',
-            'One de-duplicated TLE and satellite metadata feed merged from CelesTrak, AMSAT and SatNOGS DB. Edge-cached JSON or classic 20-column TLE, OpenAPI 3.1, RFC 9457 errors.'
+            'Read-only satellite API: a merged OMM/TLE/CSV orbit feed from CelesTrak, AMSAT and SatNOGS, plus catalogues, AMSAT passthrough and service health.'
         );
 
         /*

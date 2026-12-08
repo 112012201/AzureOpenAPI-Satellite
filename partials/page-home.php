@@ -200,7 +200,7 @@
           </div>
 
           <p class="hero__note">
-            <?php echo $homeBlock('home.hero.note'); ?> <code>GET <?php echo $homeBaseEsc; ?>/v1/tle</code>
+            <?php echo $homeBlock('home.hero.note'); ?> <code>GET <?php echo $homeBaseEsc; ?>/v1/soi</code>
           </p>
         </div>
 
@@ -279,7 +279,7 @@
           <p>
             <?php echo $homeBlock('home.features.card1.body'); ?> <code>meta.sources</code><?php echo $homeBlock('home.features.card1.end'); ?>
           </p>
-          <p class="card__meta">GET /v1/tle</p>
+          <p class="card__meta">GET /v1/soi</p>
         </article>
 
         <article class="card">
@@ -292,10 +292,10 @@
           </span>
           <h3><?php echo $homeBlock('home.features.card2.title'); ?></h3>
           <p>
-            <?php echo $homeBlock('home.features.card2.body'); ?> <code>/v1/tle/weather</code>, <code>/v1/tle/amateur</code>,
-            <code>/v1/tle/amsat</code> <?php echo $homeBlock('home.features.card2.and'); ?> <code>/v1/tle/satnogs</code> <?php echo $homeBlock('home.features.card2.end'); ?>
+            <?php echo $homeBlock('home.features.card2.body'); ?> <code>/v1/soi/weather</code>, <code>/v1/soi/amateur</code>,
+            <code>/v1/soi/amsat</code> <?php echo $homeBlock('home.features.card2.and'); ?> <code>/v1/soi/satnogs</code> <?php echo $homeBlock('home.features.card2.end'); ?>
           </p>
-          <p class="card__meta">GET /v1/tle/{source}</p>
+          <p class="card__meta">GET /v1/soi/{source}</p>
         </article>
 
         <article class="card">
@@ -393,13 +393,13 @@
           <tbody>
             <tr>
               <td><span class="badge badge--get">GET</span></td>
-              <td><span class="path">/v1/tle</span></td>
+              <td><span class="path">/v1/soi</span></td>
               <td><?php echo $homeBlock('home.endpoints.row.tle.desc'); ?></td>
               <td><span class="ttl"><?php echo $homeBlock('home.endpoints.row.tle.ttl'); ?></span></td>
             </tr>
             <tr>
               <td><span class="badge badge--get">GET</span></td>
-              <td><span class="path">/v1/tle/{source}</span></td>
+              <td><span class="path">/v1/soi/{source}</span></td>
               <td><?php echo $homeBlock('home.endpoints.row.source.desc'); ?> <code>weather</code>, <code>amateur</code>, <code>amsat</code>, <code>satnogs</code> <?php echo $homeBlock('home.endpoints.row.source.or'); ?> <code>merged</code><?php echo $homeBlock('home.endpoints.row.source.end'); ?></td>
               <td><span class="ttl"><?php echo $homeBlock('home.endpoints.row.source.ttl'); ?></span></td>
             </tr>
@@ -505,16 +505,14 @@
                   <span data-copy-label><?php echo $homeBlock('home.copy.label'); ?></span>
                 </button>
               </div>
-<pre><code id="code-curl"># 1. Merged feed — every upstream source, de-duplicated
-curl -sS -H 'Accept: application/json' \
-  '<?php echo $homeBaseEsc; ?>/v1/tle' | jq '.meta.count, .data[0].name'
+<pre><code id="code-curl"># 1. Merged orbit feed — every upstream, de-duplicated, as CCSDS OMM
+curl -sS '<?php echo $homeBaseEsc; ?>/v1/soi' | jq 'length, .[0].object_name'
 
-# 2. One satellite, JSON envelope (ISS, NORAD 25544)
-curl -sS '<?php echo $homeBaseEsc; ?>/v1/tle/weather?norad=25544&amp;format=json'
+# 2. One satellite (ISS, NORAD 25544)
+curl -sS '<?php echo $homeBaseEsc; ?>/v1/soi?norad=25544'
 
-# 3. Same satellite as classic 20-column TLE lines
-curl -sS -H 'Accept: text/plain' \
-  '<?php echo $homeBaseEsc; ?>/v1/tle/weather?norad=25544&amp;format=tle'
+# 3. The same data as classic 20-column TLE lines
+curl -sS '<?php echo $homeBaseEsc; ?>/v1/soi/tle?norad=25544'
 
 # 4. Health probe, the same one the status pill uses
 curl -sS '<?php echo $homeBaseEsc; ?>/v1/health'</code></pre>
@@ -536,22 +534,21 @@ curl -sS '<?php echo $homeBaseEsc; ?>/v1/health'</code></pre>
               </div>
 <pre><code id="code-js">var BASE = '<?php echo $homeBaseEsc; ?>';
 
-// Merged feed, then one satellite from a single upstream.
-fetch(BASE + '/v1/tle', { headers: { Accept: 'application/json' } })
+// The merged orbit feed arrives as a CCSDS OMM array, one object per satellite.
+fetch(BASE + '/v1/soi', { headers: { Accept: 'application/json' } })
   .then(function (res) {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     return res.json();
   })
-  .then(function (envelope) {
-    console.log(envelope.meta.count + ' satellites merged');
-    return fetch(BASE + '/v1/tle/weather?norad=25544&amp;format=json');
+  .then(function (records) {
+    console.log(records.length + ' satellites merged');
+    return fetch(BASE + '/v1/soi?norad=25544');
   })
   .then(function (res) { return res.json(); })
-  .then(function (envelope) {
-    var iss = envelope.data[0];
-    console.log(iss.name, iss.epoch);
-    console.log(iss.line1);
-    console.log(iss.line2);
+  .then(function (records) {
+    var iss = records[0];
+    console.log(iss.object_name, iss.epoch);
+    console.log(iss.mean_motion, iss.inclination);
   })
   .catch(function (err) { console.error('request failed:', err.message); });</code></pre>
             </div>
@@ -574,21 +571,18 @@ fetch(BASE + '/v1/tle', { headers: { Accept: 'application/json' } })
 
 BASE = "<?php echo $homeBaseEsc; ?>"
 
-# Merged feed — everything, de-duplicated.
-merged = requests.get(BASE + "/v1/tle", timeout=10).json()
-print(merged["meta"]["count"], "satellites merged from", merged["meta"]["sources"])
+# The merged orbit feed arrives as a CCSDS OMM array.
+merged = requests.get(BASE + "/v1/soi", timeout=10).json()
+print(len(merged), "satellites merged")
 
-# One satellite, JSON envelope.
-iss = requests.get(
-    BASE + "/v1/tle/weather",
-    params={"norad": 25544, "format": "json"},
-    timeout=10,
-).json()
+# One satellite, still OMM.
+iss = requests.get(BASE + "/v1/soi", params={"norad": 25544}, timeout=10).json()[0]
+print(iss["object_name"], iss["norad_cat_id"], iss["epoch"])
+print(iss["mean_motion"], iss["inclination"])
 
-sat = iss["data"][0]
-print(sat["name"], sat["norad_id"], sat["epoch"])
-print(sat["line1"])
-print(sat["line2"])</code></pre>
+# Or ask the same feed for 20-column TLE text instead.
+text = requests.get(BASE + "/v1/soi/tle", params={"norad": 25544}, timeout=10).text
+print(text.splitlines()[0])</code></pre>
             </div>
           </div>
 
@@ -608,31 +602,30 @@ print(sat["line2"])</code></pre>
 <pre><code id="code-php">&lt;?php
 $base = '<?php echo $homeBaseEsc; ?>';
 
-// Merged feed.
-$ch = curl_init($base . '/v1/tle');
+// The merged orbit feed: a CCSDS OMM array.
+$ch = curl_init($base . '/v1/soi');
 curl_setopt_array($ch, array(
     CURLOPT_RETURNTRANSFER =&gt; true,
     CURLOPT_HTTPHEADER     =&gt; array('Accept: application/json'),
     CURLOPT_TIMEOUT        =&gt; 10,
 ));
-$merged = json_decode(curl_exec($ch), true);
+$records = json_decode(curl_exec($ch), true);
 curl_close($ch);
 
-printf("%d satellites merged\n", $merged['meta']['count']);
+printf("%d satellites merged\n", count($records));
 
 // One satellite: ISS, NORAD 25544.
-$ch = curl_init($base . '/v1/tle/weather?norad=25544&amp;format=json');
+$ch = curl_init($base . '/v1/soi?norad=25544');
 curl_setopt_array($ch, array(
     CURLOPT_RETURNTRANSFER =&gt; true,
     CURLOPT_HTTPHEADER     =&gt; array('Accept: application/json'),
     CURLOPT_TIMEOUT        =&gt; 10,
 ));
-$payload = json_decode(curl_exec($ch), true);
+$records = json_decode(curl_exec($ch), true);
 curl_close($ch);
 
-$sat = $payload['data'][0];
-echo $sat['name'], ' ', $sat['norad_id'], PHP_EOL;
-echo $sat['line1'], PHP_EOL, $sat['line2'], PHP_EOL;</code></pre>
+$iss = $records[0];
+echo $iss['object_name'], ' ', $iss['norad_cat_id'], PHP_EOL;</code></pre>
             </div>
           </div>
         </div>
@@ -642,12 +635,12 @@ echo $sat['line1'], PHP_EOL, $sat['line2'], PHP_EOL;</code></pre>
       <div class="mt-3" id="response">
         <h3><?php echo $homeBlock('home.response.title'); ?></h3>
         <p class="lede">
-          <?php echo $homeBlock('home.response.lede'); ?> <code>/v1/*</code> <?php echo $homeBlock('home.response.shape'); ?> <code>meta</code> <?php echo $homeBlock('home.response.meta'); ?> <code>data</code> <?php echo $homeBlock('home.response.data'); ?>
+          <?php echo $homeBlock('home.response.lede'); ?>
         </p>
 
         <div class="code-block">
           <div class="code-block__bar">
-            <span class="code-block__title">200 OK · application/json · GET /v1/tle/weather?norad=25544&amp;format=json</span>
+            <span class="code-block__title">200 OK · application/json · GET /v1/soi?norad=25544</span>
             <button class="copy-btn" type="button" data-copy="code-response" data-copy-idle="<?php echo htmlspecialchars($homeT('home.copy.label'), ENT_QUOTES, 'UTF-8'); ?>" aria-label="<?php echo htmlspecialchars($homeT('home.quickstart.copy.response'), ENT_QUOTES, 'UTF-8'); ?>">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
                 <rect x="9" y="9" width="11" height="11" rx="2"></rect>
@@ -656,37 +649,36 @@ echo $sat['line1'], PHP_EOL, $sat['line2'], PHP_EOL;</code></pre>
               <span data-copy-label><?php echo $homeBlock('home.copy.label'); ?></span>
             </button>
           </div>
-<pre><code id="code-response">{
-  "meta": {
-    "service": "satellite-data-api",
-    "version": "v<?php echo $homeVersionEsc; ?>",
-    "api_version": "v1",
-    "generated": "2026-09-15T21:20:04Z",
-    "request_id": "0f2c1b7a-5d3e-4f1a-9c88-1b2f4e6a7d10",
-    "count": 1,
-    "cache": {
-      "hit": true,
-      "key": "tle:weather:25544:json",
-      "ttl": 10800,
-      "age": 412
-    }
-  },
-  "data": [
-    {
-      "norad_id": 25544,
-      "name": "ISS (ZARYA)",
-      "epoch": "2026-09-15T21:14:23Z",
-      "source": "celestrak:weather",
-      "line1": "1 25544U 98067A   26258.88499338  .00006292  00000-0  12172-3 0  9990",
-      "line2": "2 25544  51.6310 211.2092 0004923 144.3133 215.8185 15.49128922585812"
-    }
-  ]
-}</code></pre>
+<pre><code id="code-response">[
+  {
+    "object_name": "ISS (ZARYA)",
+    "object_id": "2098-067A",
+    "center_name": "EARTH",
+    "ref_frame": "TEME",
+    "time_system": "UTC",
+    "mean_element_theory": "SGP4",
+    "epoch": "2026-12-08T05:29:54.400704",
+    "mean_motion": 15.49783396,
+    "eccentricity": 0.0007309,
+    "inclination": 51.6296,
+    "ra_of_asc_node": 158.7492,
+    "arg_of_pericenter": 107.1355,
+    "mean_anomaly": 253.0434,
+    "ephemeris_type": 0,
+    "classification_type": "U",
+    "norad_cat_id": 25544,
+    "element_set_no": 999,
+    "rev_at_epoch": 59873,
+    "bstar": 0.00016156000000000002,
+    "mean_motion_dot": 8.71e-05,
+    "mean_motion_ddot": 0
+  }
+]</code></pre>
         </div>
 
         <p class="hint">
-          <?php echo $homeBlock('home.response.error'); ?> <code>data</code> <?php echo $homeBlock('home.response.error.with'); ?>
-          <code>{"type":"<?php echo $homeBaseEsc; ?>/problems/norad-not-found","title":"Satellite not found","status":404,"detail":"...","instance":"/v1/tle/weather","request_id":"..."}</code><?php echo $homeBlock('home.response.error.end'); ?>
+          <?php echo $homeBlock('home.response.error'); ?> <?php echo $homeBlock('home.response.error.with'); ?>
+          <code>{"type":"<?php echo $homeBaseEsc; ?>/problems/norad-not-found","title":"Satellite not found","status":404,"detail":"...","instance":"/v1/soi","request_id":"..."}</code><?php echo $homeBlock('home.response.error.end'); ?>
         </p>
       </div>
     </div>
@@ -761,7 +753,7 @@ echo $sat['line1'], PHP_EOL, $sat['line2'], PHP_EOL;</code></pre>
           <p class="badge-row"><span class="badge badge--info"><?php echo $homeBlock('home.sources.celestrak.badge'); ?></span></p>
           <h3>CelesTrak</h3>
           <p>
-            <?php echo $homeBlock('home.sources.celestrak.body'); ?> <code>/v1/tle/weather</code> <?php echo $homeBlock('home.sources.celestrak.and'); ?> <code>/v1/tle/amateur</code><?php echo $homeBlock('home.sources.celestrak.end'); ?>
+            <?php echo $homeBlock('home.sources.celestrak.body'); ?> <code>/v1/soi/weather</code> <?php echo $homeBlock('home.sources.celestrak.and'); ?> <code>/v1/soi/amateur</code><?php echo $homeBlock('home.sources.celestrak.end'); ?>
           </p>
           <p><a href="https://celestrak.org" rel="noopener noreferrer">https://celestrak.org</a></p>
           <p class="attrib__tag"><?php echo $homeBlock('home.sources.celestrak.tag'); ?></p>

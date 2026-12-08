@@ -581,7 +581,10 @@
    * would always answer "miss", which would be a truthful but useless reading.
    */
   var edge = (function () {
-    var PROBE = '/v1/tle';
+    /* /v1/soi carries the same cache headers as its deprecated predecessor and is
+       the address the rest of the page now advertises. /v1/health is `no-store` and
+       would always answer "miss" -- truthful, and useless as a reading. */
+    var PROBE = '/v1/soi';
     var DELAY_MS = 1200;
     var timer = null;
 
@@ -647,6 +650,132 @@
     }
 
     return { init: init, stop: stop, measure: measure };
+  }());
+
+  /* --------------------------------------------------------------- conn --- */
+
+  /**
+   * The half of the connection panel that only the browser can answer.
+   *
+   * The server knows the leg IT terminated (lib/Support/ConnectionFacts.php reads
+   * the fastcgi SSL_* parameters). It cannot know the browser's own hop when a CDN
+   * terminated TLS, and it cannot know the browser's HTTP version at all. So:
+   *
+   *   HTTP level  performance.nextHopProtocol -- the browser's own reading
+   *   transport   h3 means QUIC; anything else is TLS, whose version is NOT
+   *               exposed to script and is therefore left as the em dash
+   *   local cache CacheStorage contents, or whether the HTTP cache answered
+   *
+   * Nothing here is inferred where it could be wrong: an unreadable value keeps the
+   * em dash the template rendered rather than being filled with a plausible guess.
+   */
+  var conn = (function () {
+    var STORAGE_KEY = 'satapi.conn.open';
+
+    function paint(name, value) {
+      if (!value) { return; }
+      all('[data-conn="' + name + '"]').forEach(function (el) {
+        // The server already answered this one precisely (see the transport row in
+        // partials/shell.php); a coarser browser-side reading must not overwrite it.
+        if (el.getAttribute('data-conn-fixed') === '1') { return; }
+        setText(el, value);
+        el.setAttribute('data-known', '1');
+      });
+    }
+
+    function navigationEntry() {
+      var entries = window.performance && performance.getEntriesByType
+        ? performance.getEntriesByType('navigation') : [];
+
+      return entries && entries[0] ? entries[0] : null;
+    }
+
+    function httpLevel() {
+      var entry = navigationEntry();
+      var protocol = entry && entry.nextHopProtocol ? String(entry.nextHopProtocol) : '';
+      if (!protocol) { return; }
+
+      if (protocol.indexOf('h3') === 0) {
+        paint('http', 'h3');
+        paint('transport', 'QUIC');
+
+        return;
+      }
+      if (protocol.indexOf('h2') === 0) {
+        paint('http', 'h2');
+      } else if (protocol.indexOf('http/1') === 0) {
+        paint('http', 'h1');
+      }
+      paint('transport', 'TLS');
+    }
+
+    /* A navigation entry with no transfer but a body was answered by the HTTP
+       cache. Zero for both means the browser withheld the sizes, which is not the
+       same thing as a cache hit -- so it is not reported as one. */
+    function fromHttpCache() {
+      var entry = navigationEntry();
+
+      return !!(entry && entry.transferSize === 0 && entry.encodedBodySize > 0);
+    }
+
+    function localCache() {
+      var el = document.querySelector('[data-local-cache]');
+      if (!el) { return; }
+
+      var finish = function (text) {
+        setText(el, text);
+        el.setAttribute('data-known', '1');
+      };
+
+      if (!window.caches || !window.caches.keys) {
+        finish(fromHttpCache() ? 'HTTP' : 'off');
+
+        return;
+      }
+
+      window.caches.keys().then(function (names) {
+        if (!names.length) {
+          finish(fromHttpCache() ? 'HTTP' : 'off');
+
+          return null;
+        }
+        var total = 0;
+
+        return Promise.all(names.map(function (name) {
+          return window.caches.open(name).then(function (cache) {
+            return cache.keys();
+          }).then(function (requests) {
+            total += requests.length;
+          });
+        })).then(function () {
+          finish(names.length + ' · ' + total);
+        });
+      }).then(null, function () { /* leave the placeholder */ });
+    }
+
+    /* <details> already works without this; the script only remembers the choice. */
+    function fold() {
+      var box = document.querySelector('[data-enote]');
+      if (!box) { return; }
+
+      try {
+        if (window.localStorage.getItem(STORAGE_KEY) === '1') { box.open = true; }
+      } catch (e) { /* private mode: the fold simply starts closed */ }
+
+      box.addEventListener('toggle', function () {
+        try {
+          window.localStorage.setItem(STORAGE_KEY, box.open ? '1' : '0');
+        } catch (e) { /* nothing to remember to */ }
+      });
+    }
+
+    function init() {
+      fold();
+      httpLevel();
+      localCache();
+    }
+
+    return { init: init };
   }());
 
   /* ----------------------------------------------------------- preanswer --- */
@@ -862,6 +991,7 @@
     status.init();
     meta.init();
     edge.init();
+    conn.init();
     preanswer.init();
     sectionnav.init();
   }
@@ -879,6 +1009,7 @@
     status: status,
     meta: meta,
     edge: edge,
+    conn: conn,
     preanswer: preanswer,
     sectionnav: sectionnav,
     floats: floats,

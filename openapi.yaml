@@ -2,9 +2,12 @@ openapi: 3.1.0
 info:
   title: AzureOpenAPI for Satellite
   version: 5.2.0
-  summary: Unified TLE and satellite metadata proxy.
+  summary: Satellite orbit and metadata API.
   description: |
-    Unified TLE and satellite metadata proxy (CelesTrak, AMSAT, SatNOGS).
+    A read-only satellite API in four families, over CelesTrak, AMSAT and SatNOGS:
+    a merged orbit feed (OMM by default, also TLE and CSV), the satellite and
+    transmitter catalogues, AMSAT's status documents passed through unchanged, and
+    the service's own health and cache state.
 
     The service fetches, normalises, merges and caches upstream catalogue
     documents and republishes them over a stable `v1` HTTP surface.
@@ -3052,7 +3055,7 @@ components:
           example: v1
         description:
           type: string
-          example: Unified TLE and satellite metadata proxy (CelesTrak, AMSAT, SatNOGS).
+          example: A read-only satellite API: a merged OMM/TLE/CSV orbit feed from CelesTrak, AMSAT and SatNOGS, the satellite and transmitter catalogues, AMSAT status passthrough, and the service's own health.
         homepage:
           type: string
           example: https://satellite.api.authskin.xyz
@@ -3987,7 +3990,7 @@ components:
             name: AzureOpenAPI for Satellite
             version: 5.2.0
             api_version: v1
-            description: Unified TLE and satellite metadata proxy (CelesTrak, AMSAT, SatNOGS).
+            description: A read-only satellite API: a merged OMM/TLE/CSV orbit feed from CelesTrak, AMSAT and SatNOGS, the satellite and transmitter catalogues, AMSAT status passthrough, and the service's own health.
             homepage: https://satellite.api.authskin.xyz
             docs: /docs.html
             openapi: /openapi.yaml

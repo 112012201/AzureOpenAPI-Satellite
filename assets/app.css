@@ -1257,6 +1257,94 @@ table.data td:first-child { white-space: nowrap; }
 .enote__cache b { color: var(--fg); font-weight: 600; }
 .enote__cache b[data-known="1"] { color: var(--accent-ink, var(--fg)); }
 
+/* --- the fold: an arrow on the strip, a fact table under it ---------------
+ *
+ * <details> rather than a button and a hidden panel: the disclosure works with no
+ * JavaScript, the keyboard behaviour is the browser's, and [open] drives the arrow.
+ * The script adds only the memory of the last choice, so a visitor who opened it
+ * once does not have to open it again.
+ *
+ * The summary is taken out of flow and pinned to the strip's right edge, because
+ * the strip is already a flex row of badge / sentence / readings and a fourth flex
+ * item would reflow that sentence on every viewport. */
+.enote { position: relative; }
+.enote__inner { padding-right: calc(var(--gutter) + 30px); }
+.enote__fold {
+  max-width: var(--wrap);
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+.enote__toggle {
+  position: absolute;
+  top: 5px;
+  right: max(8px, calc((100% - var(--wrap)) / 2 + 8px));
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  list-style: none;
+  cursor: pointer;
+  border-radius: 6px;
+  color: var(--fg-muted);
+}
+.enote__toggle::-webkit-details-marker { display: none; }
+.enote__toggle-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.enote__chevron { width: 16px; height: 16px; transition: transform 160ms ease; }
+.enote__fold[open] .enote__chevron { transform: rotate(180deg); }
+.enote__toggle:hover { color: var(--fg); }
+.enote__toggle:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
+
+.enote__panel {
+  margin: 0 0 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 2px;
+}
+.enote__row {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 3px 0;
+}
+.enote__row dt { color: var(--fg-muted); font-size: 0.78rem; }
+.enote__row dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  font-variant-numeric: tabular-nums;
+}
+.enote__pair { display: inline-flex; align-items: baseline; gap: 6px; }
+.enote__pair em { font-style: normal; color: var(--fg-muted); font-size: 0.76rem; }
+.enote__pair code { font-size: 0.8rem; }
+.enote__pair--muted { color: var(--fg-muted); font-size: 0.78rem; }
+.enote__row dd b[data-known="1"] { color: var(--accent-ink, var(--fg)); }
+.enote__tag {
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 1px 7px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  color: var(--accent-ink, var(--fg));
+}
+@media (max-width: 640px) {
+  .enote__row { grid-template-columns: 1fr; gap: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .enote__chevron { transition: none; }
+}
+
 /* --- cookie dialog ------------------------------------------------------ */
 .consent {
   position: fixed;

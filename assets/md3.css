@@ -906,3 +906,17 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
     overflow-wrap: anywhere;
   }
 }
+
+/* 更窄的屏（手机竖屏）：右下角标记组再收一档。
+ *
+ * 读数的行进终点被标记组挡住（见 assets/consent.js 的 bootTextMetric），所以
+ * 标记组的宽度直接决定了读数还能走多远。640px 那一档的 48vw 在 383px 上只剩
+ * 约 50px 的行进距离，读数看起来是钉住的；收到 40vw 并把标记缩到 48px 之后，
+ * 同一宽度下仍有一段可见的行进，且标记组本身不再挤占半屏。
+ */
+@media (max-width: 420px) {
+  .boot__corner { max-width: 40vw; }
+  .boot__logo { width: 48px; height: 48px; padding: 5px; }
+  .boot__divider { width: 96px; max-width: 40vw; }
+  .boot__slogan { font-size: 0.85rem; max-width: 40vw; }
+}

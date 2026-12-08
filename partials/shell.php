@@ -196,21 +196,121 @@ $bootBlock = static function ($key, $tag = 'span', $attrs = '') use ($bootTAll, 
        from 7093 to 8944 bytes and claimed "EdgeOne accelerated" even for visitors
        on the direct address. A static page has no address, so it must not claim
        one. */ ?>
-<?php if (trim((string) $bootRequest->header('host', '')) !== '' && !empty($bootEndpoint['notice'])): ?>
-<div class="enote" data-endpoint-note="<?php echo htmlspecialchars((string) $bootEndpoint['id'], ENT_QUOTES, 'UTF-8'); ?>" data-level="<?php echo htmlspecialchars((string) (isset($bootEndpoint['notice_level']) ? $bootEndpoint['notice_level'] : 'info'), ENT_QUOTES, 'UTF-8'); ?>" role="note">
+<?php
+/* The facts behind the expandable half of the strip. Computed only when a Host
+   exists, for the reason above: a static error artifact built by a CLI run has no
+   address, and "which one am I on" has no answer there. */
+$bootConn = trim((string) $bootRequest->header('host', '')) !== ''
+    ? \SatApi\Support\ConnectionFacts::describe($bootRequest)
+    : null;
+$bootEsc = static function ($value) {
+    return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+};
+$bootTls = $bootConn === null ? null : $bootConn['tls'];
+$bootCrypto = array();
+if ($bootTls !== null) {
+    foreach (array('protocol', 'cipher', 'curve') as $bootBit) {
+        if ($bootTls[$bootBit] !== '') {
+            $bootCrypto[] = $bootTls[$bootBit];
+        }
+    }
+}
+// A hybrid group is the post-quantum part: X25519MLKEM768 and friends.
+$bootPq = $bootTls !== null && $bootTls['curve'] !== ''
+    && (bool) preg_match('/ML-?KEM|KYBER/i', $bootTls['curve']);
+$bootConnMuted = static function ($value) use ($bootBlock) {
+    $value = trim((string) $value);
+
+    return $value === '' ? $bootBlock('conn.unknown') : $value;
+};
+?>
+<?php if ($bootConn !== null && !empty($bootEndpoint['notice'])): ?>
+<div class="enote" data-endpoint-note="<?php echo $bootEsc((string) $bootEndpoint['id']); ?>" data-level="<?php echo $bootEsc((string) (isset($bootEndpoint['notice_level']) ? $bootEndpoint['notice_level'] : 'info')); ?>" data-zone="<?php echo $bootEsc($bootConn['zone']['code']); ?>" role="note">
   <div class="enote__inner">
 <?php if (trim((string) $bootEndpoint['badge']) !== ''): ?>
     <span class="enote__badge"><?php echo $bootBlock((string) $bootEndpoint['badge']); ?></span>
 <?php endif; ?>
     <p class="enote__text"><?php echo $bootBlock((string) $bootEndpoint['notice']); ?></p>
     <p class="enote__meta">
-      <span class="enote__host"><?php echo htmlspecialchars((string) $bootEndpoint['host'], ENT_QUOTES, 'UTF-8'); ?></span>
+      <span class="enote__host"><?php echo $bootEsc((string) $bootEndpoint['host']); ?></span>
 <?php if (trim((string) $bootEndpoint['cdn_header']) !== ''): ?>
       <span class="enote__cache"><?php echo $bootBlock('cache.edge'); ?>: <b data-edge-cache data-unknown="&mdash;">&mdash;</b></span>
 <?php endif; ?>
       <span class="enote__cache"><?php echo $bootBlock('cache.origin'); ?>: <b data-origin-cache data-unknown="&mdash;">&mdash;</b></span>
     </p>
   </div>
+
+  <?php /* <details> rather than a button plus a hidden panel: the disclosure works
+           with no JavaScript at all, the keyboard behaviour is the browser's, and
+           the arrow is rotated by [open] in CSS. The script only adds the memory
+           of the visitor's last choice (see assets/app.js). */ ?>
+  <details class="enote__fold" data-enote>
+    <summary class="enote__toggle">
+      <span class="enote__toggle-text"><?php echo $bootBlock('conn.expand'); ?></span>
+      <svg class="enote__chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+        <path d="M4 6.5 8 10.5l4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
+      </svg>
+    </summary>
+    <dl class="enote__panel">
+      <div class="enote__row">
+        <dt><?php echo $bootBlock('conn.node'); ?></dt>
+        <dd>
+          <span class="enote__pair"><em><?php echo $bootBlock('conn.you'); ?></em> <code data-conn="client-ip"><?php echo $bootEsc($bootConn['client']['ip']); ?></code></span>
+          <span class="enote__pair enote__pair--muted" data-conn="client-geo"><?php echo $bootEsc($bootConnMuted($bootConn['client']['summary'])); ?></span>
+<?php if ($bootTls['origin_leg']): ?>
+          <?php /* Only an edge-terminated address has a peer worth naming: on the
+                   direct address the socket peer IS the visitor, so a second row
+                   saying the same thing twice would be noise dressed as detail. */ ?>
+          <span class="enote__pair"><em><?php echo $bootBlock('conn.peer'); ?></em> <code data-conn="peer-ip"><?php echo $bootEsc($bootConn['peer']['ip']); ?></code></span>
+          <span class="enote__pair enote__pair--muted" data-conn="peer-geo"><?php echo $bootEsc($bootConnMuted($bootConn['peer']['summary'])); ?></span>
+<?php endif; ?>
+        </dd>
+      </div>
+      <div class="enote__row">
+        <dt><?php echo $bootBlock('conn.zone'); ?></dt>
+        <dd>
+          <b data-conn="zone"><?php echo $bootBlock('conn.zone.' . strtolower($bootConn['zone']['code'])); ?></b>
+          <span class="enote__pair enote__pair--muted"><?php echo $bootEsc($bootConn['zone']['name']); ?> · <?php echo $bootEsc((string) $bootEndpoint['host']); ?></span>
+        </dd>
+      </div>
+      <div class="enote__row">
+        <dt><?php echo $bootBlock('conn.cache'); ?></dt>
+        <dd>
+<?php if (trim((string) $bootEndpoint['cdn_header']) !== ''): ?>
+          <span class="enote__pair"><em><?php echo $bootBlock('cache.edge'); ?></em> <b data-edge-cache data-unknown="&mdash;">&mdash;</b></span>
+<?php endif; ?>
+          <span class="enote__pair"><em><?php echo $bootBlock('cache.origin'); ?></em> <b data-origin-cache data-unknown="&mdash;">&mdash;</b></span>
+          <span class="enote__pair"><em><?php echo $bootBlock('conn.cache.local'); ?></em> <b data-local-cache data-unknown="&mdash;">&mdash;</b></span>
+        </dd>
+      </div>
+      <div class="enote__row">
+        <dt><?php echo $bootBlock('conn.http'); ?></dt>
+        <dd><b data-conn="http"><?php echo $bootEsc($bootConnMuted($bootTls['http'])); ?></b></dd>
+      </div>
+      <div class="enote__row">
+        <dt><?php echo $bootBlock('conn.transport'); ?></dt>
+        <?php /* On the direct address the TLS version nginx terminated IS the
+                 browser's own, so the server already has the precise answer and the
+                 script must not replace it with the coarser "TLS". Behind an edge the
+                 server's value describes the other leg, so the row is left empty for
+                 the script to fill from the browser. */ ?>
+        <?php $bootTransportFixed = !$bootTls['origin_leg'] && $bootTls['protocol'] !== ''; ?>
+        <dd><b data-conn="transport"<?php echo $bootTransportFixed ? ' data-conn-fixed="1"' : ''; ?>><?php echo $bootTransportFixed ? $bootEsc($bootTls['protocol']) : '&mdash;'; ?></b></dd>
+      </div>
+      <div class="enote__row">
+        <dt><?php echo $bootBlock('conn.crypto'); ?></dt>
+        <dd>
+<?php if ($bootPq): ?>
+          <span class="enote__tag"><?php echo $bootBlock('conn.pq'); ?></span>
+<?php endif; ?>
+          <b data-conn="crypto"><?php echo $bootEsc($bootCrypto === array() ? $bootBlock('conn.unknown') : implode(' · ', $bootCrypto)); ?></b>
+<?php if ($bootTls['origin_leg']): ?>
+          <span class="enote__pair enote__pair--muted" data-conn="origin-leg"><?php echo $bootBlock('conn.edge.invisible'); ?></span>
+<?php endif; ?>
+        </dd>
+      </div>
+    </dl>
+  </details>
 </div>
 <?php endif; ?>
 <?php if ($bootOwnConsent): ?>

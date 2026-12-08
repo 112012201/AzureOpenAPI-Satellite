@@ -72,3 +72,6 @@ dist/
 
 # Security audit reports are a map of live vulnerabilities: never commit them.
 SECURITY-AUDIT-*.md
+
+# Offline IP geolocation table (11 MB, replaced independently of the source).
+data/*.xdb

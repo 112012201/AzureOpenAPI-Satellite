@@ -421,6 +421,26 @@ final class Request
         return substr((string) $this->header('user-agent', ''), 0, 255);
     }
 
+    /**
+     * A CGI/FastCGI server variable, e.g. SSL_PROTOCOL.
+     *
+     * Kept here because the rest of the application is not allowed to touch
+     * $_SERVER: everything else reads the request through this object, and that
+     * is what keeps the input surface in one file. The variables that matter are
+     * the ones nginx passes with `fastcgi_param SSL_*` -- a value the browser
+     * cannot read and that only the TLS terminator knows.
+     *
+     * @param string $name
+     * @param string $default
+     * @return string
+     */
+    public function server($name, $default = '')
+    {
+        $key = strtoupper((string) $name);
+
+        return isset($_SERVER[$key]) ? (string) $_SERVER[$key] : (string) $default;
+    }
+
     public function isBrowser()
     {
         $accept = strtolower((string) $this->header('accept', ''));

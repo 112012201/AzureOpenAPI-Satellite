@@ -29,6 +29,40 @@ after `-` would be a pre-release.
 
 ### Added
 
+- The connection strip folds. It carries an arrow, opens as a native `<details>`
+  (so it works with no JavaScript), and remembers the visitor's last choice. Inside
+  are the six facts: connection node (the visitor's address and, on an edge address,
+  the edge's egress — both with 归属地 and operator), allocation zone (DIR · Zone A,
+  EdgeOne · Zone B, AnyCDN · Zone C), cache (edge, origin, browser), HTTP level, the
+  encrypted transport, and the negotiated cipher suite, with a post-quantum tag when
+  the key-exchange group is a hybrid such as X25519MLKEM768.
+- `lib/Support/IpGeo.php`: an offline ip2region reader covering IPv4 and IPv6, with
+  no service call and no dependency. `data/ip2region_v{4,6}.xdb` ship with the
+  deployment (gitignored) — the visitor's own address already resolves as IPv6 from
+  a mainland mobile network, so an IPv4-only table answered "unknown" for exactly
+  the people the strip is for.
+- `lib/Support/ConnectionFacts.php` and `Request::server()`, which keep three things
+  apart: the visitor's address versus the socket peer, the leg nginx terminated
+  versus the browser's own, and the zone (from the hostname) versus anything a
+  header claims.
+- `conf/nginx-tls-params.conf`: the four `fastcgi_param` lines the strip needs.
+  They belong in `/www/server/nginx/conf/fastcgi.conf`, not in the site's extension
+  directory — nginx discards the inherited `fastcgi_param` set the moment the PHP
+  location declares one of its own, which `enable-php-84.conf` does.
+
+### Changed
+
+- The landing page describes the API that exists. All 19 references to `/v1/tle`
+  are gone (`/v1/soi`, with the format as a path segment where it was a query
+  parameter), the hero title and lede are rewritten around the four families, and
+  the response example is a real OMM record instead of a `meta`/`data` envelope the
+  merged feed never sends. `llms.txt` and `llms-full.txt` follow.
+- The loading screen's readout stops before the bottom-right mark instead of
+  travelling through it. Measured at 492px: the readout entered the corner group's
+  column from 50% and sat on the mark and the tagline by 60%; the travel limit is
+  now the corner's own left edge, recomputed once webfonts settle (a swap moved the
+  mark ~5px and left an 11px gap where 16 was intended).
+
 - A live status board. `/v1/status` (and its `/status` alias) now opens a WebSocket
   — `bin/ws-server.php`, run by `deploy/satapi-ws.service` and published through
   nginx at `/ws` — and repaints every second: request totals, errors, average
