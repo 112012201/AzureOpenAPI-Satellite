@@ -428,6 +428,8 @@ TTL `3600`——**实测**该端点当时是 `x-cache-status: STALE`，`cache-co
 ```
 
 > ⚠️ `enabled` 的含义是「**维护已开启**」（`status !== null`），不是「端点可用」（`Maintenance.php:138-142`）。
+> 预定的窗口（CLI `--pre`）在开始前 `enabled=false`、`scheduled=true`，并带 `starts_at` 与
+> `starts_in_seconds`；开始后才 `enabled=true`。`until` 为 `null` 表示没有结束时间（长期维护）。
 
 **POST**（需要 Bearer token）：
 

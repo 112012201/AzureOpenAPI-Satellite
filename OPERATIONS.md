@@ -427,6 +427,34 @@ $PHP index.php maintenance --enable=all --message="站点维护中，预计 30 �
 $PHP index.php maintenance --disable=all
 ```
 
+### 预定开始（`--pre`）
+
+`--pre` 把窗口**排到未来**：服务器时间到达那一刻才开始拦请求，之前一切照常。
+不写端点参数 = 全部端点；写了只作用于那一个。
+
+```bash
+# 明天凌晨 2 点开始，持续 30 分钟（服务器时区）
+$PHP index.php maintenance --pre="2026-12-10 02:00" --message="计划维护" --ttl=30min
+
+# 3 小时后只停一个端点，持续 1 小时；ISO 8601 带偏移也可以
+$PHP index.php maintenance --pre=3h --enable=oif_merge --message="上游要素集重算" --ttl=1h
+
+# 不写 --ttl = 长期维护：到点开始，直到显式 --disable
+$PHP index.php maintenance --pre="2026-12-10 02:00" --message="计划停机"
+```
+
+判据：
+
+- 开始前 `GET /v1/maintenance` 显示 `scheduled: true`、`starts_at`、`starts_in_seconds`，
+  `enabled` 仍是 `false`（**不拦流量**）；
+- 到点后第一次请求读状态时自动生效——没有守护进程，也没有需要记得跑的定时任务；
+- 有 `ttl` 的在开始 + ttl 那一刻自动结束（读取时清掉两份状态）；没有 `ttl` 的
+  `until` 为 `null`，显示长期维护；
+- 目标端点**正在维护中**时拒绝预定（先 `--disable`），避免把正在发生的停机悄悄换成未来的；
+- 时间写法：`2026-12-10 02:00[:00]`、`2026-12-10`（当天零点）、
+  `2026-12-10T02:00:00+08:00`、或相对时间码 `3h` / `1d`。朴素时间按**服务器时区**解释，
+  命令输出会带上解析后的时间与偏移。
+
 也可以走 HTTP（需要 `admin.token` / `SATAPI_ADMIN_TOKEN`）：
 
 ```bash
@@ -1447,6 +1475,8 @@ consent.required = false  → 宽松模式：不阻断，只在响应里标注
 | 容器 unhealthy | `docker logs cap` | Redis 连不上（`network_mode: host` 是否还在）、或 `REDIS_URL` 指错库 |
 | cron 报 warmup FAILED | `logs/warmup.log` | 注意：**预热结论已与线上一致**，若仍报 FAIL 是真失败 |
 | 安全头出现多份 | `curl -sI` 数 `x-content-type-options` 的份数 | 面板重新保存了「安全」设置，需重新注释 vhost 三行 |
+| 每条 PHP 命令前都有 `Module "mbstring" is already loaded in Unknown on line 0` | `grep -n 'mbstring.so' /www/server/php/84/etc/php.ini /www/server/php/84/etc/php-cli.ini` | 这台 PHP 的 mbstring 是**编译进二进制**的（configure `--enable-mbstring`），ini 里再 `extension=` 那个 `.so` 就是重复加载。2026-12-09 已注释掉两处（备份 `php.ini.bak.20261209-225149` / `php-cli.ini.bak.20261209-225149`），CLI 与 FPM 都不再输出；面板升级 PHP 若覆盖 ini，会再出现 |
+| 预定维护到点没生效 | `GET /v1/maintenance` 看 `scheduled`/`starts_at` | 读状态时才生效：到点后第一个请求会看到它。若 `starts_at` 与预期差 8 小时，是时间按 UTC 写的——朴素时间按服务器时区（`date`）解释，ISO 带偏移/Z 则按字面 |
 
 ### 安全头单点归属（**改之前先读这段**）
 

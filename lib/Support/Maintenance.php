@@ -82,6 +82,26 @@ final class Maintenance
      */
     public static function status($id)
     {
+        $resolved = self::resolve($id);
+        if ($resolved === null || !$resolved['active']) {
+            return null;
+        }
+
+        return $resolved;
+    }
+
+    /**
+     * One state, with the schedule applied at the moment of reading.
+     *
+     * A window has an optional start. Before it, the endpoint is NOT in
+     * maintenance — traffic flows — but the state still exists so the operator can
+     * see what is coming. After the end it is deleted, by whichever read notices
+     * first. There is no daemon to forget to run.
+     *
+     * @return array{message:string,source:string,start_at:int,until:int,active:bool,scheduled:bool,starts_in:int,remaining:int}|null
+     */
+    private static function resolve($id)
+    {
         if (self::$cache === null) {
             self::$cache = array();
         }
@@ -89,13 +109,14 @@ final class Maintenance
             return self::$cache[$id];
         }
 
+        $now = time();
         $state = self::read($id);
 
-        // The window is over. Deleting both copies here -- rather than hoping the
-        // next writer does it -- is what makes the end exact and stable: without
-        // this, the file copy outlived the Redis TTL and kept the endpoint in
-        // maintenance forever (measured 2026-12-09).
-        if ($state !== null && $state['until'] > 0 && $state['until'] <= time()) {
+        if ($state !== null && $state['until'] > 0 && $state['until'] <= $now) {
+            // The window is over. Deleting both copies here -- rather than hoping
+            // the next writer does it -- is what makes the end exact and stable:
+            // without this, the file copy outlived the Redis TTL and kept the
+            // endpoint in maintenance forever (measured 2026-12-09).
             self::purge($id);
             $state = null;
         }
@@ -104,7 +125,11 @@ final class Maintenance
             if ($state['message'] === '') {
                 $state['message'] = self::defaultMessage($id);
             }
-            $state['remaining'] = $state['until'] > 0 ? max(0, $state['until'] - time()) : 0;
+            $scheduled = $state['start_at'] > $now;
+            $state['active'] = !$scheduled;
+            $state['scheduled'] = $scheduled;
+            $state['starts_in'] = $scheduled ? $state['start_at'] - $now : 0;
+            $state['remaining'] = $state['until'] > 0 ? max(0, $state['until'] - $now) : 0;
         }
 
         self::$cache[$id] = $state;
@@ -134,8 +159,9 @@ final class Maintenance
                         // not strand a window that is already running.
                         $ttl = (int) $redis->ttl('maintenance:' . $id);
                         $state = array(
-                            'message' => $value,
-                            'until'   => $ttl > 0 ? time() + $ttl : 0,
+                            'message'  => $value,
+                            'start_at' => 0,
+                            'until'    => $ttl > 0 ? time() + $ttl : 0,
                         );
                     }
                     $state['source'] = 'redis';
@@ -155,7 +181,7 @@ final class Maintenance
                 if ($state === null) {
                     // Legacy file flag: no deadline was ever stored, so it cannot
                     // expire on its own. Re-setting the switch gives it one.
-                    $state = array('message' => $raw, 'until' => 0);
+                    $state = array('message' => $raw, 'start_at' => 0, 'until' => 0);
                 }
                 $state['source'] = 'file';
 
@@ -168,7 +194,7 @@ final class Maintenance
 
     /**
      * @param string $raw
-     * @return array{message:string,until:int}|null null for the legacy plain-text shape
+     * @return array{message:string,start_at:int,until:int}|null null for the legacy plain-text shape
      */
     private static function decode($raw)
     {
@@ -177,8 +203,14 @@ final class Maintenance
             return null;
         }
 
+        // v1 states have no start_at: they started when they were written.
+        $startAt = isset($data['start_at'])
+            ? (int) $data['start_at']
+            : (isset($data['set_at']) ? (int) $data['set_at'] : 0);
+
         return array(
             'message' => isset($data['message']) ? (string) $data['message'] : '',
+            'start_at' => max(0, $startAt),
             'until'   => max(0, (int) $data['until']),
         );
     }
@@ -230,7 +262,12 @@ final class Maintenance
         Logger::info('maintenance_block', array('endpoint' => $id));
 
         if ($request->isBrowser() && !$request->wantsJson(false)) {
-            Response::raw(self::html($status['message'], $id, $retry), 'text/html; charset=utf-8', 503, $headers);
+            Response::raw(
+                self::html($status['message'], $id, $retry, (int) $status['until']),
+                'text/html; charset=utf-8',
+                503,
+                $headers
+            );
 
             return;
         }
@@ -257,18 +294,22 @@ final class Maintenance
     public static function all()
     {
         $out = array();
-        $now = time();
         foreach (self::ENDPOINTS as $id) {
-            $status = self::status($id);
+            $resolved = self::resolve($id);
+            $active = $resolved !== null && $resolved['active'];
+            $scheduled = $resolved !== null && $resolved['scheduled'];
             $out[$id] = array(
                 'endpoint' => $id,
-                'enabled'  => $status !== null,
-                'message'  => $status !== null ? $status['message'] : '',
-                'source'   => $status !== null ? $status['source'] : '',
+                'enabled'  => $active,
+                'scheduled' => $scheduled,
+                'message'  => $resolved !== null ? $resolved['message'] : '',
+                'source'   => $resolved !== null ? $resolved['source'] : '',
                 // A countdown the caller can trust: `until` is the stored epoch,
                 // not "now + ttl" recomputed on every read.
-                'until'             => $status !== null && $status['until'] > 0 ? gmdate('Y-m-d\TH:i:s\Z', $status['until']) : null,
-                'remaining_seconds' => $status !== null && $status['until'] > 0 ? max(0, $status['until'] - $now) : null,
+                'until'             => $resolved !== null && $resolved['until'] > 0 ? gmdate('Y-m-d\TH:i:s\Z', $resolved['until']) : null,
+                'remaining_seconds' => $resolved !== null && $resolved['until'] > 0 ? $resolved['remaining'] : null,
+                'starts_at'         => $scheduled ? gmdate('Y-m-d\TH:i:s\Z', $resolved['start_at']) : null,
+                'starts_in_seconds' => $scheduled ? $resolved['starts_in'] : null,
             );
         }
 
@@ -279,10 +320,11 @@ final class Maintenance
      * @param string $id
      * @param bool   $enabled
      * @param string $message
-     * @param int    $ttl
+     * @param int    $ttl      seconds; 0 means "no end" (long-term maintenance)
+     * @param int    $startAt  epoch; 0 or past means "start now"
      * @return bool
      */
-    public static function set($id, $enabled, $message = '', $ttl = 3600)
+    public static function set($id, $enabled, $message = '', $ttl = 3600, $startAt = 0)
     {
         if (!self::isKnown($id)) {
             return false;
@@ -300,18 +342,30 @@ final class Maintenance
             return $ok;
         }
 
-        // The floor is one second (short windows are how the countdown is tested
-        // and how an operator parks an endpoint for a single probe); the ceiling
-        // is Duration's ten years. Callers validate and raise a readable error;
-        // this clamp only keeps a bad number out of the store.
-        $ttl = max(1, min(Duration::MAX_SECONDS, (int) $ttl));
         $now = time();
-        $until = $now + $ttl;
+
+        // A start in the past (or none) begins immediately; a future start is kept,
+        // and the endpoint keeps serving until the clock reaches it.
+        $startAt = (int) $startAt;
+        if ($startAt <= 0 || $startAt < $now) {
+            $startAt = $now;
+        }
+
+        // ttl 0 is a deliberate "long-term": no end, so the state never expires.
+        // Otherwise the floor is one second and the ceiling is ten years; callers
+        // validate and raise a readable error, this clamp only protects the store.
+        $ttl = max(0, (int) $ttl);
+        if ($ttl > 0) {
+            $ttl = max(1, min(Duration::MAX_SECONDS, $ttl));
+        }
+        $until = $ttl > 0 ? $startAt + $ttl : 0;
+
         $payload = json_encode(
             array(
                 'v'       => self::STATE_VERSION,
                 'message' => $message,
                 'set_at'  => $now,
+                'start_at' => $startAt,
                 'until'   => $until,
                 'ttl'     => $ttl,
             ),
@@ -325,9 +379,13 @@ final class Maintenance
         $redis = Store::redisClient();
         if ($redis !== false) {
             try {
-                // The key's TTL matches the window, so Redis forgets the state at
-                // the same second the stored `until` says it ends.
-                $ok = (bool) $redis->setex('maintenance:' . $id, $ttl, $payload);
+                // A window with an end carries a key TTL that lands on that end
+                // (counted from now, because the key may be written before the
+                // start). A long-term window must NOT expire, so it is a plain
+                // set; the file copy carries the same state either way.
+                $ok = $until > 0
+                    ? (bool) $redis->setex('maintenance:' . $id, max(1, $until - $now), $payload)
+                    : (bool) $redis->set('maintenance:' . $id, $payload);
             } catch (\Throwable $e) {
                 Logger::warning('maintenance_redis_write_failed', array('error' => $e->getMessage()));
                 $ok = false;
@@ -340,7 +398,13 @@ final class Maintenance
         }
 
         self::$cache = null;
-        Logger::info('maintenance_set', array('endpoint' => $id, 'enabled' => true, 'ttl' => $ttl, 'until' => $until));
+        Logger::info('maintenance_set', array(
+            'endpoint' => $id,
+            'enabled'  => true,
+            'ttl'      => $ttl,
+            'start_at' => $startAt,
+            'until'    => $until,
+        ));
 
         return true;
     }
@@ -363,7 +427,25 @@ final class Maintenance
     /**
      * Self-contained maintenance page (no CDN, respects prefers-color-scheme).
      */
-    public static function html($message, $id, $retryAfter = 120)
+    /**
+     * The page a browser gets instead of the endpoint.
+     *
+     * It follows the site's own language -- paper, ink, one hairline, one accent,
+     * square corners -- rather than the rounded card it used to be. A visitor who
+     * lands here is still on this site, and the maintenance page should not be the
+     * one screen that looks like a different product.
+     *
+     * Everything is inline: no stylesheet, font or image request, because whatever
+     * took the endpoint down may be the same thing that serves assets. The mark is
+     * an inline SVG for the same reason.
+     *
+     * @param string $message
+     * @param string $id
+     * @param int    $retryAfter seconds
+     * @param int    $until      epoch of the end, 0 when the window has none
+     * @return string
+     */
+    public static function html($message, $id, $retryAfter = 120, $until = 0)
     {
         $safeMessage = nl2br(htmlspecialchars($message, ENT_QUOTES, 'UTF-8'));
         $safeId = htmlspecialchars($id, ENT_QUOTES, 'UTF-8');
@@ -371,7 +453,14 @@ final class Maintenance
         $docs = htmlspecialchars((string) Config::get('service.docs', '/docs.html'), ENT_QUOTES, 'UTF-8');
         $contact = htmlspecialchars((string) Config::get('service.contact', ''), ENT_QUOTES, 'UTF-8');
         $contactHtml = $contact !== '' ? ' &middot; <a href="' . $contact . '" rel="noopener">Contact</a>' : '';
-        $retry = (int) $retryAfter;
+        $retry = max(1, (int) $retryAfter);
+        $untilValue = $until > 0 ? gmdate('Y-m-d H:i:s', (int) $until) . ' UTC' : '';
+        $endLine = $untilValue !== ''
+            ? '<dt>Ends</dt><dd>' . htmlspecialchars($untilValue, ENT_QUOTES, 'UTF-8') . '</dd>'
+            : '<dt>Ends</dt><dd>Not scheduled <span class="muted">— this is a long-term window</span></dd>';
+        // Relative on purpose: the same page is served from all three hostnames,
+        // and a configured absolute URL would send two thirds of them elsewhere.
+        $statusUrl = '/v1/status';
 
         return <<<HTML
 <!DOCTYPE html>
@@ -380,42 +469,80 @@ final class Maintenance
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="color-scheme" content="light">
 <title>503 - Scheduled maintenance | AzureOpenAPI for Satellite</title>
 <style>
-:root{color-scheme:light dark;--bg:#f6f7f9;--fg:#111827;--muted:#6b7280;--card:#ffffff;--line:#e5e7eb;--accent:#0891b2}
-@media (prefers-color-scheme:dark){:root{--bg:#0b1120;--fg:#e5e7eb;--muted:#9ca3af;--card:#111827;--line:#1f2937;--accent:#22d3ee}}
+:root{--paper:#f2f5f7;--ink:#101619;--ink-2:#59656e;--ink-3:#86929a;--rule:#dbe3e8;
+ --brand:#006e7d;--panel:#eef2f4;--mono:ui-monospace,SFMono-Regular,"Cascadia Mono",Consolas,monospace}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--fg);
- font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans SC","Microsoft YaHei",sans-serif;padding:24px}
-.card{max-width:640px;width:100%;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:32px;
- box-shadow:0 10px 30px rgba(2,6,23,.08)}
-.badge{display:inline-flex;align-items:center;gap:8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;
- color:var(--accent);border:1px solid currentColor;border-radius:999px;padding:4px 10px;font-weight:600}
-h1{font-size:1.6rem;margin:18px 0 8px}
-p{margin:0 0 14px}
-.msg{background:color-mix(in srgb, var(--accent) 10%, transparent);border-left:3px solid var(--accent);
- border-radius:8px;padding:14px 16px;color:var(--fg)}
-dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:18px 0 0;font-size:.92rem;color:var(--muted)}
-dt{font-weight:600;color:var(--fg)}
-code{background:color-mix(in srgb, var(--fg) 8%, transparent);padding:2px 6px;border-radius:6px;font-size:.9em}
-footer{margin-top:22px;padding-top:16px;border-top:1px solid var(--line);font-size:.88rem;color:var(--muted);
- display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}
-a{color:var(--accent)}
+html,body{margin:0;background:var(--paper);color:var(--ink)}
+body{font:15px/1.7 -apple-system,"Segoe UI",Roboto,"Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+ -webkit-font-smoothing:antialiased;padding:0 24px}
+main{max-width:720px;margin:0 auto;padding:40px 0 64px}
+a{color:var(--brand);text-decoration-thickness:1px;text-underline-offset:2px}
+a:hover{color:var(--ink)}
+.bar{display:flex;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid var(--rule)}
+.mark{width:34px;height:34px;flex:none}
+.brand{font-weight:600;letter-spacing:-.01em}
+.brand small{display:block;font-weight:400;color:var(--ink-2);font-size:12.5px;letter-spacing:.02em}
+.code{display:flex;align-items:baseline;gap:16px;margin:30px 0 6px}
+.code b{font-family:var(--mono);font-size:38px;font-weight:600;letter-spacing:-.02em;line-height:1}
+.code span{font-size:12.5px;letter-spacing:.1em;color:var(--ink-3)}
+h1{margin:0 0 4px;font-size:22px;line-height:1.3;font-weight:600;letter-spacing:-.01em}
+.lead{margin:0 0 26px;color:var(--ink-2)}
+.msg{margin:0 0 26px;padding:14px 18px;background:var(--panel);border-left:2px solid var(--brand)}
+.msg p{margin:0}
+dl{display:grid;grid-template-columns:112px minmax(0,1fr);margin:0 0 28px;border-top:1px solid var(--rule)}
+dt,dd{margin:0;padding:9px 0;border-bottom:1px solid var(--rule)}
+dt{color:var(--ink-2);font-size:13.5px}
+dd{font-family:var(--mono);font-size:13.5px;overflow-wrap:anywhere}
+dd.plain{font-family:inherit}
+.muted{color:var(--ink-3)}
+.actions{display:flex;flex-wrap:wrap;gap:10px}
+.actions a{display:inline-block;padding:9px 16px;border:1px solid var(--rule);background:#fff;
+ color:var(--ink);text-decoration:none;font-size:13.5px}
+.actions a:hover{border-color:var(--brand);color:var(--brand)}
+.actions a.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.actions a.primary:hover{background:#005762;border-color:#005762;color:#fff}
+footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--rule);
+ display:flex;flex-wrap:wrap;gap:8px 24px;font-size:12.5px;color:var(--ink-3)}
+@media (max-width:520px){dl{grid-template-columns:1fr}dt{padding-bottom:0;border-bottom:0}
+ main{padding-top:28px}.code b{font-size:32px}}
 </style>
 </head>
 <body>
-<main class="card" role="main">
-  <span class="badge">503 &middot; Service Unavailable</span>
+<main role="main">
+  <div class="bar">
+    <svg class="mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+      <path d="M6 16 12 6h30l6 10v22l-6 10H12l-6-10Z" fill="#006e7d"></path>
+      <path d="M15 33c6-1 9-5 12-10" fill="none" stroke="#f2f5f7" stroke-width="4.4" stroke-linecap="round"></path>
+      <circle cx="31" cy="16" r="5" fill="#7b3ff2"></circle>
+    </svg>
+    <div class="brand">AzureOpenAPI for Satellite<small>Satellite orbit and metadata API</small></div>
+  </div>
+
+  <div class="code"><b>503</b><span>SERVICE UNAVAILABLE</span></div>
   <h1>Endpoint under maintenance</h1>
-  <div class="msg">{$safeMessage}</div>
+  <p class="lead">This route is temporarily paused by the operator. Clients that retry after the interval below will find it again.</p>
+
+  <div class="msg"><p>{$safeMessage}</p></div>
+
   <dl>
-    <dt>Endpoint</dt><dd><code>{$safeId}</code></dd>
-    <dt>Retry after</dt><dd>{$retry} seconds</dd>
-    <dt>Status page</dt><dd><a href="{$home}/v1/status">{$home}/v1/status</a></dd>
+    <dt>Endpoint</dt><dd>{$safeId}</dd>
+    <dt>Retry after</dt><dd>{$retry}s</dd>
+    {$endLine}
+    <dt>Status</dt><dd class="plain"><a href="{$statusUrl}">{$statusUrl}</a></dd>
   </dl>
+
+  <div class="actions">
+    <a class="primary" href="/">Back to the site</a>
+    <a href="{$docs}">API docs</a>
+    <a href="/openapi.yaml">OpenAPI</a>
+  </div>
+
   <footer>
-    <span>AzureOpenAPI for Satellite &middot; CelesTrak / AMSAT / SatNOGS</span>
-    <span><a href="{$docs}">API docs</a>{$contactHtml}</span>
+    <span>HTTP 503 &middot; Retry-After: {$retry}</span>
+    <span><a href="{$home}">{$home}</a>{$contactHtml}</span>
   </footer>
 </main>
 </body>

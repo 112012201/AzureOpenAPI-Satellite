@@ -860,6 +860,11 @@ paths:
         document carrying `endpoint`, `retry_after` and `until`. Each state also
         publishes `until` and `remaining_seconds`, so a client can count down
         without recomputing the window; it ends by itself at that instant.
+
+        A window can be scheduled ahead of time (the CLI's `--pre`): it appears
+        here with `scheduled: true`, `starts_at` and `starts_in_seconds`, while
+        `enabled` stays false and traffic is not affected until the start. A window
+        with no `until` is a long-term one and stays until an operator clears it.
       tags:
       - System
       x-endpoint-id: health
@@ -3194,6 +3199,23 @@ components:
           - 'null'
           description: Countdown in seconds to `until`, computed at read time; null when no window is active.
           example: 1800
+        scheduled:
+          type: boolean
+          description: 'A window exists but has not started yet. `enabled` stays false and the endpoint keeps
+            serving until the clock reaches `starts_at`.'
+          example: false
+        starts_at:
+          type:
+          - string
+          - 'null'
+          description: Start of a scheduled window, RFC 3339 UTC; null when the state is not scheduled.
+          example: '2026-12-10T02:00:00Z'
+        starts_in_seconds:
+          type:
+          - integer
+          - 'null'
+          description: Countdown in seconds to `starts_at`; null when the state is not scheduled.
+          example: 10800
     MaintenanceMap:
       type: object
       description: Maintenance states keyed by endpoint id.

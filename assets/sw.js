@@ -64,7 +64,7 @@
 /* Bump when the loading screen or the interception rules change. The browser
    re-fetches this file on navigation, but an installed worker keeps running until
    the new one activates; skipWaiting() below makes that immediate. */
-const VERSION = 'satapi-preanswer-2';
+const VERSION = 'satapi-preanswer-3';
 
 /* Paths whose navigation is pre-answered. Explicit, not a heuristic: a worker that
    guesses can swallow a page it has no business rendering. */
@@ -146,66 +146,68 @@ function loaderPage(origin, pathAndQuery) {
 <meta name="robots" content="noindex">
 <title>${t.loading}</title>
 <style>
-  :root { color-scheme: dark; }
+  :root { color-scheme: light; --mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, monospace; }
   * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; }
+  html, body { margin: 0; background: #f2f5f7; color: #101619; }
   body {
-    background: #0b0f14;
-    color: #e6edf3;
-    font: 15px/1.6 -apple-system, "Segoe UI", "Noto Sans SC", "Noto Sans TC", system-ui, sans-serif;
-    display: flex; flex-direction: column;
-    align-items: center; justify-content: center;
-    padding: 24px; gap: 18px;
+    font: 15px/1.7 -apple-system, "Segoe UI", Roboto, "Noto Sans SC", "Noto Sans TC", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased; padding: 0 20px;
   }
-  .wrap { width: 100%; max-width: 780px; }
-  .head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
-  .dot {
-    width: 10px; height: 10px; border-radius: 50%;
-    background: #58a6ff; flex: 0 0 auto;
-    animation: pulse 1.1s ease-in-out infinite;
+  .wrap { max-width: 780px; margin: 0 auto; padding: 34px 0 64px; }
+  .top { display: flex; align-items: center; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid #dbe3e8; }
+  .mark { width: 30px; height: 30px; flex: none; }
+  .brand { font-weight: 600; letter-spacing: -.01em; }
+  .brand small { display: block; font-weight: 400; color: #59656e; font-size: 12px; letter-spacing: .02em; }
+  .path {
+    margin-left: auto; font-family: var(--mono); font-size: 12.5px; color: #59656e;
+    text-align: right; overflow-wrap: anywhere; max-width: 55%;
   }
-  @keyframes pulse { 0%,100% { opacity: .25; transform: scale(.85); } 50% { opacity: 1; transform: scale(1); } }
-  .title { font-size: 17px; font-weight: 600; margin: 0; }
-  .hint { color: #8b949e; font-size: 13px; margin: 2px 0 0; }
-  .bar { height: 3px; border-radius: 3px; background: #161b22; overflow: hidden; margin: 4px 0 0; }
-  .bar > i {
-    display: block; height: 100%; width: 40%;
-    background: linear-gradient(90deg, transparent, #58a6ff, transparent);
-    animation: slide 1.25s linear infinite;
-  }
-  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(350%); } }
-  .meta { margin-top: 16px; color: #8b949e; font-size: 12.5px; display: grid; gap: 4px; }
-  .meta b { color: #c9d1d9; font-weight: 600; }
+  .head { margin: 26px 0 0; }
+  .title { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+  .hint { margin: 3px 0 0; color: #59656e; font-size: 13.5px; }
+  .track { margin: 16px 0 0; height: 2px; background: #dbe3e8; overflow: hidden; }
+  .track > i { display: block; height: 100%; width: 32%; background: #006e7d; animation: sweep 1.15s ease-in-out infinite; }
+  @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+  @media (prefers-reduced-motion: reduce) { .track > i { animation: none; width: 100%; opacity: .45; } }
+  .meta { margin: 22px 0 0; border-top: 1px solid #dbe3e8; }
+  .meta > div { padding: 9px 0; border-bottom: 1px solid #dbe3e8; font-size: 13px; overflow-wrap: anywhere; }
+  .meta > div:first-child { font-family: var(--mono); font-size: 12.5px; }
   pre {
-    margin: 16px 0 0; padding: 16px; max-height: 62vh; overflow: auto;
-    background: #11161d; border: 1px solid #21262d; border-radius: 10px;
-    font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; word-break: break-word;
-    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    margin: 20px 0 0; padding: 14px 16px; max-height: 58vh; overflow: auto;
+    background: #eef2f4; border-left: 2px solid #006e7d;
+    font-family: var(--mono); font-size: 12.5px; line-height: 1.55;
+    white-space: pre-wrap; word-break: break-word;
   }
-  .actions { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .actions { margin-top: 22px; display: flex; gap: 10px; flex-wrap: wrap; }
   button, a.btn {
-    font: inherit; font-size: 13.5px; padding: 8px 14px; border-radius: 8px;
-    border: 1px solid #30363d; background: #21262d; color: #e6edf3;
-    cursor: pointer; text-decoration: none;
+    font: inherit; font-size: 13.5px; padding: 9px 16px; border: 1px solid #dbe3e8;
+    background: #fff; color: #101619; cursor: pointer; text-decoration: none;
   }
-  button:hover, a.btn:hover { background: #30363d; }
-  .err { color: #f85149; }
+  button:hover, a.btn:hover { border-color: #006e7d; color: #006e7d; }
+  .err { color: #8c2f2f; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="head">
-    <span class="dot" aria-hidden="true"></span>
-    <div>
-      <p class="title" id="title">${t.loading}</p>
-      <p class="hint" id="hint">${t.hint}</p>
-    </div>
+  <div class="top">
+    <svg class="mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+      <path d="M6 16 12 6h30l6 10v22l-6 10H12l-6-10Z" fill="#006e7d"></path>
+      <path d="M15 33c6-1 9-5 12-10" fill="none" stroke="#f2f5f7" stroke-width="4.4" stroke-linecap="round"></path>
+      <circle cx="31" cy="16" r="5" fill="#7b3ff2"></circle>
+    </svg>
+    <div class="brand">AzureOpenAPI for Satellite<small>Satellite orbit and metadata API</small></div>
+    <code class="path" id="path"></code>
   </div>
-  <div class="bar" id="bar"><i></i></div>
+
+  <div class="head">
+    <p class="title" id="title">${t.loading}</p>
+    <p class="hint" id="hint">${t.hint}</p>
+  </div>
+  <div class="track" id="bar"><i></i></div>
 
   <div class="meta" id="meta" hidden>
-    <div><b id="m-endpoint"></b></div>
+    <div id="m-endpoint"></div>
     <div id="m-edge"></div>
     <div id="m-origin"></div>
     <div id="m-status"></div>
@@ -218,10 +220,13 @@ function loaderPage(origin, pathAndQuery) {
     <a class="btn" href="/">${t.back}</a>
   </div>
 </div>
+
 <script>
 (function () {
   var boot = ${boot};
   var t = boot.t;
+  var pathEl = document.getElementById('path');
+  if (pathEl) { pathEl.textContent = boot.path; }
   var el = function (id) { return document.getElementById(id); };
   var started = Date.now();
   var attempts = 0;

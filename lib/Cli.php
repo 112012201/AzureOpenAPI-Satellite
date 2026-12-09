@@ -76,7 +76,14 @@ final class Cli
     private static function parseOptions(array $args)
     {
         $options = array('targets' => array());
-        foreach ($args as $arg) {
+        // Options that take a value also accept "--opt value": "--pre 2026-12-10 02:00"
+        // is the form an operator types, and the first word of it looks like a
+        // positional argument to a parser that only understands "=".
+        $valueOptions = array('pre', 'ttl', 'message', 'enable', 'disable', 'source', 'target', 'targets');
+        $args = array_values($args);
+        $total = count($args);
+        for ($i = 0; $i < $total; $i++) {
+            $arg = $args[$i];
             if (strpos($arg, '--') !== 0) {
                 continue;
             }
@@ -84,6 +91,8 @@ final class Cli
             $value = true;
             if (strpos($arg, '=') !== false) {
                 list($arg, $value) = explode('=', $arg, 2);
+            } elseif (in_array($arg, $valueOptions, true) && $i + 1 < $total && strpos($args[$i + 1], '--') !== 0) {
+                $value = $args[++$i];
             }
             if ($arg === 'target' || $arg === 'targets') {
                 foreach (explode(',', (string) $value) as $target) {
@@ -396,6 +405,16 @@ final class Cli
 
     private static function maintenance(array $options)
     {
+        $preRaw = null;
+        if (array_key_exists('pre', $options)) {
+            if (!is_string($options['pre']) || trim($options['pre']) === '') {
+                self::log('FAIL: --pre needs a start time, e.g. --pre="2026-12-10 02:00" or --pre=3h');
+
+                return 2;
+            }
+            $preRaw = trim($options['pre']);
+        }
+
         $endpoint = null;
         $enabled = null;
         if (isset($options['enable'])) {
@@ -406,9 +425,39 @@ final class Cli
             $enabled = false;
         }
 
+        $startAt = 0;
+        if ($preRaw !== null) {
+            if ($enabled === false) {
+                self::log('FAIL: --pre cannot be combined with --disable.');
+
+                return 2;
+            }
+            $enabled = true;
+            // No endpoint parameter means "every endpoint"; the operator asked for
+            // the site to go into maintenance, not for one route to wait.
+            if ($endpoint === null) {
+                $endpoint = 'all';
+            }
+            try {
+                $startAt = Duration::parseInstant($preRaw);
+            } catch (\InvalidArgumentException $e) {
+                self::log('FAIL: ' . $e->getMessage());
+
+                return 2;
+            }
+            if ($startAt <= time()) {
+                self::log('FAIL: the start time ' . Duration::formatInstant($startAt)
+                    . ' is not in the future (server time ' . Duration::formatInstant(time()) . ').');
+
+                return 2;
+            }
+        }
+
         if ($endpoint === null || $enabled === null) {
             self::log('usage: php index.php maintenance --enable=<endpoint>|--disable=<endpoint> [--message=...] [--ttl=1h]');
-            self::log('--ttl: 1y 1mo 1w 1d 1h 1min 1s, composites like 1y1mo1w1h1min1s, or plain seconds');
+            self::log('       php index.php maintenance --pre=<time> [--enable=<endpoint>|--enable=all] [--message=...] [--ttl=...]');
+            self::log('--ttl: 1y 1mo 1w 1d 1h 1min 1s, composites like 1y1mo1w1h1min1s, or plain seconds; omit for long-term with --pre');
+            self::log('--pre: server time ("2026-12-10 02:00", ISO 8601 with offset) or a code such as 3h');
             self::log('endpoints: all, ' . implode(', ', Maintenance::ENDPOINTS));
 
             return 2;
@@ -432,31 +481,66 @@ final class Cli
         $message = isset($options['message']) ? (string) $options['message'] : '';
 
         $ttl = 3600;
+        $longTerm = false;
         if ($enabled) {
-            $rawTtl = isset($options['ttl']) && $options['ttl'] !== true ? (string) $options['ttl'] : '1h';
-            try {
-                $ttl = Duration::parse($rawTtl, static function ($count) {
-                    return self::askMinuteOrMonth($count);
-                });
-            } catch (\InvalidArgumentException $e) {
-                self::log('FAIL: ' . $e->getMessage());
+            if ($preRaw !== null && !isset($options['ttl'])) {
+                // A scheduled window with no TTL is a long-term one: it starts at
+                // the clock time and stays until someone disables it.
+                $ttl = 0;
+                $longTerm = true;
+            } else {
+                $rawTtl = isset($options['ttl']) && $options['ttl'] !== true ? (string) $options['ttl'] : '1h';
+                try {
+                    $ttl = Duration::parse($rawTtl, static function ($count) {
+                        return self::askMinuteOrMonth($count);
+                    });
+                } catch (\InvalidArgumentException $e) {
+                    self::log('FAIL: ' . $e->getMessage());
 
-                return 2;
+                    return 2;
+                }
             }
         }
 
-        $until = time() + $ttl;
+        // Refuse to schedule over a window that is already running: the operator
+        // would otherwise silently replace a live outage page with a future one.
+        if ($preRaw !== null) {
+            foreach ($targets as $target) {
+                $current = Maintenance::status($target);
+                if ($current !== null) {
+                    self::log('FAIL: ' . $target . ' is in maintenance already'
+                        . ($current['until'] > 0 ? ' until ' . gmdate('Y-m-d\TH:i:s\Z', $current['until']) : ' (no end)')
+                        . '. Disable it first (--disable=' . $target . ').');
+
+                    return 2;
+                }
+            }
+        }
+
+        $base = $startAt > 0 ? $startAt : time();
+        $until = $ttl > 0 ? $base + $ttl : 0;
 
         $failed = 0;
         foreach ($targets as $target) {
-            $ok = Maintenance::set($target, $enabled, $message, $ttl);
+            $ok = Maintenance::set($target, $enabled, $message, $ttl, $startAt);
             if (!$ok) {
                 $failed++;
             }
-            $detail = $enabled
-                ? ' until=' . gmdate('Y-m-d\TH:i:s\Z', $until) . ' (in ' . Duration::format($ttl) . ')'
-                : '';
-            self::log(($ok ? 'ok  ' : 'FAIL') . ': ' . $target . ' maintenance=' . ($enabled ? 'on' : 'off') . $detail);
+            if (!$enabled) {
+                self::log(($ok ? 'ok  ' : 'FAIL') . ': ' . $target . ' maintenance=off');
+                continue;
+            }
+            if ($startAt > 0 && $startAt > time()) {
+                $detail = ' starts=' . Duration::formatInstant($startAt)
+                    . ' (in ' . Duration::format($startAt - time()) . ')'
+                    . ($longTerm ? ' until=long-term (no end)' : ' until=' . Duration::formatInstant($until));
+                self::log(($ok ? 'scheduled' : 'FAIL') . ': ' . $target . $detail);
+                continue;
+            }
+            $detail = $longTerm || $ttl <= 0
+                ? ' until=long-term (no end)'
+                : ' until=' . Duration::formatInstant($until) . ' (in ' . Duration::format($ttl) . ')';
+            self::log(($ok ? 'ok  ' : 'FAIL') . ': ' . $target . ' maintenance=on' . $detail);
         }
 
         if (count($targets) > 1) {

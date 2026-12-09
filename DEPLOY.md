@@ -558,6 +558,8 @@ cd /www/wwwroot/satellite.api.authskin.xyz
 php index.php maintenance --enable=oif_weather --message="计划升级，预计 30 分钟" --ttl=1800
 php index.php maintenance --disable=oif_weather
 php index.php maintenance --enable=all --ttl=600
+# 预定：到服务器时间才生效；不写端点 = 全部；不写 --ttl = 长期
+php index.php maintenance --pre="2026-12-10 02:00" --message="计划维护" --ttl=30min
 ```
 
 ### 14.2 HTTP API（需 `SATAPI_ADMIN_TOKEN`）

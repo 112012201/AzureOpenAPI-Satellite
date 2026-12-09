@@ -182,4 +182,130 @@ final class Duration
 
         return implode('', $parts);
     }
+
+    /**
+     * Parse a START instant for a scheduled window.
+     *
+     * Accepted:
+     *   - "2026-12-10 02:00[:00]", "2026-12-10", "2026/12/10 02:00"  (server timezone)
+     *   - ISO 8601 with an explicit offset or Z: "2026-12-10T02:00:00+08:00"
+     *   - a duration code meaning "that far from now": "3h", "1d", "1h30min"
+     *
+     * Naive input is read in the timezone PHP is configured with (the server's),
+     * which is what "服务器时间" means here; the CLI prints the resolved instant
+     * with its offset so the operator can see which clock it used.
+     *
+     * @param string   $text
+     * @param int|null $now  epoch used as "now" (tests pass a fixed value)
+     * @return int epoch
+     * @throws \InvalidArgumentException
+     */
+    public static function parseInstant($text, $now = null)
+    {
+        $raw = trim((string) $text);
+        if ($raw === '') {
+            throw new \InvalidArgumentException('A start time is required, e.g. "2026-12-10 02:00" or 3h.');
+        }
+
+        $now = $now === null ? time() : (int) $now;
+        $looksLikeDate = (bool) preg_match('#^\d{4}[-/]\d{1,2}[-/]\d{1,2}#', $raw);
+
+        // A duration code (has a unit letter) is "that far from now".
+        if (!$looksLikeDate && preg_match('/[a-z]/i', $raw) === 1) {
+            return $now + self::parse($raw);
+        }
+
+        $formats = array(
+            // The leading ! resets unspecified fields instead of inheriting "now",
+            // so "2026-12-10" is midnight, not midnight with the current clock time.
+            '!Y-m-d H:i:s',
+            '!Y-m-d H:i',
+            '!Y-m-d',
+            '!Y/m/d H:i:s',
+            '!Y/m/d H:i',
+            '!Y/m/d',
+            '!Y-m-d\TH:i:s',
+            '!Y-m-d\TH:i',
+        );
+
+        // An ISO 8601 instant that carries its own offset (or Z) means exactly that
+        // instant; reading it in the server's zone would move it by the offset.
+        if ($looksLikeDate && preg_match('/T.*(?:Z|[+-]\d{2}:?\d{2})$/', $raw) === 1) {
+            try {
+                return (new \DateTimeImmutable($raw))->getTimestamp();
+            } catch (\Throwable $e) {
+                // fall through to the format list for a readable error
+            }
+        }
+
+        $timezone = self::timezone();
+        foreach ($formats as $format) {
+            $parsed = \DateTimeImmutable::createFromFormat($format, $raw, $timezone);
+            if (!$parsed instanceof \DateTimeImmutable) {
+                continue;
+            }
+            $errors = \DateTimeImmutable::getLastErrors();
+            if (is_array($errors) && ($errors['warning_count'] > 0 || $errors['error_count'] > 0)) {
+                continue;
+            }
+
+            return $parsed->getTimestamp();
+        }
+
+        throw new \InvalidArgumentException(
+            'Cannot read "' . $raw . '" as a time. Use "2026-12-10 02:00", an ISO 8601 instant with an offset, or a code such as 3h.'
+        );
+    }
+
+    /**
+     * The clock the server's wall time shows, which is what "服务器时间" means.
+     *
+     * The application pins PHP to UTC (bootstrap.php) for API timestamps, so using
+     * PHP's default here would read "2026-12-10 02:00" as 02:00 UTC — eight hours
+     * away from the 02:00 the operator sees in `date`. The OS zone is read from
+     * /etc/timezone (Debian/Ubuntu) or the /etc/localtime symlink, and PHP's own
+     * default is the fallback.
+     *
+     * @return \DateTimeZone
+     */
+    public static function timezone()
+    {
+        static $zone = null;
+        if ($zone instanceof \DateTimeZone) {
+            return $zone;
+        }
+
+        $candidates = array();
+        $raw = @file_get_contents('/etc/timezone');
+        if (is_string($raw)) {
+            $candidates[] = trim($raw);
+        }
+        $link = @readlink('/etc/localtime');
+        if (is_string($link) && preg_match('#zoneinfo/(.+)$#', $link, $match) === 1) {
+            $candidates[] = $match[1];
+        }
+
+        $known = array_flip(\DateTimeZone::listIdentifiers());
+        foreach ($candidates as $name) {
+            if ($name !== '' && isset($known[$name])) {
+                $zone = new \DateTimeZone($name);
+
+                return $zone;
+            }
+        }
+
+        $zone = new \DateTimeZone(date_default_timezone_get());
+
+        return $zone;
+    }
+
+    /**
+     * Format an epoch in the server's wall-clock zone, with its offset.
+     */
+    public static function formatInstant($epoch)
+    {
+        $instant = (new \DateTimeImmutable('@' . (int) $epoch))->setTimezone(self::timezone());
+
+        return $instant->format('Y-m-d H:i:sP');
+    }
 }

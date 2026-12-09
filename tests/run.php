@@ -426,6 +426,14 @@ T::same(false, Maintenance::set('not_an_endpoint', true), 'unknown endpoints are
 T::truthy(strpos(Maintenance::html('Down for maintenance', 'oif_merge', 60), 'Down for maintenance') !== false, 'maintenance page renders the message');
 T::truthy(strpos(Maintenance::html('x', 'oif_merge', 60), 'jsdelivr') === false, 'maintenance page has no CDN dependency');
 
+// The 503 page follows the site's language (paper, hairline, square). It used to be
+// a rounded card with a pill badge -- the one screen that looked like another
+// product, and exactly the kit the status board was moved off.
+$maintPage = Maintenance::html('Planned work', 'oif_merge', 120, 0);
+T::truthy(strpos($maintPage, 'border-radius') === false, 'the maintenance page is square, not a rounded card');
+T::truthy(strpos($maintPage, 'long-term') !== false, 'a window with no end says so on the page');
+T::truthy(strpos(Maintenance::html('x', 'oif_merge', 60, 1796800000), gmdate('Y-m-d H:i', 1796800000)) !== false, 'a window with an end prints the deadline');
+
 // --- the window is an absolute deadline, and it ends by itself ----------------
 // The old state was "the message in Redis with a TTL, plus a file with no
 // deadline", so Redis expiring simply fell through to the file and the endpoint
@@ -485,6 +493,68 @@ T::throws(function () {
 T::throws(function () {
     Duration::parse('11y');
 }, 'a window longer than ten years is refused');
+
+// --- a window can be scheduled, and the clock starts it ----------------------
+// No daemon: a read applies the schedule. Before the start the endpoint serves;
+// at the start it is in maintenance; at start+ttl both copies are deleted.
+// A naive time is the wall clock the operator sees in `date`, not PHP's pinned UTC.
+$serverZone = Duration::timezone();
+T::same(
+    (new \DateTimeImmutable('2026-12-10 02:00:00', $serverZone))->getTimestamp(),
+    Duration::parseInstant('2026-12-10 02:00'),
+    'a naive start uses the server wall clock'
+);
+T::same(
+    (new \DateTimeImmutable('2026-12-10 00:00:00', $serverZone))->getTimestamp(),
+    Duration::parseInstant('2026-12-10'),
+    'a date alone means midnight, not the current clock time'
+);
+T::same(
+    (new \DateTimeImmutable('2026-12-10T02:00:00+08:00'))->getTimestamp(),
+    Duration::parseInstant('2026-12-10T02:00:00+08:00'),
+    'an ISO offset is honoured as written'
+);
+T::same(
+    (new \DateTimeImmutable('2026-12-10T02:00:00Z'))->getTimestamp(),
+    Duration::parseInstant('2026-12-10T02:00:00Z'),
+    'an ISO Z is UTC, not the server zone'
+);
+T::truthy((bool) preg_match('/[+-]\d{2}:\d{2}$/', Duration::formatInstant(1796800000)), 'a printed instant carries its offset');
+T::same(1000 + 10800, Duration::parseInstant('3h', 1000), 'a duration code is relative to now');
+T::throws(function () {
+    Duration::parseInstant('soon');
+}, 'an unreadable start time is refused');
+
+$scheduledFlag = $tmp . '/.maintenance_oif_satnogs';
+$start = time() + 2;
+Maintenance::set('oif_satnogs', true, 'scheduled window', 2, $start);
+Maintenance::forget();
+$all = Maintenance::all();
+T::truthy($all['oif_satnogs']['scheduled'] === true, 'a future window is reported as scheduled');
+T::same(false, $all['oif_satnogs']['enabled'], 'a scheduled window is not active yet');
+T::truthy($all['oif_satnogs']['starts_in_seconds'] >= 1 && $all['oif_satnogs']['starts_in_seconds'] <= 2, 'the countdown to the start is reported');
+T::truthy(is_file($scheduledFlag), 'the scheduled state is stored');
+T::same(null, Maintenance::status('oif_satnogs'), 'traffic is not blocked before the start');
+
+Maintenance::forget();
+sleep(3);
+$active = Maintenance::status('oif_satnogs');
+T::truthy($active !== null && $active['active'] === true, 'the window activates when the clock reaches the start');
+
+Maintenance::forget();
+sleep(2);
+T::same(null, Maintenance::status('oif_satnogs'), 'and ends at start + ttl');
+T::truthy(!is_file($scheduledFlag), 'the ended window leaves no flag file');
+
+// ttl 0 is a long-term window: it starts (now) and has no end.
+Maintenance::set('oif_satnogs', true, 'long term', 0);
+$longTerm = Maintenance::status('oif_satnogs');
+T::truthy($longTerm !== null && $longTerm['until'] === 0, 'ttl 0 is a long-term window with no end');
+$all = Maintenance::all();
+T::same(null, $all['oif_satnogs']['until'], 'the API reports no end for a long-term window');
+T::same(null, $all['oif_satnogs']['remaining_seconds'], 'and no countdown');
+Maintenance::set('oif_satnogs', false);
+T::truthy(!is_file($scheduledFlag), 'a long-term window can still be ended explicitly');
 
 T::group('Rate limiting');
 
@@ -1634,8 +1704,13 @@ $swSource = (string) @file_get_contents(Config::path('assets/sw.js'));
 T::truthy(strpos($swSource, 'adoptDocument') !== false, 'an HTML response replaces the loading document');
 T::truthy(strpos($swSource, "type.indexOf('html')") !== false, 'the decision comes from the response Content-Type, not from a path list');
 T::truthy(strpos($swSource, 'text/html, application/xhtml+xml') !== false, 'the pre-answer asks for HTML the way a browser does');
-T::truthy(strpos($swSource, "VERSION = 'satapi-preanswer-2'") !== false, 'the worker version is bumped so an installed worker updates');
+T::truthy(strpos($swSource, "VERSION = 'satapi-preanswer-3'") !== false, 'the worker version is bumped so an installed worker updates');
 T::truthy(strpos($swSource, "cache: 'no-store'") !== false, 'the pre-answer still never caches an API response');
+// The pre-answer page was a dark rounded card with a pill dot and a gradient bar.
+// It is now the same document language as the site: paper, hairline, square, and
+// the path the visitor typed is named instead of being left to the tab title.
+T::truthy(strpos($swSource, 'border-radius') === false, 'the pre-answer page is square, like the site');
+T::truthy(strpos($swSource, 'id="path"') !== false, 'the pre-answer page names the API path');
 // ---------------------------------------------------------------------------
 // The loading screen.
 //
