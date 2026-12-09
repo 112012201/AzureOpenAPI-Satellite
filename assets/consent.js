@@ -765,18 +765,14 @@
     // early, so the block swept over a readout that had not finished. The ending has to follow
     // the count, not race it.
     window.setTimeout(function () {
-  // Service Worker：复访时 HTML 与样式表从缓存直接出，遮罩在首帧就在。
-  // 失败静默——SW 只是加速，不是功能依赖。
   // 没有遮罩的页面（静态首页）立即解除守卫，别等 6 秒兜底。
   if (!document.querySelector('[data-boot]')) {
     document.documentElement.classList.add('is-booted');
   }
 
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function () {
-      navigator.serviceWorker.register('/sw.js').catch(function () {});
-    });
-  }
+  // 这里不再注册 Service Worker：只有一个 worker，由 assets/app.js 注册到
+  // /v1/sw，它同时负责启动屏缓存与 API 预应答。两个 worker 同 scope 注册会
+  // 互相顶掉（后注册的胜出），分开注册时只会有其中一个真的在跑。
 
       settleRoll(function () {
         // The count has arrived. Hold it, then cross.

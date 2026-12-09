@@ -1,6 +1,23 @@
 /* =============================================================================
-   AzureOpenAPI for Satellite -- ServiceWorker pre-answer.
+   AzureOpenAPI for Satellite -- the one ServiceWorker.
    =============================================================================
+
+   TWO JOBS, ONE SCRIPT
+   --------------------
+   This file used to be only the pre-answer. The shell cache lived in a second,
+   static /sw.js, and both registered at scope "/" -- so the later registration
+   replaced the earlier one and only one of the two jobs actually ran. Which one
+   survived depended on script order, which is the worst kind of bug: silent, and
+   different on a cold load than on a reload. The two are merged here, one script,
+   one registration (assets/app.js -> /v1/sw).
+
+     navigation to an API path   -> the loading screen (never cached)
+     navigation to a page        -> shell cache, stale-while-revalidate
+     /assets/*.css|js|woff2      -> shell cache (scripts network-first)
+     everything else             -> no handler, straight to the network
+
+   THE PRE-ANSWER
+   --------------
 
    WHAT THIS IS
    ------------
@@ -61,10 +78,16 @@
 
 'use strict';
 
-/* Bump when the loading screen or the interception rules change. The browser
-   re-fetches this file on navigation, but an installed worker keeps running until
-   the new one activates; skipWaiting() below makes that immediate. */
-const VERSION = 'satapi-preanswer-3';
+/* Bump when either job changes. The browser re-fetches this file on navigation,
+   but an installed worker keeps running until the new one activates; skipWaiting()
+   below makes that immediate. */
+const VERSION = 'satapi-sw-4';
+
+/* The shell cache: the pages and stylesheets a repeat visit can paint from before
+   the network answers. Named with its own version because an old cache with a
+   different strategy must never be silently reused; activate() deletes the rest. */
+const SHELL_CACHE = 'satapi-shell-v3';
+const SHELL = ['/', '/assets/tokens.css', '/assets/app.css', '/assets/md3.css', '/assets/metro.css'];
 
 /* Paths whose navigation is pre-answered. Explicit, not a heuristic: a worker that
    guesses can swallow a page it has no business rendering. */
@@ -144,6 +167,11 @@ function loaderPage(origin, pathAndQuery) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<link rel="icon" type="image/svg+xml" href="/assets/brand/satapi-mark.svg">
+<link rel="alternate icon" href="/favicon.ico" sizes="16x16 32x32 48x48" type="image/x-icon">
+<link rel="alternate icon" href="/favicon-32x32.png" sizes="32x32" type="image/png">
+<link rel="alternate icon" href="/favicon-16x16.png" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>${t.loading}</title>
 <style>
   :root { color-scheme: light; --mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, monospace; }
@@ -191,10 +219,10 @@ function loaderPage(origin, pathAndQuery) {
 <body>
 <div class="wrap">
   <div class="top">
-    <svg class="mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-      <path d="M6 16 12 6h30l6 10v22l-6 10H12l-6-10Z" fill="#006e7d"></path>
-      <path d="M15 33c6-1 9-5 12-10" fill="none" stroke="#f2f5f7" stroke-width="4.4" stroke-linecap="round"></path>
-      <circle cx="31" cy="16" r="5" fill="#7b3ff2"></circle>
+    <svg class="mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <path d="M20 3H61V44L44 61H3V20Z" fill="#006E7D"></path>
+      <path d="M12 50C22 34 34 24 50 16" fill="none" stroke="#F3F6F8" stroke-width="7" stroke-linecap="round"></path>
+      <circle cx="50" cy="16" r="6.8" fill="#7C3AED"></circle>
     </svg>
     <div class="brand">AzureOpenAPI for Satellite<small>Satellite orbit and metadata API</small></div>
     <code class="path" id="path"></code>
@@ -355,35 +383,94 @@ function loaderPage(origin, pathAndQuery) {
 
 self.addEventListener('install', function (event) {
   // Take over immediately: a worker waiting for every tab to close would never
-  // activate on a site people keep open.
-  event.waitUntil(self.skipWaiting());
+  // activate on a site people keep open. Called first, not after the preload --
+  // a slow or failing preload must not hold the new worker in `waiting`.
+  self.skipWaiting();
+  // Preload what a first paint needs. A failed preload (a maintenance window
+  // answering 503 for '/') must not block install: the cache is an optimisation.
+  event.waitUntil(
+    caches.open(SHELL_CACHE)
+      .then(function (cache) { return cache.addAll(SHELL); })
+      .catch(function () {})
+  );
 });
 
 self.addEventListener('activate', function (event) {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches.keys()
+      .then(function (keys) {
+        return Promise.all(keys.filter(function (key) { return key !== SHELL_CACHE; })
+          .map(function (key) { return caches.delete(key); }));
+      })
+      .then(function () { return self.clients.claim(); })
+  );
 });
+
+/* Stale-while-revalidate for a page or a stylesheet: the cached copy paints now,
+   the network copy lands in the cache for next time. */
+function shellResponse(request, isDocument) {
+  return caches.open(SHELL_CACHE).then(function (cache) {
+    return cache.match(request, isDocument ? { ignoreSearch: true } : undefined).then(function (hit) {
+      var network = fetch(request).then(function (response) {
+        if (response.ok) { cache.put(request, response.clone()); }
+        return response;
+      }).catch(function () { return hit; });
+
+      return hit || network;
+    });
+  });
+}
+
+/* Scripts are network-first: a changed file must take effect on the next load, and
+   the cache is only the offline fallback. */
+function scriptResponse(request) {
+  return caches.open(SHELL_CACHE).then(function (cache) {
+    return fetch(request).then(function (response) {
+      if (response.ok) { cache.put(request, response.clone()); }
+      return response;
+    }).catch(function () {
+      return cache.match(request).then(function (hit) { return hit || Response.error(); });
+    });
+  });
+}
 
 self.addEventListener('fetch', function (event) {
   const request = event.request;
 
-  // THE safety check. Anything that is not a page navigation is left alone.
-  if (request.mode !== 'navigate') { return; }
+  // Non-GET and cross-origin requests are none of this worker's business.
   if (request.method !== 'GET') { return; }
 
   let url;
   try { url = new URL(request.url); } catch (e) { return; }
 
   if (url.origin !== self.location.origin) { return; }
-  if (!isApiPath(url.pathname)) { return; }
 
-  event.respondWith(new Response(loaderPage(url.origin, url.pathname + url.search), {
-    status: 200,
-    headers: {
-      'Content-Type': 'text/html; charset=utf-8',
-      // Never let a CDN or the browser cache the loading screen: it must not
-      // outlive the worker that produced it.
-      'Cache-Control': 'no-store',
-      'X-Satapi-Preanswer': VERSION
+  if (request.mode === 'navigate') {
+    // An API path gets the loading screen; a page gets the shell cache.
+    if (isApiPath(url.pathname)) {
+      event.respondWith(new Response(loaderPage(url.origin, url.pathname + url.search), {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          // Never let a CDN or the browser cache the loading screen: it must not
+          // outlive the worker that produced it.
+          'Cache-Control': 'no-store',
+          'X-Satapi-Preanswer': VERSION
+        }
+      }));
+      return;
     }
-  }));
+
+    event.respondWith(shellResponse(request, true));
+    return;
+  }
+
+  if (/^\/assets\/[^/]+\.js$/.test(url.pathname)) {
+    event.respondWith(scriptResponse(request));
+    return;
+  }
+
+  if (/^\/assets\/[^/]+\.(?:css|woff2?)$/.test(url.pathname)) {
+    event.respondWith(shellResponse(request, false));
+  }
 });

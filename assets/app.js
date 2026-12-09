@@ -781,7 +781,10 @@
   /* ----------------------------------------------------------- preanswer --- */
 
   /**
-   * Registers the ServiceWorker that pre-answers a direct visit to an API path.
+   * Registers the one ServiceWorker: it pre-answers a direct visit to an API path
+   * AND caches the shell for the boot screen. There is exactly one registration
+   * for the origin -- two scripts at scope "/" replace each other, so the old
+   * second registration (/sw.js) silently disabled whichever job registered first.
    *
    * Registered on every host that serves this page, because the worker's scope is
    * per-origin: the one installed on satellite.db.authskin.xyz cannot act on

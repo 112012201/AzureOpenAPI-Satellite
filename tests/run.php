@@ -431,6 +431,12 @@ T::truthy(strpos(Maintenance::html('x', 'oif_merge', 60), 'jsdelivr') === false,
 // product, and exactly the kit the status board was moved off.
 $maintPage = Maintenance::html('Planned work', 'oif_merge', 120, 0);
 T::truthy(strpos($maintPage, 'border-radius') === false, 'the maintenance page is square, not a rounded card');
+// The mark on both incidental pages was an invented hexagon, not the brand file:
+// wrong viewBox, wrong tile path, wrong arc. The site ships the drawing in
+// assets/brand/satapi-mark.svg; these assertions keep the pages on that geometry.
+T::truthy(strpos($maintPage, 'M20 3H61V44L44 61H3V20Z') !== false, 'the maintenance page draws the real brand tile');
+T::truthy(strpos($maintPage, '/assets/brand/satapi-mark.svg') !== false, 'the maintenance page links the real icon');
+T::truthy(strpos($maintPage, '/favicon.ico') !== false, 'and the favicon the rest of the site uses');
 T::truthy(strpos($maintPage, 'long-term') !== false, 'a window with no end says so on the page');
 T::truthy(strpos(Maintenance::html('x', 'oif_merge', 60, 1796800000), gmdate('Y-m-d H:i', 1796800000)) !== false, 'a window with an end prints the deadline');
 
@@ -1704,7 +1710,20 @@ $swSource = (string) @file_get_contents(Config::path('assets/sw.js'));
 T::truthy(strpos($swSource, 'adoptDocument') !== false, 'an HTML response replaces the loading document');
 T::truthy(strpos($swSource, "type.indexOf('html')") !== false, 'the decision comes from the response Content-Type, not from a path list');
 T::truthy(strpos($swSource, 'text/html, application/xhtml+xml') !== false, 'the pre-answer asks for HTML the way a browser does');
-T::truthy(strpos($swSource, "VERSION = 'satapi-preanswer-3'") !== false, 'the worker version is bumped so an installed worker updates');
+T::truthy(strpos($swSource, "VERSION = 'satapi-sw-4'") !== false, 'the worker version is bumped so an installed worker updates');
+// One worker, two jobs. Two registrations at scope "/" replace each other, so the
+// shell cache and the pre-answer could never both run; the static /sw.js used to be
+// the second registration.
+T::truthy(strpos($swSource, "SHELL_CACHE = 'satapi-shell-v3'") !== false, 'the shell cache lives in the same worker');
+T::truthy(strpos($swSource, 'isApiPath(') !== false, 'and so does the pre-answer');
+T::truthy(strpos($swSource, 'caches.keys()') !== false, 'activation clears caches from the previous strategy');
+T::truthy(strpos($swSource, 'M20 3H61V44L44 61H3V20Z') !== false, 'the pre-answer page draws the real brand tile');
+T::truthy(strpos($swSource, '/assets/brand/satapi-mark.svg') !== false, 'the pre-answer page links the real icon');
+$consentSource = (string) @file_get_contents(Config::path('assets/consent.js'));
+T::truthy(strpos($consentSource, 'serviceWorker.register') === false, 'consent.js no longer registers a second worker');
+$rootWorker = (string) @file_get_contents(Config::path('sw.js'));
+T::truthy(strpos($rootWorker, "importScripts('/v1/sw')") !== false, 'the old /sw.js stays as a bridge to the merged worker');
+T::truthy(strpos($rootWorker, "addEventListener('fetch'") === false, 'the bridge is not a second implementation');
 T::truthy(strpos($swSource, "cache: 'no-store'") !== false, 'the pre-answer still never caches an API response');
 // The pre-answer page was a dark rounded card with a pill dot and a gradient bar.
 // It is now the same document language as the site: paper, hairline, square, and

@@ -470,6 +470,11 @@ final class Maintenance
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="light">
+<link rel="icon" type="image/svg+xml" href="/assets/brand/satapi-mark.svg">
+<link rel="alternate icon" href="/favicon.ico" sizes="16x16 32x32 48x48" type="image/x-icon">
+<link rel="alternate icon" href="/favicon-32x32.png" sizes="32x32" type="image/png">
+<link rel="alternate icon" href="/favicon-16x16.png" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>503 - Scheduled maintenance | AzureOpenAPI for Satellite</title>
 <style>
 :root{--paper:#f2f5f7;--ink:#101619;--ink-2:#59656e;--ink-3:#86929a;--rule:#dbe3e8;
@@ -513,10 +518,10 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--rule);
 <body>
 <main role="main">
   <div class="bar">
-    <svg class="mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-      <path d="M6 16 12 6h30l6 10v22l-6 10H12l-6-10Z" fill="#006e7d"></path>
-      <path d="M15 33c6-1 9-5 12-10" fill="none" stroke="#f2f5f7" stroke-width="4.4" stroke-linecap="round"></path>
-      <circle cx="31" cy="16" r="5" fill="#7b3ff2"></circle>
+    <svg class="mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <path d="M20 3H61V44L44 61H3V20Z" fill="#006E7D"></path>
+      <path d="M12 50C22 34 34 24 50 16" fill="none" stroke="#F3F6F8" stroke-width="7" stroke-linecap="round"></path>
+      <circle cx="50" cy="16" r="6.8" fill="#7C3AED"></circle>
     </svg>
     <div class="brand">AzureOpenAPI for Satellite<small>Satellite orbit and metadata API</small></div>
   </div>

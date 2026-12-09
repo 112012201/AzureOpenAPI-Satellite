@@ -961,7 +961,21 @@ X-Admin-Token: <admin.token>
 > 实测：`php index.php reload --target=all` → 7/7 ok，`written=MISS`，75.7s，exit 0。
 > `--target=bogus` → 立即 `FAIL: no valid target.`，0s，无网络请求。
 
-### 8.5 预应答：`/v1/sw` 的 ServiceWorker
+### 8.5 唯一的 ServiceWorker：`/v1/sw`
+
+**一个 worker，两件事**（2026-12-09 合并）：
+
+| 工作 | 触发 | 行为 |
+|---|---|---|
+| API 预应答 | 导航到 API 路径 | 立刻返回加载屏，页面自己 `fetch` 数据后原地替换 |
+| 启动屏缓存 | 导航到普通页面、`/assets/*.css`、`/assets/*.woff2` | stale-while-revalidate：先给缓存，网络副本后台写回 |
+| 脚本缓存 | `/assets/*.js` | network-first：代码改动下次加载即生效，缓存只做断网兜底 |
+
+**为什么必须合并**：两者原来分别注册（`app.js` → `/v1/sw`，`consent.js` → 静态 `/sw.js`），
+作用域都是 `/`。同一个作用域只有一个注册，**后注册的会顶掉前一个** —— 实际只有其中一个在跑，
+且哪一个是赢家取决于脚本顺序（冷加载与刷新还可能不同）。现在只有 `app.js` 里一处注册。
+静态 `/sw.js` 保留为一个桥（`importScripts('/v1/sw')`），只为了让旧注册能自我更新到合并后的
+worker；它自己不再实现任何拦截，worker 没有第二份。
 
 **给「浏览器直接打开 API 地址」的场景**：地址栏敲 `/v1/tle` 时立刻出现「数据正在载入，请等待数据
 传输完成…」，数据到达后原地换成数据本体。
@@ -970,9 +984,10 @@ X-Admin-Token: <admin.token>
 |---|---|
 | worker URL | `GET /v1/sw`（`lib/ServiceWorker.php`，正文取自 `assets/sw.js`） |
 | 响应头 | `Content-Type: application/javascript; charset=utf-8`、`Service-Worker-Allowed: /`、`Cache-Control: public, max-age=300`、`ETag`（条件请求 `304`） |
-| 注册 | `assets/app.js` → `navigator.serviceWorker.register('/v1/sw', { scope: '/' })` |
+| 注册 | `assets/app.js` → `navigator.serviceWorker.register('/v1/sw', { scope: '/' })`（全站唯一注册；`consent.js` 不再注册） |
 | 拦截范围 | **仅 `request.mode === 'navigate'` 且路径属于 API**（`/v1/*`、`/tle*`、`/satnogs/*`、`/amsat/*`、`/health`、`/status`、`*.php` 旧名） |
-| 不拦截 | 一切 `fetch`/XHR、curl、监控、CDN 探测、其它页面导航 |
+| 不拦截 | 一切 `fetch`/XHR、curl、监控、CDN 探测、其它页面导航的**预应答**（那些走启动屏缓存） |
+| 缓存名 | `satapi-shell-v3`；`activate` 会删掉其它名字的缓存（含旧的 `satapi-shell-v2`） |
 
 **为什么是 `/v1/sw` 而不是 `/sw.js`**：本 vhost 的伪静态是**白名单**，只有
 `/v1|tle|satnogs|amsat|health|status`、`/docs`、`/privacy|terms|legal|error|verify`、`/` 这些
@@ -995,6 +1010,9 @@ CORS 隐藏），所以加载完成后会显示
 
 > 实测：`/v1/sw` → `200 application/javascript`，`service-worker-allowed: /`，
 > 正文与 `assets/sw.js` md5 一致，条件请求 → `304`；经 CDN 也是 `200`。
+> 静态 `/sw.js` → `200`，正文只有一行 `importScripts('/v1/sw')`（桥，不是第二份实现）。
+> 加载屏与 503 页的图标使用站点同一套：`/assets/brand/satapi-mark.svg` + `/favicon.ico`
+> + `/favicon-32x32.png` + `/favicon-16x16.png` + `/apple-touch-icon.png`。
 
 ### 8.6 授权状态「记不住」的修复
 
