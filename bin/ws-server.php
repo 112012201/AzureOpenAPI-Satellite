@@ -43,6 +43,7 @@ require dirname(__DIR__) . '/bootstrap.php';
 use SatApi\Api\Endpoints\System;
 use SatApi\Cache\Store;
 use SatApi\Data\Repository;
+use SatApi\Support\Maintenance;
 use SatApi\Support\Metrics;
 
 $host = getenv('SATAPI_WS_HOST') ?: '127.0.0.1';
@@ -363,6 +364,10 @@ while (!$stop) {
          * Store::forget() for the measured numbers.
          */
         Store::forget();
+        // /v1/health carries every maintenance state, and Maintenance caches them
+        // per request exactly like Store does. A daemon that never forgets would
+        // keep broadcasting the windows it saw at boot.
+        Maintenance::forget();
 
         $freshSnapshot = false;
         if ($snapshot === null || $now >= $nextSnapshot) {

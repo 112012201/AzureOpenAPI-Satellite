@@ -26,6 +26,7 @@ use SatApi\Http\Request;
 use SatApi\Http\Response;
 use SatApi\Support\Announcement;
 use SatApi\Support\AnnouncementBoard;
+use SatApi\Support\Duration;
 use SatApi\Support\I18n;
 use SatApi\Support\BingWebmaster;
 use SatApi\Support\IndexNow;
@@ -424,6 +425,66 @@ T::same(null, Maintenance::status('oif_merge'), 'maintenance flag can be cleared
 T::same(false, Maintenance::set('not_an_endpoint', true), 'unknown endpoints are rejected');
 T::truthy(strpos(Maintenance::html('Down for maintenance', 'oif_merge', 60), 'Down for maintenance') !== false, 'maintenance page renders the message');
 T::truthy(strpos(Maintenance::html('x', 'oif_merge', 60), 'jsdelivr') === false, 'maintenance page has no CDN dependency');
+
+// --- the window is an absolute deadline, and it ends by itself ----------------
+// The old state was "the message in Redis with a TTL, plus a file with no
+// deadline", so Redis expiring simply fell through to the file and the endpoint
+// stayed down (measured 2026-12-09). The state now carries `until`.
+$flagFile = $tmp . '/.maintenance_oif_satnogs';
+Maintenance::set('oif_satnogs', true, 'two-second window', 2);
+$live = Maintenance::status('oif_satnogs');
+T::truthy($live !== null && $live['until'] >= time(), 'the state stores an absolute deadline');
+T::truthy($live['remaining'] >= 1 && $live['remaining'] <= 2, 'the state reports a real countdown');
+$stored = json_decode((string) @file_get_contents($flagFile), true);
+T::truthy(is_array($stored) && isset($stored['until']), 'the flag file carries the structured state');
+T::same('two-second window', isset($stored['message']) ? (string) $stored['message'] : '', 'the message travels inside the state');
+
+Maintenance::forget(); // the next request starts from scratch
+sleep(3);
+T::same(null, Maintenance::status('oif_satnogs'), 'the window ends at its deadline without any writer');
+T::truthy(!is_file($flagFile), 'the expired flag file is removed on read');
+
+Maintenance::set('oif_satnogs', true, 'payload shape', 60);
+Maintenance::set('oif_satnogs', false);
+T::truthy(!is_file($flagFile), 'disabling removes the flag file');
+
+T::group('Maintenance time codes');
+
+T::same(34736461, Duration::parse('1y1mo1w1h1min1s'), 'a composite code adds up');
+T::same(7200, Duration::parse('2h'), 'hours parse');
+T::same(5400, Duration::parse('1h 30min'), 'a space between pairs is allowed');
+T::same(5400, Duration::parse('90min'), 'minutes are spelled min');
+T::same(1800, Duration::parse('1800'), 'a bare integer stays seconds');
+T::same(86400, Duration::parse('1D'), 'units are case-insensitive');
+T::same('1h30min', Duration::format(5400), 'format renders a time code');
+T::same('1min1s', Duration::format(61), 'format keeps the trailing seconds');
+T::same('0s', Duration::format(0), 'zero formats as 0s');
+
+$asked = array();
+T::same(61, Duration::parse('1m1s', function ($count) use (&$asked) {
+    $asked[] = $count;
+
+    return 'min';
+}), 'a bare m becomes minutes when the console answers so');
+T::same(array(1), $asked, 'the console is asked once, with the count');
+T::same(2592000, Duration::parse('1m', function () {
+    return 'mo';
+}), 'a bare m can be months instead');
+T::throws(function () {
+    Duration::parse('1m1s');
+}, 'a bare m with no console to answer is refused instead of guessed');
+T::throws(function () {
+    Duration::parse('1x');
+}, 'an unknown unit is refused');
+T::throws(function () {
+    Duration::parse('1h30');
+}, 'trailing junk is refused');
+T::throws(function () {
+    Duration::parse('0s');
+}, 'a zero-second window is refused');
+T::throws(function () {
+    Duration::parse('11y');
+}, 'a window longer than ten years is refused');
 
 T::group('Rate limiting');
 

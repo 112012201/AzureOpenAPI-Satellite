@@ -6,6 +6,7 @@ use SatApi\Cache\Store;
 use SatApi\Data\Repository;
 use SatApi\Data\TleAlias;
 use SatApi\Support\AnnouncementBoard;
+use SatApi\Support\Duration;
 use SatApi\Support\Maintenance;
 use SatApi\Support\Metrics;
 
@@ -18,7 +19,10 @@ use SatApi\Support\Metrics;
  *   php index.php warmup
  *   php index.php health [--json]
  *   php index.php prune
- *   php index.php maintenance --enable=<endpoint>|--disable=<endpoint> [--message=...] [--ttl=3600]
+ *   php index.php maintenance --enable=<endpoint>|--disable=<endpoint> [--message=...] [--ttl=1h]
+ *     --ttl takes a time code (1y1mo1w1h1min1s) or plain seconds; a bare "m" is
+ *     resolved by asking on this console, because it is month to some people and
+ *     minute to others.
  *
  * The historical `php tle_merge.php` / `php xxx.php refresh` invocations keep
  * working: the legacy shims forward to this runner.
@@ -403,7 +407,8 @@ final class Cli
         }
 
         if ($endpoint === null || $enabled === null) {
-            self::log('usage: php index.php maintenance --enable=<endpoint>|--disable=<endpoint> [--message=...] [--ttl=3600]');
+            self::log('usage: php index.php maintenance --enable=<endpoint>|--disable=<endpoint> [--message=...] [--ttl=1h]');
+            self::log('--ttl: 1y 1mo 1w 1d 1h 1min 1s, composites like 1y1mo1w1h1min1s, or plain seconds');
             self::log('endpoints: all, ' . implode(', ', Maintenance::ENDPOINTS));
 
             return 2;
@@ -425,7 +430,22 @@ final class Cli
         }
 
         $message = isset($options['message']) ? (string) $options['message'] : '';
-        $ttl = isset($options['ttl']) ? (int) $options['ttl'] : 3600;
+
+        $ttl = 3600;
+        if ($enabled) {
+            $rawTtl = isset($options['ttl']) && $options['ttl'] !== true ? (string) $options['ttl'] : '1h';
+            try {
+                $ttl = Duration::parse($rawTtl, static function ($count) {
+                    return self::askMinuteOrMonth($count);
+                });
+            } catch (\InvalidArgumentException $e) {
+                self::log('FAIL: ' . $e->getMessage());
+
+                return 2;
+            }
+        }
+
+        $until = time() + $ttl;
 
         $failed = 0;
         foreach ($targets as $target) {
@@ -433,7 +453,10 @@ final class Cli
             if (!$ok) {
                 $failed++;
             }
-            self::log(($ok ? 'ok  ' : 'FAIL') . ': ' . $target . ' maintenance=' . ($enabled ? 'on' : 'off'));
+            $detail = $enabled
+                ? ' until=' . gmdate('Y-m-d\TH:i:s\Z', $until) . ' (in ' . Duration::format($ttl) . ')'
+                : '';
+            self::log(($ok ? 'ok  ' : 'FAIL') . ': ' . $target . ' maintenance=' . ($enabled ? 'on' : 'off') . $detail);
         }
 
         if (count($targets) > 1) {
@@ -441,6 +464,32 @@ final class Cli
         }
 
         return $failed === 0 ? 0 : 1;
+    }
+
+    /**
+     * Resolve a bare `m` from the console: month or minute.
+     *
+     * The parser refuses to guess; this is the only place that may answer, and it
+     * answers from a human. A non-interactive run (piped stdin) can still answer by
+     * sending the word, which is what makes the behaviour testable.
+     *
+     * @param int $count
+     * @return string 'mo' or 'min'
+     */
+    private static function askMinuteOrMonth($count)
+    {
+        fwrite(STDOUT, $count . "m 有歧义：是「月」还是「分钟」？输入 mo/month/月 或 min/minute/分钟： ");
+        $line = fgets(STDIN);
+        $answer = strtolower(trim($line === false ? '' : $line));
+
+        if (preg_match('/^(mo|mon|month|月)/u', $answer) === 1) {
+            return 'mo';
+        }
+        if (preg_match('/^(min|minute|分钟|分)/u', $answer) === 1) {
+            return 'min';
+        }
+
+        return '';
     }
 
     /**

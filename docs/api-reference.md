@@ -436,7 +436,7 @@ TTL `3600`——**实测**该端点当时是 `x-cache-status: STALE`，`cache-co
 | `endpoint` | string | `""` = **全部** | 必须是 `Maintenance::ENDPOINTS` 之一，否则 400 |
 | `enabled` | bool | `true` | `filter_var(…, FILTER_VALIDATE_BOOLEAN)` |
 | `message` | string | `""` → 用默认文案 | |
-| `ttl` | int | `3600` | **60..86400**，否则 400 |
+| `ttl` | int \| string | `3600` | 秒数或时间码（`1h30min`、`1y1mo1w1h1min1s`），**1 秒..10 年**，否则 400；裸 `m` 有歧义，HTTP 下直接 400（写 `mo`/`min`） |
 
 `Maintenance::ENDPOINTS`（`Maintenance.php:23-33`，共 **9** 个）：
 `tle_merge` `tle_weather` `tle_amateur` `tle_amsat` `tle_satnogs` `satnogs_satellites`

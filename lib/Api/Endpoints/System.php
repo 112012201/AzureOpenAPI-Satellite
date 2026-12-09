@@ -7,6 +7,7 @@ use SatApi\Config;
 use SatApi\Data\Repository;
 use SatApi\Http\Request;
 use SatApi\Http\Response;
+use SatApi\Support\Duration;
 use SatApi\Support\Maintenance;
 use SatApi\Support\Metrics;
 use SatApi\Support\Problem;
@@ -197,10 +198,18 @@ final class System extends Base
             $enabled = filter_var($body['enabled'], FILTER_VALIDATE_BOOLEAN);
         }
         $message = isset($body['message']) ? (string) $body['message'] : '';
-        $ttl = isset($body['ttl']) ? (int) $body['ttl'] : 3600;
-        if ($ttl < 60 || $ttl > 86400) {
-            Problem::send(400, 'Bad Request', 'Parameter "ttl" must be between 60 and 86400 seconds.', 'bad_request', array('parameter' => 'ttl'));
+
+        $ttl = 3600;
+        if ($enabled) {
+            $rawTtl = array_key_exists('ttl', $body) ? $body['ttl'] : 3600;
+            try {
+                $ttl = self::resolveTtl($rawTtl);
+            } catch (\InvalidArgumentException $e) {
+                Problem::send(400, 'Bad Request', $e->getMessage(), 'bad_request', array('parameter' => 'ttl'));
+            }
         }
+
+        $until = $enabled ? time() + $ttl : null;
 
         $applied = array();
         foreach ($targets as $id) {
@@ -213,11 +222,44 @@ final class System extends Base
                 'endpoints' => $applied,
                 'enabled'   => $enabled,
                 'ttl'       => $ttl,
-                'until'     => $enabled ? gmdate('Y-m-d\TH:i:s\Z', time() + $ttl) : null,
+                'until'     => $until !== null ? gmdate('Y-m-d\TH:i:s\Z', $until) : null,
                 'state'     => array_values(self::maintenanceSummary()),
             ),
             self::envelopeMeta($request, array('applied_by' => $request->ip()))
         ), 200, array('Cache-Control' => 'no-store'));
+    }
+
+    /**
+     * `ttl` as seconds or as a time code ("1h30min").
+     *
+     * There is no console behind an HTTP request, so an ambiguous `m` is refused
+     * with the spelling to use rather than guessed in either direction.
+     *
+     * @param mixed $raw
+     * @return int seconds
+     * @throws \InvalidArgumentException
+     */
+    private static function resolveTtl($raw)
+    {
+        if (is_int($raw)) {
+            $ttl = $raw;
+        } elseif (is_string($raw) && ctype_digit(trim($raw))) {
+            $ttl = (int) trim($raw);
+        } elseif (is_string($raw)) {
+            $ttl = Duration::parse($raw);
+        } else {
+            throw new \InvalidArgumentException(
+                'Parameter "ttl" must be seconds or a time code such as 1h30min.'
+            );
+        }
+
+        if ($ttl < 1 || $ttl > Duration::MAX_SECONDS) {
+            throw new \InvalidArgumentException(
+                'Parameter "ttl" must be between 1 second and ' . Duration::format(Duration::MAX_SECONDS) . '.'
+            );
+        }
+
+        return $ttl;
     }
 
     // ------------------------------------------------------------------

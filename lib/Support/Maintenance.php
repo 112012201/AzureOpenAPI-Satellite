@@ -48,13 +48,37 @@ final class Maintenance
 
     private static $cache = null;
 
+    /** Shape written by this version; a bare message is the legacy shape. */
+    const STATE_VERSION = 1;
+
     public static function isKnown($id)
     {
         return in_array($id, self::ENDPOINTS, true);
     }
 
     /**
-     * @return array{message:string,until:int,source:string}|null
+     * Drop the state cache.
+     *
+     * The cache is per REQUEST: a PHP-FPM worker starts empty and dies with the
+     * request, so one request answers from one read. A process that lives for
+     * weeks is the other case — bin/ws-server.php samples /v1/health, which lists
+     * every state, and without this it would keep reporting the window it read at
+     * boot and never see one that started afterwards. Same contract as
+     * Store::forget().
+     */
+    public static function forget()
+    {
+        self::$cache = null;
+    }
+
+    /**
+     * Current state of one endpoint, or null when it is live.
+     *
+     * `until` is an ABSOLUTE epoch stored with the state, not "now + whatever the
+     * backend says is left". That is what makes the window end at the second it
+     * was asked to end at, on both backends, and survive a restart of either.
+     *
+     * @return array{message:string,until:int,source:string,remaining:int}|null
      */
     public static function status($id)
     {
@@ -65,39 +89,125 @@ final class Maintenance
             return self::$cache[$id];
         }
 
-        $result = null;
+        $state = self::read($id);
+
+        // The window is over. Deleting both copies here -- rather than hoping the
+        // next writer does it -- is what makes the end exact and stable: without
+        // this, the file copy outlived the Redis TTL and kept the endpoint in
+        // maintenance forever (measured 2026-12-09).
+        if ($state !== null && $state['until'] > 0 && $state['until'] <= time()) {
+            self::purge($id);
+            $state = null;
+        }
+
+        if ($state !== null) {
+            if ($state['message'] === '') {
+                $state['message'] = self::defaultMessage($id);
+            }
+            $state['remaining'] = $state['until'] > 0 ? max(0, $state['until'] - time()) : 0;
+        }
+
+        self::$cache[$id] = $state;
+
+        return $state;
+    }
+
+    /**
+     * Read the stored state without deciding whether it is still active.
+     *
+     * Redis first, then the file: the two are written together, so disagreement
+     * means one backend lost a write, and the Redis copy is the newer one.
+     *
+     * @return array{message:string,until:int,source:string}|null
+     */
+    private static function read($id)
+    {
         $redis = Store::redisClient();
         if ($redis !== false) {
             try {
                 $value = $redis->get('maintenance:' . $id);
-                $ttl = (int) $redis->ttl('maintenance:' . $id);
                 if (is_string($value) && $value !== '') {
-                    $result = array(
-                        'message' => $value,
-                        'until'   => $ttl > 0 ? time() + $ttl : 0,
-                        'source'  => 'redis',
-                    );
+                    $state = self::decode($value);
+                    if ($state === null) {
+                        // Legacy shape: the value WAS the message and the key's TTL
+                        // was the only deadline. Keep reading it so a rollout does
+                        // not strand a window that is already running.
+                        $ttl = (int) $redis->ttl('maintenance:' . $id);
+                        $state = array(
+                            'message' => $value,
+                            'until'   => $ttl > 0 ? time() + $ttl : 0,
+                        );
+                    }
+                    $state['source'] = 'redis';
+
+                    return $state;
                 }
             } catch (\Throwable $e) {
                 Logger::warning('maintenance_redis_read_failed', array('error' => $e->getMessage()));
             }
         }
 
-        if ($result === null) {
-            $file = self::flagPath($id);
-            if (is_file($file)) {
-                $message = trim((string) @file_get_contents($file));
-                $result = array(
-                    'message' => $message !== '' ? $message : self::defaultMessage($id),
-                    'until'   => 0,
-                    'source'  => 'file',
-                );
+        $file = self::flagPath($id);
+        if (is_file($file)) {
+            $raw = trim((string) @file_get_contents($file));
+            if ($raw !== '') {
+                $state = self::decode($raw);
+                if ($state === null) {
+                    // Legacy file flag: no deadline was ever stored, so it cannot
+                    // expire on its own. Re-setting the switch gives it one.
+                    $state = array('message' => $raw, 'until' => 0);
+                }
+                $state['source'] = 'file';
+
+                return $state;
             }
         }
 
-        self::$cache[$id] = $result;
+        return null;
+    }
 
-        return $result;
+    /**
+     * @param string $raw
+     * @return array{message:string,until:int}|null null for the legacy plain-text shape
+     */
+    private static function decode($raw)
+    {
+        $data = json_decode($raw, true);
+        if (!is_array($data) || !array_key_exists('until', $data)) {
+            return null;
+        }
+
+        return array(
+            'message' => isset($data['message']) ? (string) $data['message'] : '',
+            'until'   => max(0, (int) $data['until']),
+        );
+    }
+
+    /**
+     * Remove both copies of a state. Returns whether the message can be sure the
+     * state is gone.
+     */
+    private static function purge($id)
+    {
+        $ok = true;
+        $redis = Store::redisClient();
+        if ($redis !== false) {
+            try {
+                $redis->del('maintenance:' . $id);
+            } catch (\Throwable $e) {
+                Logger::warning('maintenance_redis_delete_failed', array('error' => $e->getMessage()));
+                $ok = false;
+            }
+        }
+
+        $file = self::flagPath($id);
+        if (is_file($file) && !@unlink($file)) {
+            $ok = false;
+        }
+
+        self::$cache = null;
+
+        return $ok;
     }
 
     /**
@@ -147,6 +257,7 @@ final class Maintenance
     public static function all()
     {
         $out = array();
+        $now = time();
         foreach (self::ENDPOINTS as $id) {
             $status = self::status($id);
             $out[$id] = array(
@@ -154,6 +265,10 @@ final class Maintenance
                 'enabled'  => $status !== null,
                 'message'  => $status !== null ? $status['message'] : '',
                 'source'   => $status !== null ? $status['source'] : '',
+                // A countdown the caller can trust: `until` is the stored epoch,
+                // not "now + ttl" recomputed on every read.
+                'until'             => $status !== null && $status['until'] > 0 ? gmdate('Y-m-d\TH:i:s\Z', $status['until']) : null,
+                'remaining_seconds' => $status !== null && $status['until'] > 0 ? max(0, $status['until'] - $now) : null,
             );
         }
 
@@ -178,16 +293,41 @@ final class Maintenance
             $message = self::defaultMessage($id);
         }
 
+        if (!$enabled) {
+            $ok = self::purge($id);
+            Logger::info('maintenance_set', array('endpoint' => $id, 'enabled' => false, 'ttl' => 0));
+
+            return $ok;
+        }
+
+        // The floor is one second (short windows are how the countdown is tested
+        // and how an operator parks an endpoint for a single probe); the ceiling
+        // is Duration's ten years. Callers validate and raise a readable error;
+        // this clamp only keeps a bad number out of the store.
+        $ttl = max(1, min(Duration::MAX_SECONDS, (int) $ttl));
+        $now = time();
+        $until = $now + $ttl;
+        $payload = json_encode(
+            array(
+                'v'       => self::STATE_VERSION,
+                'message' => $message,
+                'set_at'  => $now,
+                'until'   => $until,
+                'ttl'     => $ttl,
+            ),
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        );
+        if ($payload === false) {
+            return false;
+        }
+
         $ok = false;
         $redis = Store::redisClient();
         if ($redis !== false) {
             try {
-                if ($enabled) {
-                    $ok = (bool) $redis->setex('maintenance:' . $id, max(60, (int) $ttl), $message);
-                } else {
-                    $redis->del('maintenance:' . $id);
-                    $ok = true;
-                }
+                // The key's TTL matches the window, so Redis forgets the state at
+                // the same second the stored `until` says it ends.
+                $ok = (bool) $redis->setex('maintenance:' . $id, $ttl, $payload);
             } catch (\Throwable $e) {
                 Logger::warning('maintenance_redis_write_failed', array('error' => $e->getMessage()));
                 $ok = false;
@@ -195,22 +335,14 @@ final class Maintenance
         }
 
         $file = self::flagPath($id);
-        if ($enabled) {
-            if (@file_put_contents($file, $message, LOCK_EX) === false && !$ok) {
-                return false;
-            }
-            $ok = true;
-        } else {
-            if (is_file($file) && !@unlink($file) && !$ok) {
-                return false;
-            }
-            $ok = true;
+        if (@file_put_contents($file, $payload, LOCK_EX) === false && !$ok) {
+            return false;
         }
 
         self::$cache = null;
-        Logger::info('maintenance_set', array('endpoint' => $id, 'enabled' => (bool) $enabled, 'ttl' => (int) $ttl));
+        Logger::info('maintenance_set', array('endpoint' => $id, 'enabled' => true, 'ttl' => $ttl, 'until' => $until));
 
-        return $ok;
+        return true;
     }
 
     private static function flagPath($id)

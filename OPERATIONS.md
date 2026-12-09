@@ -412,7 +412,9 @@ satnogs_satellites  satnogs_transmitters  amsat_api  amsat_status  health
 cd /www/wwwroot/satellite.api.authskin.xyz
 PHP=/www/server/php/84/bin/php
 
-# 暂停一个端点，并给出文案与时长（ttl 秒，60..86400；省略 = 3600）
+# 暂停一个端点，并给出文案与时长（--ttl 用时间码；省略 = 1h）
+#   单位：y(365d) mo(30d) w d h min s，可组合，最长 10 年；也接受纯秒数
+#   裸 m 有歧义（月/分钟），命令行会当场询问
 $PHP index.php maintenance --enable=oif_merge --message="上游要素集正在重算" --ttl=1800
 
 # 恢复
@@ -431,14 +433,16 @@ $PHP index.php maintenance --disable=all
 curl -sS -X POST https://satellite.authskin.xyz/v1/maintenance   -H "Authorization: Bearer $SATAPI_ADMIN_TOKEN" -H 'Content-Type: application/json'   -d '{"endpoint":"oif_merge","enabled":true,"message":"上游要素集正在重算","ttl":1800}'
 ```
 
-状态存在 Redis 的 `maintenance:<endpoint>`（带 TTL），**同时**写一个没有时间戳的文件
-`data/.maintenance_<endpoint>`。读取时 Redis 优先、文件兜底——所以 Redis 的 TTL 到期之后仍然会命中
-那个文件，**`ttl` 不会让维护自动结束**（2026-12-09 实测：删掉 Redis 键后 `<code>status=ON src=file</code>`）。
-结束维护必须显式 `--disable`，或者删掉文件，两条都做最稳：
+状态是一个带**绝对结束时刻**的 JSON（`until` epoch），同时写 Redis 与
+`data/.maintenance_<endpoint>`：Redis 的键 TTL 与窗口等长，文件那份靠 `until` 判断。
+读状态时一旦发现 `until <= now`，就把两份一起删掉并返回"未维护"——所以窗口**按秒结束**，
+不需要任何人回来关（2026-12-09 之前文件那份没有时间戳，Redis 到期后会一直命中它，
+维护永远不结束；这一版修掉了）。
 
 ```bash
-$PHP index.php maintenance --disable=oif_merge
-ls -a data | grep maintenance        # 确认没有残留的文件标记
+$PHP index.php maintenance --enable=oif_merge --ttl=1h30min   # 时间码
+$PHP index.php maintenance --enable=oif_merge --ttl=1y1mo1w1h1min1s
+$PHP index.php maintenance --disable=oif_merge                 # 提前结束
 ```
 
 要看当前状态用 `GET /v1/maintenance` 或 `curl -s /v1/health | jq .checks.maintenance`。

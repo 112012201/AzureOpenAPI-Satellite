@@ -857,7 +857,9 @@ paths:
         naming (`/v1/soi`); `amsat_api` is the switch that takes the AMSAT relay
         down.
         An endpoint in maintenance answers `503` with a `maintenance` problem
-        document carrying `endpoint`, `retry_after` and `until`.
+        document carrying `endpoint`, `retry_after` and `until`. Each state also
+        publishes `until` and `remaining_seconds`, so a client can count down
+        without recomputing the window; it ends by itself at that instant.
       tags:
       - System
       x-endpoint-id: health
@@ -3179,6 +3181,19 @@ components:
           description: 'Where the active state is stored: `redis` or `file`; empty string when the endpoint
             is not in maintenance.'
           example: ''
+        until:
+          type:
+          - string
+          - 'null'
+          description: 'Absolute end of the window, RFC 3339 UTC. Stored with the state, so it does not
+            drift between reads; null when no window is active or when a legacy state carries no deadline.'
+          example: '2026-12-09T16:30:00Z'
+        remaining_seconds:
+          type:
+          - integer
+          - 'null'
+          description: Countdown in seconds to `until`, computed at read time; null when no window is active.
+          example: 1800
     MaintenanceMap:
       type: object
       description: Maintenance states keyed by endpoint id.
@@ -3215,12 +3230,20 @@ components:
           description: Message returned to clients while maintenance is active.
           example: Planned CelesTrak upstream rework; try again in an hour.
         ttl:
-          type: integer
-          minimum: 60
-          maximum: 86400
+          oneOf:
+          - type: integer
+            minimum: 1
+            maximum: 315360000
+          - type: string
+            pattern: '^[0-9A-Za-z ,]+$'
           default: 3600
-          description: Lifetime of the state in seconds.
-          example: 3600
+          description: |-
+            Lifetime of the window: seconds, or a time code such as `1h30min`,
+            `2d` or `1y1mo1w1h1min1s` (y = 365 d, mo = 30 d, w, d, h, min, s).
+            Minimum 1 second, maximum ten years. A bare `m` is ambiguous — write
+            `mo` for months or `min` for minutes; over HTTP it is refused with a
+            `400` rather than guessed.
+          example: 1h30min
     MaintenanceApplyResult:
       type: object
       description: Result of applying a maintenance state.
