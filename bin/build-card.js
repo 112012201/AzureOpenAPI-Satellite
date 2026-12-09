@@ -38,10 +38,20 @@ const CARDS = {
     lang: 'zh-Hans',
     title: 'AzureOpenAPI for Satellite · 名片',
     name: 'AzureOpenAPI for Satellite',
-    tagline: ['把 CelesTrak、AMSAT 与 SatNOGS 合并成一份去重的 TLE', '与卫星元数据源，输出 JSON 或 20 列 TLE。'],
+    tagline: ['把 CelesTrak、AMSAT 与 SatNOGS 三源合并去重，', '按 OMM、TLE 或 CSV 输出轨道数据，', '卫星、发射机与运行状态一并提供。'],
     url: 'satellite.api.authskin.xyz',
     version: 'v5.2.0',
-    note: '卫星数据接口',
+    note: '卫星轨道与元数据接口',
+    /* What one can actually call, which is the question a card handed to another
+     * engineer should answer without a follow-up message. Paths are verified
+     * against the router; the note says what the path returns. */
+    spec: [
+      ['轨道流', '/v1/soi', 'OMM / TLE / CSV'],
+      ['卫星', '/v1/satellites', '目录与发射'],
+      ['发射机', '/v1/transmitters', 'SatNOGS 转发器'],
+      ['AMSAT', '/v1/amsat/*', '原样直通'],
+      ['运行状态', '/v1/health', '新鲜度与缓存'],
+    ],
   },
   en: {
     file: 'card-en.html',
@@ -49,10 +59,17 @@ const CARDS = {
     lang: 'en',
     title: 'AzureOpenAPI for Satellite · card',
     name: 'AzureOpenAPI for Satellite',
-    tagline: ['One de-duplicated TLE and satellite metadata feed', 'merged from CelesTrak, AMSAT and SatNOGS.'],
+    tagline: ['One orbit feed from CelesTrak, AMSAT and SatNOGS,', 'de-duplicated and served as OMM, TLE or CSV;', 'satellites, transmitters and health alongside.'],
     url: 'satellite.api.authskin.xyz',
     version: 'v5.2.0',
-    note: 'Satellite data API',
+    note: 'Satellite orbit and metadata API',
+    spec: [
+      ['Orbit feed', '/v1/soi', 'OMM / TLE / CSV'],
+      ['Satellites', '/v1/satellites', 'catalogue'],
+      ['Transmitters', '/v1/transmitters', 'SatNOGS'],
+      ['AMSAT', '/v1/amsat/*', 'passthrough'],
+      ['Health', '/v1/health', 'freshness and cache'],
+    ],
   },
 };
 
@@ -88,6 +105,9 @@ const contours = `
 
 function html(card) {
   const lines = card.tagline.map((l) => `<span>${l}</span>`).join('\n        ');
+  const spec = card.spec.map((row) => `
+            <dt>${row[0]}</dt>
+            <dd><code>${row[1]}</code><span>${row[2]}</span></dd>`).join('');
   return `<!doctype html>
 <html lang="${card.lang}">
 <head>
@@ -153,7 +173,7 @@ function html(card) {
   }
   /* The contour field is decoration: absolute, behind, and NOT a flex item — as a
      flow child it claimed the full card height and pushed everything to the floor. */
-  .card__mark, .card__name, .card__note, .card__tagline, .card__foot {
+  .card__mark, .card__name, .card__note, .card__tagline, .card__spec, .card__foot {
     position: relative;
     z-index: 1;
   }
@@ -173,6 +193,15 @@ function html(card) {
     letter-spacing: 0.14em;
     color: var(--brand);
   }
+  /* What it does (left) and what you can call (right). Two blocks on one baseline,
+     split by a hairline: the prose is the pitch, the list is the reference, and a
+     reader who only wants the paths never has to read the sentence. */
+  .card__cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 3.4cqw;
+  }
   .card__tagline {
     margin: 0;
     display: flex;
@@ -181,7 +210,44 @@ function html(card) {
     font-size: 1.72cqw;
     line-height: 1.5;
     color: var(--ink-2);
-    max-width: 62cqw;
+    max-width: 44cqw;
+  }
+  .card__spec {
+    margin: 0;
+    padding-left: 3.2cqw;
+    border-left: 1px solid var(--rule);
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: baseline;
+    column-gap: 1.7cqw;
+    row-gap: 0.66cqw;
+    font-size: 1.16cqw;
+    line-height: 1.35;
+  }
+  .card__spec dt {
+    color: var(--ink-2);
+    font-weight: 500;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+  }
+  .card__spec dd {
+    margin: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 1.2cqw;
+    white-space: nowrap;
+  }
+  /* The path is the one thing on this card a reader copies by hand, so it is the
+     only place inside the list with full ink weight. Saira has no mono cut; the
+     slight tracking is what keeps a path from reading as prose. */
+  .card__spec code {
+    font: inherit;
+    font-weight: 650;
+    letter-spacing: 0.015em;
+    color: var(--ink);
+  }
+  .card__spec span {
+    color: var(--ink-2);
   }
   .card__foot {
     margin-top: 2.6cqw;
@@ -208,19 +274,20 @@ function html(card) {
 
   /* One entrance: the mark draws, then the words arrive under it. Nothing repeats
      except the mark's own loop, which is the only thing that keeps moving. */
-  .card__mark, .card__name, .card__note, .card__tagline, .card__foot {
+  .card__mark, .card__name, .card__note, .card__tagline, .card__spec, .card__foot {
     animation: card-in 620ms cubic-bezier(0.2, 0, 0, 1) both;
   }
   .card__name    { animation-delay: 90ms; }
   .card__note    { animation-delay: 140ms; }
   .card__tagline { animation-delay: 190ms; }
+  .card__spec    { animation-delay: 220ms; }
   .card__foot    { animation-delay: 250ms; }
   @keyframes card-in {
     from { opacity: 0; transform: translateY(10px); }
     to   { opacity: 1; transform: translateY(0); }
   }
   @media (prefers-reduced-motion: reduce) {
-    .card__mark, .card__name, .card__note, .card__tagline, .card__foot { animation: none; }
+    .card__mark, .card__name, .card__note, .card__tagline, .card__spec, .card__foot { animation: none; }
   }
 
   /* Stills: freeze at the finished frame. The mark's own styles live inside the
@@ -228,7 +295,7 @@ function html(card) {
   .card--still .trace { animation: none !important; stroke-dashoffset: 0 !important; opacity: 1 !important; }
   .card--still .sat   { animation: none !important; offset-distance: 100% !important; opacity: 1 !important; }
   .card--still .card__mark, .card--still .card__name, .card--still .card__note,
-  .card--still .card__tagline, .card--still .card__foot { animation: none !important; }
+  .card--still .card__tagline, .card--still .card__spec, .card--still .card__foot { animation: none !important; }
   html.still, html.still body { background: transparent; padding: 0; }
   html.still .card { width: 1200px; height: 675px; }
 </style>
@@ -242,9 +309,13 @@ function html(card) {
       <p class="card__note">${card.note}</p>
     </div>
     <div class="card__body">
-      <p class="card__tagline">
+      <div class="card__cols">
+        <p class="card__tagline">
           ${lines}
-      </p>
+        </p>
+        <dl class="card__spec">${spec}
+        </dl>
+      </div>
       <div class="card__foot">
         <a class="card__url" href="https://${card.url}/">${card.url}</a>
         <span class="card__ver">${card.version}</span>
