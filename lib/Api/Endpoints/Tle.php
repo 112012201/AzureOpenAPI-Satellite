@@ -87,7 +87,7 @@ final class Tle extends Base
             return;
         }
 
-        Maintenance::enforce('tle_merge', $request);
+        Maintenance::enforce('oif_merge', $request);
 
         $oif = self::resolveOif($request);
         $result = Repository::merged();
@@ -213,7 +213,7 @@ final class Tle extends Base
             Problem::send(404, 'Not Found', 'Unknown TLE source "' . $id . '".', 'not_found', array('parameter' => 'source'));
         }
 
-        Maintenance::enforce('tle_' . $id, $request);
+        Maintenance::enforce('oif_' . $id, $request);
 
         $oif = self::resolveOif($request);
         $result = Repository::source($id);

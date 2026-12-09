@@ -402,20 +402,28 @@ T::$skipping = false;
 
 T::group('Maintenance switches');
 
-Maintenance::set('tle_merge', false);
-T::same(null, Maintenance::status('tle_merge'), 'disabled endpoint has no maintenance state');
-Maintenance::set('tle_merge', true, 'Planned upgrade', 600);
-$status = Maintenance::status('tle_merge');
+// The orbit feed's switch ids follow the public OIF paths, not the retired TLE
+// naming: an id is something an operator types and reads back.
+T::truthy(in_array('oif_merge', Maintenance::ENDPOINTS, true), 'the orbit feed is switched by oif_merge');
+T::truthy(!in_array('tle_merge', Maintenance::ENDPOINTS, true), 'the retired tle_ prefix is not a maintenance id any more');
+foreach (array('weather', 'amateur', 'amsat', 'satnogs') as $feed) {
+    T::truthy(in_array('oif_' . $feed, Maintenance::ENDPOINTS, true), 'oif_' . $feed . ' is a maintenance id');
+}
+
+Maintenance::set('oif_merge', false);
+T::same(null, Maintenance::status('oif_merge'), 'disabled endpoint has no maintenance state');
+Maintenance::set('oif_merge', true, 'Planned upgrade', 600);
+$status = Maintenance::status('oif_merge');
 T::same('Planned upgrade', $status['message'], 'maintenance message is stored');
 T::same('file', $status['source'], 'file backend used when Redis is unavailable');
 $all = Maintenance::all();
-T::truthy($all['tle_merge']['enabled'], 'maintenance listing reports the flag');
-T::same(false, $all['tle_weather']['enabled'], 'other endpoints stay live');
-Maintenance::set('tle_merge', false);
-T::same(null, Maintenance::status('tle_merge'), 'maintenance flag can be cleared');
+T::truthy($all['oif_merge']['enabled'], 'maintenance listing reports the flag');
+T::same(false, $all['oif_weather']['enabled'], 'other endpoints stay live');
+Maintenance::set('oif_merge', false);
+T::same(null, Maintenance::status('oif_merge'), 'maintenance flag can be cleared');
 T::same(false, Maintenance::set('not_an_endpoint', true), 'unknown endpoints are rejected');
-T::truthy(strpos(Maintenance::html('Down for maintenance', 'tle_merge', 60), 'Down for maintenance') !== false, 'maintenance page renders the message');
-T::truthy(strpos(Maintenance::html('x', 'tle_merge', 60), 'jsdelivr') === false, 'maintenance page has no CDN dependency');
+T::truthy(strpos(Maintenance::html('Down for maintenance', 'oif_merge', 60), 'Down for maintenance') !== false, 'maintenance page renders the message');
+T::truthy(strpos(Maintenance::html('x', 'oif_merge', 60), 'jsdelivr') === false, 'maintenance page has no CDN dependency');
 
 T::group('Rate limiting');
 
@@ -695,6 +703,25 @@ T::truthy(
     strpos((string) Config::get('http.user_agent'), 'AzureOpenAPI') !== false,
     'upstream User-Agent carries the service identity'
 );
+
+// --- the OpenAPI document must parse ---------------------------------------
+// /docs renders it with Swagger UI, which parses the file with js-yaml and
+// refuses the WHOLE document on one syntax error; the page then shows its
+// "reference temporarily unavailable" fallback. That is how an unquoted
+// `word: word` example took the reference down (2026-12-09), and the strict
+// checker is a manual step — so the suite parses the document itself.
+$openapiText = (string) @file_get_contents(Config::path('openapi.yaml'));
+T::truthy($openapiText !== '', 'openapi.yaml ships with the site');
+if (!function_exists('yaml_parse')) {
+    echo "  NOTE  yaml extension absent: the parse assertions below are skipped\n";
+    T::$skipping = true;
+}
+$openapiDoc = @yaml_parse($openapiText);
+T::truthy(is_array($openapiDoc), 'openapi.yaml parses as YAML (Swagger UI refuses the document otherwise)');
+T::same('3.1.0', is_array($openapiDoc) && isset($openapiDoc['openapi']) ? (string) $openapiDoc['openapi'] : '', 'the document declares OpenAPI 3.1.0');
+T::truthy(is_array($openapiDoc) && !empty($openapiDoc['paths']), 'the parsed document lists paths');
+T::$skipping = false;
+
 // The service name must not be duplicated as a literal anywhere a caller reads
 // it: everything goes through Config. A build artifact may still embed it.
 T::truthy(
@@ -3125,6 +3152,12 @@ T::same('hours=12', AmsatProxy::canonicalQuery('summary', Request::fromParts('/v
 T::same('https://status.amsat.org/api/v1/sat_info.php?name=AO-91', AmsatProxy::upstreamUrl('sat-info', Request::fromParts('/v1/amsat/sat-info', array('name' => 'AO-91'))), 'the hyphenated slug maps to the underscore file name');
 T::truthy(!isset(AmsatProxy::SOURCES['gpdata-sync']), 'the admin sync endpoint is not proxied');
 T::truthy(!isset(AmsatProxy::SOURCES['status']), 'no derived endpoint is served under the proxy');
+// The relay answers 503 + Retry-After when the operator takes it down, instead of
+// one 502 per visitor while AMSAT is down. Behaviour is verified against the live
+// site; this pins the wiring so a refactor cannot drop it silently.
+$amsatProxySource = (string) @file_get_contents(Config::path('lib/Api/Endpoints/AmsatProxy.php'));
+T::truthy(strpos($amsatProxySource, "Maintenance::enforce('amsat_api'") !== false,
+    'the AMSAT relay honours the amsat_api maintenance switch');
 
 // 样式表必须是平衡的：一次插入把 @media 的闭合花括号挤掉，之后**整段规则**
 // 都被当成嵌套内容丢掉——浏览器不报错，页面只是安静地不生效。实测栽过。

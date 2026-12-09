@@ -379,6 +379,9 @@ paths:
         `catalog.php` — lists satellites; `name` looks one up exactly.
 
         Only GET is proxied; `POST /reports.php` and the admin `gpdata-sync.php` are not exposed.
+
+        Answers `503` with a `maintenance` problem document while the operator's `amsat_api`
+        maintenance switch is on. All seven documents share that switch.
       tags:
       - AMSAT
       x-endpoint-id: amsat_proxy
@@ -400,6 +403,8 @@ paths:
           description: The upstream document, unchanged.
         '502':
           description: AMSAT did not answer.
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /v1/amsat/reports:
     get:
       operationId: getAmsatReports
@@ -459,6 +464,8 @@ paths:
           description: The upstream document, unchanged.
         '502':
           description: AMSAT did not answer.
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /v1/amsat/summary:
     get:
       operationId: getAmsatSummary
@@ -480,6 +487,8 @@ paths:
           description: The upstream document, unchanged.
         '502':
           description: AMSAT did not answer.
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /v1/amsat/statuses:
     get:
       operationId: getAmsatStatuses
@@ -499,6 +508,8 @@ paths:
           description: The upstream document, unchanged.
         '502':
           description: AMSAT did not answer.
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /v1/amsat/health:
     get:
       operationId: getAmsatHealth
@@ -518,6 +529,8 @@ paths:
           description: The upstream document, unchanged.
         '502':
           description: AMSAT did not answer.
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /v1/amsat/satellites:
     get:
       operationId: getAmsatSatellites
@@ -537,6 +550,8 @@ paths:
           description: The upstream document, unchanged.
         '502':
           description: AMSAT did not answer.
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /v1/amsat/sat-info:
     get:
       operationId: getAmsatSatInfo
@@ -559,6 +574,8 @@ paths:
           description: The upstream document, unchanged.
         '502':
           description: AMSAT did not answer.
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /v1/admin/reload:
     post:
       operationId: postAdminReload
@@ -833,9 +850,12 @@ paths:
       operationId: listMaintenance
       summary: Per-endpoint maintenance state
       description: |
-        Current maintenance state of every endpoint. Known ids: `tle_merge`,
-        `tle_weather`, `tle_amateur`, `tle_amsat`, `tle_satnogs`,
-        `satnogs_satellites`, `satnogs_transmitters`, `amsat_status`, `health`.
+        Current maintenance state of every endpoint. Known ids: `oif_merge`,
+        `oif_weather`, `oif_amateur`, `oif_amsat`, `oif_satnogs`,
+        `satnogs_satellites`, `satnogs_transmitters`, `amsat_api`,
+        `amsat_status`, `health`. The orbit feed's ids follow the public OIF
+        naming (`/v1/soi`); `amsat_api` is the switch that takes the AMSAT relay
+        down.
         An endpoint in maintenance answers `503` with a `maintenance` problem
         document carrying `endpoint`, `retry_after` and `until`.
       tags:
@@ -3055,7 +3075,7 @@ components:
           example: v1
         description:
           type: string
-          example: A read-only satellite API: a merged OMM/TLE/CSV orbit feed from CelesTrak, AMSAT and SatNOGS, the satellite and transmitter catalogues, AMSAT status passthrough, and the service's own health.
+          example: A read-only satellite API — a merged OMM/TLE/CSV orbit feed from CelesTrak, AMSAT and SatNOGS, the satellite and transmitter catalogues, AMSAT status passthrough, and the service's own health.
         homepage:
           type: string
           example: https://satellite.api.authskin.xyz
@@ -3145,7 +3165,7 @@ components:
         endpoint:
           type: string
           description: Endpoint id.
-          example: tle_weather
+          example: oif_weather
         enabled:
           type: boolean
           description: Whether the endpoint is in maintenance.
@@ -3184,7 +3204,7 @@ components:
         endpoint:
           type: string
           description: Endpoint id, or `all` for every endpoint.
-          example: tle_weather
+          example: oif_weather
         enabled:
           type: boolean
           default: true
@@ -3217,7 +3237,7 @@ components:
             type: string
           description: Endpoint ids the state was applied to.
           example:
-          - tle_weather
+          - oif_weather
         enabled:
           type: boolean
           description: Whether maintenance was enabled (`true`) or cleared (`false`).
@@ -3269,7 +3289,7 @@ components:
       properties:
         endpoint:
           type: string
-          example: tle_weather
+          example: oif_weather
         retry_after:
           type:
           - integer
@@ -3990,7 +4010,7 @@ components:
             name: AzureOpenAPI for Satellite
             version: 5.2.0
             api_version: v1
-            description: A read-only satellite API: a merged OMM/TLE/CSV orbit feed from CelesTrak, AMSAT and SatNOGS, the satellite and transmitter catalogues, AMSAT status passthrough, and the service's own health.
+            description: A read-only satellite API — a merged OMM/TLE/CSV orbit feed from CelesTrak, AMSAT and SatNOGS, the satellite and transmitter catalogues, AMSAT status passthrough, and the service's own health.
             homepage: https://satellite.api.authskin.xyz
             docs: /docs.html
             openapi: /openapi.yaml
@@ -4068,13 +4088,13 @@ components:
             upstream_unavailable: All upstream providers failed and no cache was usable.
           cache_backend: file
           maintenance:
-            tle_merge:
-              endpoint: tle_merge
+            oif_merge:
+              endpoint: oif_merge
               enabled: false
               message: ''
               source: ''
-            tle_weather:
-              endpoint: tle_weather
+            oif_weather:
+              endpoint: oif_weather
               enabled: false
               message: ''
               source: ''
@@ -4139,8 +4159,8 @@ components:
               ttl: 21600
               backend: file
           maintenance:
-            tle_weather:
-              endpoint: tle_weather
+            oif_weather:
+              endpoint: oif_weather
               enabled: false
               message: ''
               source: ''
@@ -4231,8 +4251,8 @@ components:
               ttl: 3600
               backend: file
           maintenance:
-            tle_weather:
-              endpoint: tle_weather
+            oif_weather:
+              endpoint: oif_weather
               enabled: false
               message: ''
               source: ''
@@ -4322,23 +4342,23 @@ components:
           hint: 'Maintenance writes are disabled: set SATAPI_ADMIN_TOKEN (config admin.token) to enable
             them.'
         data:
-        - endpoint: tle_merge
+        - endpoint: oif_merge
           enabled: false
           message: ''
           source: ''
-        - endpoint: tle_weather
+        - endpoint: oif_weather
           enabled: false
           message: ''
           source: ''
-        - endpoint: tle_amateur
+        - endpoint: oif_amateur
           enabled: false
           message: ''
           source: ''
-        - endpoint: tle_amsat
+        - endpoint: oif_amsat
           enabled: false
           message: ''
           source: ''
-        - endpoint: tle_satnogs
+        - endpoint: oif_satnogs
           enabled: false
           message: ''
           source: ''
@@ -4347,6 +4367,10 @@ components:
           message: ''
           source: ''
         - endpoint: satnogs_transmitters
+          enabled: false
+          message: ''
+          source: ''
+        - endpoint: amsat_api
           enabled: false
           message: ''
           source: ''
@@ -4361,7 +4385,7 @@ components:
     MaintenanceEnableOne:
       summary: Enable maintenance for one endpoint
       value:
-        endpoint: tle_weather
+        endpoint: oif_weather
         enabled: true
         message: Planned CelesTrak upstream rework; try again in an hour.
         ttl: 3600
@@ -4385,16 +4409,16 @@ components:
           applied_by: 203.0.113.7
         data:
           endpoints:
-          - tle_weather
+          - oif_weather
           enabled: true
           ttl: 3600
           until: '2026-09-20T06:57:53Z'
           state:
-          - endpoint: tle_merge
+          - endpoint: oif_merge
             enabled: false
             message: ''
             source: ''
-          - endpoint: tle_weather
+          - endpoint: oif_weather
             enabled: true
             message: Planned CelesTrak upstream rework; try again in an hour.
             source: file
@@ -4527,7 +4551,7 @@ components:
         instance: /v1/tle/weather
         request_id: req_a68707723b68e550
         maintenance:
-          endpoint: tle_weather
+          endpoint: oif_weather
           retry_after: 120
           until: null
     ProblemUpstreamUnavailable:

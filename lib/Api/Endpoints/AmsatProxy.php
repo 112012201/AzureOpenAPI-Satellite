@@ -8,6 +8,7 @@ use SatApi\Http\Client;
 use SatApi\Http\Request;
 use SatApi\Http\Response;
 use SatApi\Logger;
+use SatApi\Support\Maintenance;
 use SatApi\Support\Problem;
 
 /**
@@ -63,6 +64,13 @@ final class AmsatProxy
 
     public static function handle(Request $request, array $params, array $route)
     {
+        // Operator switch: the AMSAT surface is the one upstream this project
+        // relays byte-for-byte, so when AMSAT is having a bad day the operator can
+        // answer 503 with a Retry-After instead of 502 per request. Checked before
+        // the document name so a maintained endpoint does not leak which documents
+        // exist.
+        Maintenance::enforce('amsat_api', $request);
+
         $slug = isset($params['document']) ? strtolower(trim((string) $params['document'])) : '';
         if (!isset(self::SOURCES[$slug])) {
             Problem::send(

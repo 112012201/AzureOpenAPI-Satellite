@@ -483,7 +483,7 @@ redis-cli -h 127.0.0.1 -p 6379 -n 8 dbsize   # 使用 DB 8
 
 - 应用默认 `SATAPI_REDIS_DB=8`、键前缀 `satapi:`（`satapi:dataset:*`）。
 - **维护开关沿用旧键** `maintenance:<endpoint>`（无前缀），升级后旧运维脚本仍可用：
-  `redis-cli -n 8 setex maintenance:tle_weather 3600 "计划维护中"`
+  `redis-cli -n 8 setex maintenance:oif_weather 3600 "计划维护中"`
 - Redis 不可用时自动降级为文件缓存，不会报错。
 
 ---
@@ -549,14 +549,14 @@ foreach($d["checks"]["cache_files"] as $k=>$v){ printf("  %-22s %s age=%s\n",$k,
 ## 14. 日常运维：维护模式
 
 按端点独立开关，端点 id：
-`tle_merge`、`tle_weather`、`tle_amateur`、`tle_amsat`、`tle_satnogs`、`satnogs_satellites`、`satnogs_transmitters`、`amsat_status`、`health`
+`oif_merge`、`oif_weather`、`oif_amateur`、`oif_amsat`、`oif_satnogs`、`satnogs_satellites`、`satnogs_transmitters`、`amsat_api`、`amsat_status`、`health`
 
 ### 14.1 命令行
 
 ```bash
 cd /www/wwwroot/satellite.api.authskin.xyz
-php index.php maintenance --enable=tle_weather --message="计划升级，预计 30 分钟" --ttl=1800
-php index.php maintenance --disable=tle_weather
+php index.php maintenance --enable=oif_weather --message="计划升级，预计 30 分钟" --ttl=1800
+php index.php maintenance --disable=oif_weather
 php index.php maintenance --enable=all --ttl=600
 ```
 
@@ -566,7 +566,7 @@ php index.php maintenance --enable=all --ttl=600
 curl -sS -X POST https://satellite.api.authskin.xyz/v1/maintenance \
   -H "Authorization: Bearer $SATAPI_ADMIN_TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{"endpoint":"tle_weather","enabled":true,"message":"Scheduled upgrade","ttl":1800}'
+  -d '{"endpoint":"oif_weather","enabled":true,"message":"Scheduled upgrade","ttl":1800}'
 
 curl -sS https://satellite.api.authskin.xyz/v1/maintenance   # 查看当前状态（公开只读）
 ```

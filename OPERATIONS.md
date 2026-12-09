@@ -401,19 +401,22 @@ $EDITOR content/announcements/2026-11-03-acceleration-domain-migration.md
 **端点清单**（`Maintenance::ENDPOINTS`，`--enable=all` 表示全部）：
 
 ```
-tle_merge  tle_weather  tle_amateur  tle_amsat  tle_satnogs
-satnogs_satellites  satnogs_transmitters  amsat_status  amsat_api  health
+oif_merge  oif_weather  oif_amateur  oif_amsat  oif_satnogs
+satnogs_satellites  satnogs_transmitters  amsat_api  amsat_status  health
 ```
+
+轨道流的 id 用公开的 OIF 命名（`/v1/soi`），不再用已退役的 `tle_*`。真正会拦请求的是前七个加
+`amsat_api`（它拦 `/v1/amsat/*` 整个转发面）；`amsat_status` 是登记项，**没有执行点**——设了不会拦任何请求。
 
 ```bash
 cd /www/wwwroot/satellite.api.authskin.xyz
 PHP=/www/server/php/84/bin/php
 
 # 暂停一个端点，并给出文案与时长（ttl 秒，60..86400；省略 = 3600）
-$PHP index.php maintenance --enable=tle_merge --message="上游要素集正在重算" --ttl=1800
+$PHP index.php maintenance --enable=oif_merge --message="上游要素集正在重算" --ttl=1800
 
 # 恢复
-$PHP index.php maintenance --disable=tle_merge
+$PHP index.php maintenance --disable=oif_merge
 
 # 全部端点一起进入维护（公告式停机，例如换证书 / 迁移）
 $PHP index.php maintenance --enable=all --message="站点维护中，预计 30 分钟" --ttl=1800
@@ -425,12 +428,20 @@ $PHP index.php maintenance --disable=all
 也可以走 HTTP（需要 `admin.token` / `SATAPI_ADMIN_TOKEN`）：
 
 ```bash
-curl -sS -X POST https://satellite.authskin.xyz/v1/maintenance   -H "Authorization: Bearer $SATAPI_ADMIN_TOKEN" -H 'Content-Type: application/json'   -d '{"endpoint":"tle_merge","enabled":true,"message":"上游要素集正在重算","ttl":1800}'
+curl -sS -X POST https://satellite.authskin.xyz/v1/maintenance   -H "Authorization: Bearer $SATAPI_ADMIN_TOKEN" -H 'Content-Type: application/json'   -d '{"endpoint":"oif_merge","enabled":true,"message":"上游要素集正在重算","ttl":1800}'
 ```
 
-状态存在 Redis 的 `maintenance:<endpoint>`（带 TTL），Redis 不可用时回落到 `data/.maintenance_<endpoint>` 文件。
-所以 **ttl 到期 = 自动恢复**，不需要人工回来关闭；要看当前状态用 `GET /v1/maintenance` 或
-`curl -s /v1/health | jq .checks.maintenance`。
+状态存在 Redis 的 `maintenance:<endpoint>`（带 TTL），**同时**写一个没有时间戳的文件
+`data/.maintenance_<endpoint>`。读取时 Redis 优先、文件兜底——所以 Redis 的 TTL 到期之后仍然会命中
+那个文件，**`ttl` 不会让维护自动结束**（2026-12-09 实测：删掉 Redis 键后 `<code>status=ON src=file</code>`）。
+结束维护必须显式 `--disable`，或者删掉文件，两条都做最稳：
+
+```bash
+$PHP index.php maintenance --disable=oif_merge
+ls -a data | grep maintenance        # 确认没有残留的文件标记
+```
+
+要看当前状态用 `GET /v1/maintenance` 或 `curl -s /v1/health | jq .checks.maintenance`。
 
 ---
 

@@ -421,10 +421,10 @@ TTL `3600`——**实测**该端点当时是 `x-cache-status: STALE`，`cache-co
 
 ### 3.11 `GET /v1/maintenance` 与 `POST /v1/maintenance`
 
-**GET** → `{meta, data}`，`data` 是 9 个端点的状态数组：
+**GET** → `{meta, data}`，`data` 是 10 个端点的状态数组（id 用 OIF 命名：`oif_merge`、`oif_weather`、`oif_amateur`、`oif_amsat`、`oif_satnogs`、`satnogs_satellites`、`satnogs_transmitters`、`amsat_api`、`amsat_status`、`health`）：
 
 ```jsonc
-{"endpoint":"tle_merge","enabled":false,"message":"","source":""}
+{"endpoint":"oif_merge","enabled":false,"message":"","source":""}
 ```
 
 > ⚠️ `enabled` 的含义是「**维护已开启**」（`status !== null`），不是「端点可用」（`Maintenance.php:138-142`）。

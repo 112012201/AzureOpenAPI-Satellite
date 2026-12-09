@@ -19,20 +19,30 @@ use SatApi\Logger;
  */
 final class Maintenance
 {
-    /** Endpoints that can be switched off individually. */
+    /**
+     * Endpoints that can be switched off individually.
+     *
+     * The orbit feed's ids follow the OIF naming the public paths use
+     * (`/v1/soi`), not the retired `tle` prefix: the id is what an operator
+     * passes to `--enable=` and reads back from `/v1/maintenance`, so it is a
+     * user-facing name. Cache keys and CLI `--target=` values keep saying
+     * `tle_*`; those are storage and dataset names, not maintenance nodes.
+     */
     const ENDPOINTS = array(
-        'tle_merge',
-        'tle_weather',
-        'tle_amateur',
-        'tle_amsat',
-        'tle_satnogs',
+        'oif_merge',
+        'oif_weather',
+        'oif_amateur',
+        'oif_amsat',
+        'oif_satnogs',
         'satnogs_satellites',
         'satnogs_transmitters',
-        'amsat_status',
-        // AMSAT's own v1 API, relayed by Api\Endpoints\AmsatApi. A separate switch
-        // from amsat_status on purpose: the scraped status page and the upstream JSON
-        // API fail independently, so taking one down must not silence the other.
+        // AMSAT's own v1 API, relayed by Api\Endpoints\AmsatProxy -- the one AMSAT
+        // route this project still serves, and the switch that actually takes it
+        // down. `amsat_status` belongs to the scraped status surface that was
+        // retired with /v1/soi; it is kept in the list because registries are
+        // append-only here, but nothing enforces it.
         'amsat_api',
+        'amsat_status',
         'health',
     );
 
