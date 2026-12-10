@@ -1726,7 +1726,14 @@ $swSource = (string) @file_get_contents(Config::path('assets/sw.js'));
 T::truthy(strpos($swSource, 'adoptDocument') !== false, 'an HTML response replaces the loading document');
 T::truthy(strpos($swSource, "type.indexOf('html')") !== false, 'the decision comes from the response Content-Type, not from a path list');
 T::truthy(strpos($swSource, 'text/html, application/xhtml+xml') !== false, 'the pre-answer asks for HTML the way a browser does');
-T::truthy(strpos($swSource, "VERSION = 'satapi-sw-4'") !== false, 'the worker version is bumped so an installed worker updates');
+T::truthy(strpos($swSource, "VERSION = 'satapi-sw-5'") !== false, 'the worker version is bumped so an installed worker updates');
+// The elapsed readout measured "how long this page has been open", not "how long
+// this attempt took": `started` was set once at load and never reset, so a retry
+// ten minutes later reported ~600000ms. The start belongs to the attempt.
+$swLoadAt = strpos($swSource, 'function load()');
+$swStartedAt = $swLoadAt === false ? false : strpos($swSource, 'started = Date.now();', $swLoadAt);
+T::truthy($swStartedAt !== false, 'the elapsed timer restarts on every attempt');
+T::truthy($swStartedAt !== false && $swStartedAt - $swLoadAt < 200, 'the reset is inside load(), before the request');
 // One worker, two jobs. Two registrations at scope "/" replace each other, so the
 // shell cache and the pre-answer could never both run; the static /sw.js used to be
 // the second registration.

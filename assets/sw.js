@@ -81,7 +81,7 @@
 /* Bump when either job changes. The browser re-fetches this file on navigation,
    but an installed worker keeps running until the new one activates; skipWaiting()
    below makes that immediate. */
-const VERSION = 'satapi-sw-4';
+const VERSION = 'satapi-sw-5';
 
 /* The shell cache: the pages and stylesheets a repeat visit can paint from before
    the network answers. Named with its own version because an old cache with a
@@ -256,7 +256,11 @@ function loaderPage(origin, pathAndQuery) {
   var pathEl = document.getElementById('path');
   if (pathEl) { pathEl.textContent = boot.path; }
   var el = function (id) { return document.getElementById(id); };
-  var started = Date.now();
+  /* 每次尝试的起点，在 load() 里重置。
+     原来这里只取一次页面加载时间，report() 又一直拿它做减法——于是"重试"报出的
+     是"页面打开了多久"，不是"这次请求用了多久"。实测 40 分钟后点重试显示
+     2431579ms，而真实请求只有几百毫秒。 */
+  var started = 0;
   var attempts = 0;
 
   /* An HTML answer replaces this document outright.
@@ -338,6 +342,7 @@ function loaderPage(origin, pathAndQuery) {
 
   function load() {
     attempts++;
+    started = Date.now();
     el('bar').hidden = false;
     el('title').textContent = t.loading;
     el('title').className = 'title';
