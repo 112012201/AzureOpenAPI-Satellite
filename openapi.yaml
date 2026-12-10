@@ -241,6 +241,13 @@ paths:
         `sat_id,norad_cat_id,name,names,status,launched,operator,countries,updated`;
         change it with `fields` and use `fields=all` for every upstream field.
         `all=true` returns the whole list and ignores pagination.
+
+        Satellite-info mirrors (`data/satellite-alias.txt`, compiled with
+        `php index.php alias --target=satellites`) are merged into this list: a
+        satellite can be republished under another catalogue number, exactly like
+        the orbit mirrors, and then answers `norad_cat_id` lookups too. A mirrored
+        row is a copy of the original with `norad_cat_id` replaced and `alias_of`
+        naming the source. `raw=true` returns upstream verbatim, without mirrors.
       tags:
       - Catalogue
       x-endpoint-id: satnogs_satellites
@@ -309,6 +316,13 @@ paths:
         `uuid,norad_cat_id,description,mode,baud,type,status,alive,uplink_low,downlink_low,updated`;
         change it with `fields` and use `fields=all` for every upstream field.
         `all=true` ignores pagination.
+
+        Transmitter mirrors (`data/transmitter-alias.txt`, compiled with
+        `php index.php alias --target=transmitters`) are merged into this list: a
+        whole satellite's transmitters can be republished under another catalogue
+        number, or a single transmitter can be attributed to one by `@uuid`. A
+        mirrored row keeps its `uuid` (the physical transmitter does not change)
+        and adds `alias_of`. `raw=true` returns upstream verbatim, without mirrors.
       tags:
       - Catalogue
       x-endpoint-id: satnogs_transmitters
@@ -2785,6 +2799,11 @@ components:
           description: Citation URL; present only in the complete upstream document (`fields=all` or the
             legacy route).
           example: https://secwww.jhuapl.edu/techdigest/
+        alias_of:
+          type: string
+          description: Present only on a mirrored row; the original catalogue number this record was
+            copied from.
+          example: '965'
     SatelliteEnvelope:
       allOf:
       - $ref: '#/components/schemas/Envelope'
@@ -2862,6 +2881,11 @@ components:
           type: string
           description: RFC 3339 UTC timestamp of the last upstream change.
           example: '2026-09-10T12:00:00.000000Z'
+        alias_of:
+          type: string
+          description: Present only on a mirrored row; the original catalogue number this transmitter
+            was copied from.
+          example: '965'
     TransmitterEnvelope:
       allOf:
       - $ref: '#/components/schemas/Envelope'

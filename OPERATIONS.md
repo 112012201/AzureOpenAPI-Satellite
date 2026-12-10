@@ -1108,7 +1108,18 @@ bash /www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh --dry-run    # 只看
 
 ### 6.1.1 指示符映射（把一颗星另发一份到指定 NORAD）
 
-有些卫星的编号不是下游软件认的数字 NORAD。`data/tle-alias.txt` 一行一条声明映射：
+有些卫星的编号不是下游软件认的数字 NORAD。三份目录各有一张映射表，同一套写法：
+
+| 表 | 输入 | 产物 | 命令 | 作用 |
+|---|---|---|---|---|
+| 轨道信息 | `data/tle-alias.txt` | `data/tle-alias.json` | `alias`（默认） | `/v1/soi*` 的两行元素 |
+| 卫星信息 | `data/satellite-alias.txt` | `data/satellite-alias.json` | `alias --target=satellites` | `/v1/satellites` |
+| 转发器 | `data/transmitter-alias.txt` | `data/transmitter-alias.json` | `alias --target=transmitters` | `/v1/transmitters` |
+
+只镜像轨道时，客户端拿目标号能查到两行元素，却查不到这颗星的名称、状态、频率——
+那两份数据在别的目录里。所以三张表要一起配，目标号下才是完整的。
+
+`data/tle-alias.txt` 一行一条声明映射：
 
 ```
 UNNE-1B,A1101U = 98205          # 名字 + 编号（A1101U = 编号 A1101 + 分类 U）
@@ -1137,6 +1148,40 @@ php index.php refresh --target=tle     # 立即重建缓存；不跑就等下一
   TLE 两行不带标记，CSV 不加列。
 - `data/tle-alias.json` 的指纹参与 prepared 快照 key，所以改完映射不需要刷新缓存也会生效
   （下一次请求自然重建）。
+
+**卫星信息 / 转发器**（2026-12-10 新增）用同一套语法，只是左边的编号换成目录里的编号：
+
+```
+# data/satellite-alias.txt
+[UNNE-1B,SCHX-0895-2361-9925-0309] = 98205   # 名字 + sat_id（最稳）
+SCHX-0895-2361-9925-0309 = 98205             # 只写 sat_id
+UNNE-1B = 98205                              # 只写名字（必须唯一命中）
+965 = 98205                                  # 只写数字编号
+98205!                                       # 目标号后加 ! = 允许覆盖真实卫星
+
+# data/transmitter-alias.txt
+965 = 98205                                  # 整颗星的转发器一起镜像
+@UzPz4gcsNBPKPKAFPmer7g = 98205              # 只镜像这一条转发器（按字面，不查目标号冲突）
+```
+
+```bash
+php index.php alias --target=satellites          # 编译卫星信息镜像
+php index.php alias --target=transmitters        # 编译转发器镜像
+php index.php alias --target=all                 # 三张一起编译
+php index.php alias --target=all --check         # 只校验
+```
+
+- 与轨道镜像**不同**：这两张表在请求路径上并入（`Catalog::serve()`），改完产物
+  **下一次请求就生效**，没有需要重建的缓存。
+- 整颗星的转发器镜像遇到"目标号已是真实卫星"同样算冲突；加 `!` / `--overwrite`
+  允许时**只追加**，不会删除目标号原有的转发器。
+- 单条 `@uuid` 镜像不检查目标号是否已有卫星——"这条转发器其实属于另一颗星"正是它的用途。
+- 镜像行保留原字段，另带 `alias_of`（原编号）；原记录保留。`?raw=true` 是上游原样
+  透传，**不含**镜像。
+- 源解析顺序：数字编号 → `sat_id` → 名字（名字必须唯一）；解析不到是编译错误，
+  不写产物。转发器单条镜像还会校验 uuid 是否存在。
+- 改映射表后 `/v1/status` 的 `satnogs_satellites` / `satnogs_transmitters` 计数不变
+  （镜像不改数据集本身），但 `/v1/satellites?norad_cat_id=98205` 会立刻返回镜像行。
 
 ### 6.2 缓存与冷却状态
 

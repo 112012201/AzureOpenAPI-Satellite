@@ -3,6 +3,7 @@
 namespace SatApi;
 
 use SatApi\Cache\Store;
+use SatApi\Data\CatalogAlias;
 use SatApi\Data\Repository;
 use SatApi\Data\TleAlias;
 use SatApi\Support\AnnouncementBoard;
@@ -666,10 +667,95 @@ final class Cli
      * 所以编译时先对着当前目录检查，冲突就逐条提问（或要求 --overwrite / 行内 `!`），
      * 没解决就整批不写。请求路径永远只读已经校验过的产物。
      */
+    /**
+     * 重建指示符映射：data/*-alias.txt → data/*-alias.json。
+     *
+     * 这个命令存在的理由只有一条：**冲突要在这里停下来问人，而不是在请求路径上
+     * 悄悄决定**。目标编号如果已经是一颗真实卫星，写进去就等于把真记录吞掉；
+     * 所以编译时先对着当前目录检查，冲突就逐条提问（或要求 --overwrite / 行内 `!`），
+     * 没解决就整批不写。请求路径永远只读已经校验过的产物。
+     *
+     * --target 决定编译哪几张表：
+     *   tle（默认）     轨道信息      data/tle-alias.txt        → data/tle-alias.json
+     *   satellites      卫星信息      data/satellite-alias.txt  → data/satellite-alias.json
+     *   transmitters    转发器        data/transmitter-alias.txt → data/transmitter-alias.json
+     *   all             三张都编译
+     */
     private static function alias(array $options)
     {
+        $targets = self::aliasTargets($options);
+        if ($targets === null) {
+            return 2;
+        }
+
+        $results = array();
+        $failed = false;
+        foreach ($targets as $target) {
+            $results[$target] = $target === 'tle'
+                ? self::compileTleAlias($options)
+                : self::compileCatalogAlias($target, $options);
+            if (!empty($results[$target]['report']['errors'])) {
+                $failed = true;
+            }
+        }
+
+        if (!empty($options['json'])) {
+            $reports = array();
+            foreach ($results as $target => $result) {
+                $reports[$target] = $result['report'];
+            }
+            $payload = count($reports) === 1 ? reset($reports) : $reports;
+            echo json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+
+            return $failed ? 1 : 0;
+        }
+
+        foreach ($results as $target => $result) {
+            if ($target === 'tle') {
+                self::printTleAlias($result);
+            } else {
+                self::printCatalogAlias($target, $result);
+            }
+        }
+
+        return $failed ? 1 : 0;
+    }
+
+    /**
+     * @return array<int,string>|null null = bad --target (already reported)
+     */
+    private static function aliasTargets(array $options)
+    {
+        $known = array('tle', 'satellites', 'transmitters');
+        $raw = isset($options['target']) && is_string($options['target']) ? $options['target'] : 'tle';
+        $targets = array();
+        foreach (explode(',', $raw) as $part) {
+            $part = strtolower(trim($part));
+            if ($part === '') {
+                continue;
+            }
+            if ($part === 'all') {
+                return $known;
+            }
+            if (!in_array($part, $known, true)) {
+                self::log('FAIL: unknown --target "' . $part . '" (tle|satellites|transmitters|all)');
+
+                return null;
+            }
+            if (!in_array($part, $targets, true)) {
+                $targets[] = $part;
+            }
+        }
+
+        return $targets === array() ? array('tle') : $targets;
+    }
+
+    /**
+     * @return array{report:array,check:bool,note:string}
+     */
+    private static function compileTleAlias(array $options)
+    {
         $check = !empty($options['check']);
-        $json = !empty($options['json']);
         $overwrite = null;
         if (isset($options['overwrite'])) {
             $overwrite = true;
@@ -700,13 +786,69 @@ final class Cli
         $ask = $overwrite === null && empty($options['yes']) && self::isTty();
         $report = TleAlias::compile($source, $check, $overwrite, $ask, $catalog);
 
-        if ($json) {
-            echo json_encode($report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+        return array('report' => $report, 'check' => $check, 'note' => $catalogNote);
+    }
 
-            return empty($report['errors']) ? 0 : 1;
+    /**
+     * 卫星信息 / 转发器：目录本身就是解析来源和冲突判据，取不到就没法编译。
+     *
+     * @return array{report:array,check:bool,note:string}
+     */
+    private static function compileCatalogAlias($target, array $options)
+    {
+        $check = !empty($options['check']);
+        $overwrite = null;
+        if (isset($options['overwrite'])) {
+            $overwrite = true;
+        } elseif (isset($options['no-overwrite'])) {
+            $overwrite = false;
+        }
+        $source = isset($options['source']) && is_string($options['source']) ? (string) $options['source'] : null;
+
+        $satellites = array();
+        $transmitters = array();
+        $note = '';
+        try {
+            $sats = Repository::dataset('satnogs_satellites');
+            $satellites = isset($sats['data']) && is_array($sats['data']) ? $sats['data'] : array();
+            if ($target === 'transmitters') {
+                $trans = Repository::dataset('satnogs_transmitters');
+                $transmitters = isset($trans['data']) && is_array($trans['data']) ? $trans['data'] : array();
+            }
+        } catch (\Throwable $e) {
+            $note = 'catalog unavailable (' . $e->getMessage() . ')';
         }
 
-        self::log($check ? 'alias: check only, nothing written' : 'alias: rebuild');
+        if ($satellites === array()) {
+            $report = array(
+                'target'    => $target,
+                'source'    => CatalogAlias::sourceFile($target),
+                'artifact'  => CatalogAlias::compiledFile($target),
+                'lines'     => 0,
+                'entries'   => 0,
+                'conflicts' => array(),
+                'errors'    => array('the satellites catalogue is unavailable, so sources cannot be resolved; nothing was written'),
+                'warnings'  => array(),
+                'items'     => array(),
+                'written'   => false,
+            );
+
+            return array('report' => $report, 'check' => $check, 'note' => $note);
+        }
+
+        $ask = $overwrite === null && empty($options['yes']) && self::isTty();
+        $report = CatalogAlias::compile($target, $satellites, $transmitters, $source, $check, $overwrite, $ask);
+
+        return array('report' => $report, 'check' => $check, 'note' => $note);
+    }
+
+    private static function printTleAlias(array $result)
+    {
+        $report = $result['report'];
+        $check = $result['check'];
+        $catalogNote = $result['note'];
+
+        self::log($check ? 'alias: tle, check only, nothing written' : 'alias: tle rebuild');
         self::log('  source  ' . $report['source']);
         self::log('  target  ' . $report['target'] . ($report['written'] ? '  (written)' : ''));
         self::log('  lines   ' . $report['lines'] . '   entries ' . $report['entries']);
@@ -737,14 +879,66 @@ final class Cli
         if (!empty($report['errors'])) {
             self::log('FAILED: ' . count($report['errors']) . ' error(s), nothing was written');
 
-            return 1;
+            return;
         }
 
         self::log($check
             ? 'ok: the mapping validates (' . $report['entries'] . ' entries)'
             : 'ok: ' . $report['entries'] . ' entries published; run `php index.php refresh --target=tle` to apply them now');
+    }
 
-        return 0;
+    private static function printCatalogAlias($target, array $result)
+    {
+        $report = $result['report'];
+        $check = $result['check'];
+
+        self::log($check ? 'alias: ' . $target . ', check only, nothing written' : 'alias: ' . $target . ' rebuild');
+        self::log('  source  ' . $report['source']);
+        self::log('  target  ' . $report['artifact'] . ($report['written'] ? '  (written)' : ''));
+        self::log('  lines   ' . $report['lines'] . '   entries ' . $report['entries']);
+        if ($result['note'] !== '') {
+            self::log('  WARN    ' . $result['note']);
+        }
+
+        foreach ($report['items'] as $item) {
+            if ($item['kind'] === 'uuid') {
+                $from = '@' . $item['uuid'];
+            } elseif ($item['source_norad'] !== '') {
+                $from = $item['source_norad'];
+            } elseif ($item['norad'] !== '') {
+                $from = $item['norad'];
+            } elseif ($item['sat_id'] !== '') {
+                $from = $item['sat_id'];
+            } else {
+                $from = $item['name'];
+            }
+            self::log(sprintf(
+                '  %-9s %-10s <- %-24s %s',
+                '[ok]',
+                $item['target'],
+                $from,
+                ($item['name'] !== '' ? $item['name'] . '  ' : '')
+                . 'line ' . $item['line']
+                . (empty($item['overwrite']) ? '' : '  (may overwrite)')
+            ));
+        }
+
+        foreach ($report['warnings'] as $warning) {
+            self::log('  WARN    ' . $warning);
+        }
+        foreach ($report['errors'] as $error) {
+            self::log('  ERROR   ' . $error);
+        }
+
+        if (!empty($report['errors'])) {
+            self::log('FAILED: ' . count($report['errors']) . ' error(s), nothing was written');
+
+            return;
+        }
+
+        self::log($check
+            ? 'ok: the mapping validates (' . $report['entries'] . ' entries)'
+            : 'ok: ' . $report['entries'] . ' entries published; applies from the next request (no cache rebuild needed)');
     }
 
     private static function isTty()
@@ -766,8 +960,10 @@ final class Cli
         self::log('  php index.php maintenance --enable=<endpoint>|--disable=<endpoint|all> [--message=...] [--ttl=3600]');
         self::log('  php index.php announcements [--check] [--force] [--source=dir] [--json]');
         self::log('     publishes content/announcements/*.md as the site announcement board');
-        self::log('  php index.php alias [--check] [--overwrite|--no-overwrite] [--no-catalog] [--json]');
-        self::log('     compiles data/tle-alias.txt into data/tle-alias.json (NORAD mirrors)');
+        self::log('  php index.php alias [--target=tle|satellites|transmitters|all] [--check] [--overwrite|--no-overwrite] [--json]');
+        self::log('     compiles data/tle-alias.txt         into data/tle-alias.json         (orbit mirrors)');
+        self::log('              data/satellite-alias.txt   into data/satellite-alias.json   (satellite-info mirrors)');
+        self::log('              data/transmitter-alias.txt into data/transmitter-alias.json (transmitter mirrors)');
         self::log('cache backend: ' . Store::backendName());
 
         return 0;

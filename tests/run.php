@@ -17,6 +17,7 @@ require_once __DIR__ . '/../bootstrap.php';
 use SatApi\Api\Endpoints\AmsatProxy;
 use SatApi\Cache\Store;
 use SatApi\Config;
+use SatApi\Data\CatalogAlias;
 use SatApi\Data\Collection;
 use SatApi\Data\Amsat;
 use SatApi\Data\Repository;
@@ -60,6 +61,8 @@ final class T
     public static $fail = 0;
     public static $failures = array();
     public static $verbose = false;
+    /** 摘要是否已经打印过：没打印就结束的运行必须判为失败。 */
+    public static $summaryPrinted = false;
 
     /**
      * 跳过：断言在"这个仓库里本来就没有那份东西"时不成立，不是代码坏了。
@@ -128,6 +131,7 @@ final class T
 
     public static function summary()
     {
+        self::$summaryPrinted = true;
         echo "\n" . str_repeat('=', 60) . "\n";
         echo 'assertions: ' . (self::$pass + self::$fail) . '  passed: ' . self::$pass . '  failed: ' . self::$fail . "\n";
         if (self::$fail > 0) {
@@ -189,6 +193,18 @@ Config::set('logs.dir', $tmp);
 Config::set('consent.required', false);
 Config::set('pow.enabled', false);
 \SatApi\Logger::init($tmp, 'test.log', 'error');
+
+/*
+ * 一次在摘要之前就结束的运行，曾经以 0 退出——读起来和"全部通过"一模一样。
+ * 实测 2026-12-10：新加的那组少了一个 use，抛了 Error，Errors 的异常处理器把它
+ * 渲染成 500 并结束脚本，exit code 仍是 0。摘要没打印就等于这次运行无效。
+ */
+register_shutdown_function(static function () {
+    if (!T::$summaryPrinted) {
+        fwrite(STDERR, "\nRUN FAILED: ended before the summary (see tests/tmp/test.log)\n");
+        exit(1);
+    }
+});
 
 $fixtures = __DIR__ . '/fixtures';
 
@@ -2156,6 +2172,157 @@ T::truthy(
 Config::set('tle_alias.compiled', 'data/tle-alias.json');
 Config::set('tle_alias.source', 'data/tle-alias.txt');
 TleAlias::reset();
+
+// ---------------------------------------------------------------------------
+T::group('Catalogue mirrors (satellites / transmitters)');
+
+/*
+ * 与轨道镜像同一套思路，补上另外两份目录：只镜像轨道时，客户端拿目标号去查
+ * 名称、状态、频率仍然查不到。这里用构造出来的数据集直接驱动 CatalogAlias，
+ * 不经过上游——编译期的来源解析与冲突检查、请求路径上的并入，都是纯函数。
+ */
+$catSatSource = $tmp . '/satellite-alias.txt';
+$catSatCompiled = $tmp . '/satellite-alias.json';
+$catTxSource = $tmp . '/transmitter-alias.txt';
+$catTxCompiled = $tmp . '/transmitter-alias.json';
+Config::set('catalog_alias.enabled', true);
+Config::set('catalog_alias.satellites.source', 'tests/tmp/satellite-alias.txt');
+Config::set('catalog_alias.satellites.compiled', 'tests/tmp/satellite-alias.json');
+Config::set('catalog_alias.transmitters.source', 'tests/tmp/transmitter-alias.txt');
+Config::set('catalog_alias.transmitters.compiled', 'tests/tmp/transmitter-alias.json');
+@unlink($catSatCompiled);
+@unlink($catTxCompiled);
+CatalogAlias::reset();
+
+$catRows = array(
+    array('sat_id' => 'SCHX-0895-2361-9925-0309', 'norad_cat_id' => 965, 'name' => 'TRANSIT 5B-5', 'status' => 'in orbit'),
+    array('sat_id' => 'AAAA-1111-2222-3333-4444', 'norad_cat_id' => 12345, 'name' => 'AO-7', 'status' => 'in orbit'),
+);
+$catTrans = array(
+    array('uuid' => 'u1', 'norad_cat_id' => 965, 'description' => 'TLM', 'mode' => 'FMN'),
+    array('uuid' => 'u2', 'norad_cat_id' => 965, 'description' => 'USB', 'mode' => 'USB'),
+    array('uuid' => 'u3', 'norad_cat_id' => 12345, 'description' => 'Beacon', 'mode' => 'CW'),
+);
+
+// 语法：名字+sat_id、只有 sat_id、只有数字编号、只有名字，都能解析。
+$catParse = CatalogAlias::parse(
+    "# 注释\n"
+    . "[TRANSIT 5B-5,SCHX-0895-2361-9925-0309] = 99001\n"
+    . "AAAA-1111-2222-3333-4444 = 99002\n"
+    . "12345 = 99003\n"
+    . "AO-7 = 99004\n",
+    'satellites'
+);
+T::same(array(), $catParse['errors'], 'a well-formed satellite mapping parses');
+T::same(4, count($catParse['items']), 'four entries parse');
+T::same('SCHX-0895-2361-9925-0309', $catParse['items'][0]['sat_id'], 'a sat_id is recognised by its shape');
+T::same('99001', $catParse['items'][0]['target'], 'targets are zero-padded to five digits');
+T::same('12345', $catParse['items'][2]['norad'], 'a bare number on the left is a catalogue number');
+T::same('AO-7', $catParse['items'][3]['name'], 'anything else on the left is a name');
+
+// 坏行、重复来源、重复目标、以及卫星文件里出现 @uuid。
+$catBad = CatalogAlias::parse(
+    "no separator here\n"
+    . "TRANSIT 5B-5 = 99001\n"
+    . "TRANSIT 5B-5 = 99002\n"
+    . "AO-7 = 99001\n"
+    . "@u1 = 99005\n",
+    'satellites'
+);
+T::same(4, count($catBad['errors']), 'bad lines, duplicate sources/targets and @uuid in the satellite file are all reported');
+T::same(1, count($catBad['items']), 'only the first valid entry survives');
+
+// 转发器文件：整星 + 单条 uuid。
+file_put_contents($catTxSource, "965 = 99001\n@u3 = 99002\n");
+$catTxParse = CatalogAlias::parse((string) file_get_contents($catTxSource), 'transmitters');
+T::same(array(), $catTxParse['errors'], 'the transmitters file accepts a whole satellite and a uuid exception');
+T::same('uuid', $catTxParse['items'][1]['kind'], 'the @ form is a single-transmitter mirror');
+
+// 编译卫星信息：来源要能解析，产物要落盘，条目带 source_norad。
+file_put_contents($catSatSource, "[TRANSIT 5B-5,SCHX-0895-2361-9925-0309] = 99001\n12345 = 99002\n");
+$catSatReport = CatalogAlias::compile('satellites', $catRows, array(), null, false, null, false);
+T::same(array(), $catSatReport['errors'], 'a resolvable satellite mapping compiles without errors');
+T::truthy($catSatReport['written'], 'the compiled satellite artifact is written');
+T::same(2, $catSatReport['entries'], 'both entries survive');
+CatalogAlias::reset();
+$catSatEntries = CatalogAlias::entries('satellites');
+T::same('00965', $catSatEntries[0]['source_norad'], 'the compiled entry records the source catalogue number');
+T::same('99001', $catSatEntries[0]['target'], 'and the target it mirrors to');
+
+// 编译期冲突：目标号已经是一颗真实卫星。
+@unlink($catSatCompiled);
+CatalogAlias::reset();
+file_put_contents($catSatSource, "TRANSIT 5B-5 = 12345\n");
+$catSatConflict = CatalogAlias::compile('satellites', $catRows, array(), null, false, null, false);
+T::same(1, count($catSatConflict['conflicts']), 'compile() checks the live catalogue for occupied targets');
+T::truthy(!empty($catSatConflict['errors']), 'an unresolved conflict is an error, not a warning');
+T::same(false, $catSatConflict['written'], 'nothing is written while a conflict is unresolved');
+
+// 加 ! 之后允许覆盖：编译通过并给出警告。
+file_put_contents($catSatSource, "TRANSIT 5B-5 = 12345!\n");
+$catSatForced = CatalogAlias::compile('satellites', $catRows, array(), null, false, null, false);
+T::same(array(), $catSatForced['errors'], 'an explicit ! resolves the conflict');
+T::truthy($catSatForced['written'], 'the forced mapping is written');
+
+// 请求路径：镜像行必须和真实行一样出现在结果里。
+file_put_contents($catSatSource, "[TRANSIT 5B-5,SCHX-0895-2361-9925-0309] = 99001\n");
+CatalogAlias::compile('satellites', $catRows, array(), null, false, null, false);
+CatalogAlias::reset();
+$catSatOut = CatalogAlias::apply('satnogs_satellites', $catRows);
+T::same(3, count($catSatOut), 'the mirror is appended to the served rows');
+T::same(99001, $catSatOut[2]['norad_cat_id'], 'the mirrored row carries the target catalogue number');
+T::same('965', $catSatOut[2]['alias_of'], 'and records which catalogue number it came from');
+T::same('TRANSIT 5B-5', $catSatOut[2]['name'], 'every other field is left alone');
+T::same(965, $catSatOut[0]['norad_cat_id'], 'the original row is untouched');
+T::same(1, CatalogAlias::stats()['alias_mirrored'], 'the mirror is counted');
+
+// 目标号在目录里已有真实卫星且未允许覆盖：跳过并计数，不能悄悄替换。
+CatalogAlias::reset();
+$catSatOccupied = CatalogAlias::apply('satnogs_satellites', array(
+    array('sat_id' => 'X-1-2-3-4', 'norad_cat_id' => 99001, 'name' => 'REAL-SAT'),
+    array('sat_id' => 'SCHX-0895-2361-9925-0309', 'norad_cat_id' => 965, 'name' => 'TRANSIT 5B-5'),
+));
+T::same(2, count($catSatOccupied), 'an occupied target is not appended');
+T::same('REAL-SAT', $catSatOccupied[0]['name'], 'the real satellite is still there by default');
+T::same(1, CatalogAlias::stats()['alias_conflict'], 'the conflict is counted');
+
+// 转发器：整星复制 + 单条 uuid；uuid 与 alias_of 保留，同一条只发一份。
+file_put_contents($catTxSource, "965 = 99001\n@u3 = 99002\n");
+$catTxReport = CatalogAlias::compile('transmitters', $catRows, $catTrans, null, false, null, false);
+T::same(array(), $catTxReport['errors'], 'the transmitters mapping compiles');
+CatalogAlias::reset();
+$catTxOut = CatalogAlias::apply('satnogs_transmitters', $catTrans);
+T::same(6, count($catTxOut), 'two transmitters of 965 plus one uuid are mirrored');
+$catTxCopies = array();
+foreach ($catTxOut as $row) {
+    if (isset($row['alias_of'])) {
+        $catTxCopies[] = $row;
+    }
+}
+T::same(3, count($catTxCopies), 'three mirrored rows carry alias_of');
+T::same('965', $catTxCopies[0]['alias_of'], 'a whole-satellite copy points at its source');
+T::same(99001, $catTxCopies[0]['norad_cat_id'], 'and carries the target number');
+T::same('u1', $catTxCopies[0]['uuid'], 'the uuid is the physical transmitter, so it is kept');
+T::same('12345', $catTxCopies[2]['alias_of'], 'the uuid exception records its own source');
+
+// 空表 / 关闭时完全不介入。
+Config::set('catalog_alias.enabled', false);
+CatalogAlias::reset();
+$catOff = CatalogAlias::apply('satnogs_satellites', $catRows);
+T::same(2, count($catOff), 'disabled mirrors leave the rows exactly as they were');
+Config::set('catalog_alias.enabled', true);
+
+// 请求路径必须真的调用它，且 raw 透传发生在合并之前。
+$catalogSrc = (string) file_get_contents(__DIR__ . '/../lib/Api/Endpoints/Catalog.php');
+T::truthy(strpos($catalogSrc, "CatalogAlias::apply(\$datasetId, \$result['data'])") !== false, 'Catalog::serve() merges the mirrors');
+T::truthy(strpos($catalogSrc, "'alias_of'") !== false, 'alias_of is part of the default projection');
+
+Config::set('catalog_alias.satellites.source', 'data/satellite-alias.txt');
+Config::set('catalog_alias.satellites.compiled', 'data/satellite-alias.json');
+Config::set('catalog_alias.transmitters.source', 'data/transmitter-alias.txt');
+Config::set('catalog_alias.transmitters.compiled', 'data/transmitter-alias.json');
+CatalogAlias::reset();
+
 
 // ---------------------------------------------------------------------------
 T::group('Announcement board');

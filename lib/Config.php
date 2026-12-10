@@ -301,6 +301,26 @@ final class Config
             ),
 
             // ------------------------------------------------------------------
+            // 卫星信息 / 转发器的指示符映射。
+            //
+            // 与 tle_alias 同一套思路，补上另外两份目录：只镜像轨道时，客户端拿
+            // 目标号去查名称、状态、频率仍然查不到。`source` 是人手写的文本，
+            // `compiled` 是 `php index.php alias --target=...` 生成的 JSON，请求
+            // 路径只读产物，每次请求在 Catalog::serve() 里并入结果。
+            // ------------------------------------------------------------------
+            'catalog_alias' => array(
+                'enabled' => true,
+                'satellites' => array(
+                    'source'   => 'data/satellite-alias.txt',
+                    'compiled' => 'data/satellite-alias.json',
+                ),
+                'transmitters' => array(
+                    'source'   => 'data/transmitter-alias.txt',
+                    'compiled' => 'data/transmitter-alias.json',
+                ),
+            ),
+
+            // ------------------------------------------------------------------
             // Hot reload: re-pull every source and OVERWRITE the cached copy.
             //
             // Distinct from the scheduled warmup in two ways that matter:

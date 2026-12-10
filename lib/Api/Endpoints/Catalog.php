@@ -4,6 +4,7 @@ namespace SatApi\Api\Endpoints;
 
 use SatApi\Cache\Store;
 use SatApi\Config;
+use SatApi\Data\CatalogAlias;
 use SatApi\Data\Collection;
 use SatApi\Data\Repository;
 use SatApi\Http\Client;
@@ -26,10 +27,11 @@ final class Catalog extends Base
     const DEFAULT_FIELDS = array(
         'satnogs_satellites' => array(
             'sat_id', 'norad_cat_id', 'name', 'names', 'status', 'launched', 'operator', 'countries', 'updated',
+            'alias_of',
         ),
         'satnogs_transmitters' => array(
             'uuid', 'norad_cat_id', 'description', 'mode', 'baud', 'type', 'status', 'alive',
-            'uplink_low', 'downlink_low', 'updated',
+            'uplink_low', 'downlink_low', 'updated', 'alias_of',
         ),
     );
 
@@ -102,14 +104,18 @@ final class Catalog extends Base
         }
         $deferred = self::deferred(isset($result['refresh']) ? array($result['refresh']) : array());
 
-        // Legacy contract: the complete upstream array, unchanged.
+        // Legacy contract: the complete upstream array, unchanged -- except for the
+        // indicator mirrors, which belong to the data and must be visible on every
+        // representation. `?raw=true` above is the path that shows upstream verbatim.
         if ($legacy) {
-            Response::json(array_values($result['data']), 200, $headers, $deferred);
+            Response::json(array_values(CatalogAlias::apply($datasetId, $result['data'])), 200, $headers, $deferred);
 
             return;
         }
 
-        $rows = $result['data'];
+        // Mirrors are applied BEFORE any filter/pagination: a mirrored row has to be
+        // findable by ?norad_cat_id= like any real row, which is the whole point.
+        $rows = CatalogAlias::apply($datasetId, $result['data']);
         $rows = Collection::where($rows, 'norad_cat_id', $request->list('norad_cat_id'));
         $rows = Collection::where($rows, 'uuid', $request->list('uuid'));
         $rows = Collection::where($rows, 'sat_id', $request->list('sat_id'));

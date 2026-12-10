@@ -360,6 +360,36 @@ OPS 6582 (TRANSIT 5B-5)
 目标编号已被真实卫星占用时默认**不覆盖**：编译会停下来问，非交互环境直接报错并不写产物；
 该行目标后面加 `!`（或编译时 `--overwrite`）才允许替换。
 
+##### 卫星信息 / 转发器镜像（2026-12-10）
+
+同样的写法补在另外两份目录上，目标号下才是完整的一颗星（轨道 + 卫星信息 + 转发器）：
+
+| 目录 | 输入 → 产物 | 编译 | 生效 |
+|---|---|---|---|
+| `/v1/satellites` | `data/satellite-alias.txt` → `data/satellite-alias.json` | `alias --target=satellites` | 下一次请求 |
+| `/v1/transmitters` | `data/transmitter-alias.txt` → `data/transmitter-alias.json` | `alias --target=transmitters` | 下一次请求 |
+
+```
+# 卫星信息
+[UNNE-1B,SCHX-0895-2361-9925-0309] = 98205    # 名字 + sat_id
+SCHX-0895-2361-9925-0309 = 98205               # 只写 sat_id
+UNNE-1B = 98205                                # 只写名字（必须唯一命中）
+965 = 98205                                    # 只写数字编号
+98205!                                         # 允许覆盖真实卫星
+
+# 转发器
+965 = 98205                                    # 整颗星的转发器一起镜像
+@UzPz4gcsNBPKPKAFPmer7g = 98205                # 只镜像这一条（按字面，不查目标冲突）
+```
+
+- 源解析：数字编号 → `sat_id` → 名字（唯一命中）；解析不到是编译错误，不写产物。
+- 镜像行保留原字段，另带 `alias_of`（原编号）；原记录保留。
+  转发器行保留原 `uuid`（物理发射机没变）。
+- 整颗星的目标号已有真实卫星时算冲突（`!` / `--overwrite` 允许，只追加不删除）；
+  单条 `@uuid` 不检查目标冲突。
+- 与轨道镜像不同：这两张表在**请求路径**并入（`Catalog::serve()`），改完产物下一次
+  请求即生效，不需要重建缓存；`?raw=true` 是上游原样透传，**不含**镜像。
+
 ### 3.6 `GET /v1/tle/{source}` — 单源 TLE
 
 `source` ∈ `weather` · `amateur` · `amsat` · `satnogs`。参数：`norad` `limit` `format` `meta` `envelope` `pretty`。
