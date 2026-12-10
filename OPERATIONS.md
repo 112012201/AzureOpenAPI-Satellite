@@ -1015,6 +1015,7 @@ journalctl -u satapi-ws -n 20 --no-pager  # 每行一条 "[hh:mm:ss] listening/s
 | 数字停了但 socket 开着 | `Metrics::reload()` 是否还在 `bin/ws-server.php` 的 `sample_metrics()` 里——没有它就一直在广播守护进程启动时的快照 |
 | 缓存行全部 `stale`，而同一时刻 `/v1/health` 全是 `fresh` | `Store::forget()` 是否还在每轮采样前被调用。`Store::readRaw()` 的 memo 只在**一个请求**内有效；守护进程活几周，没有它就一直播报启动那一刻的 `stored_at`（线上实测：六行全部 86401s 偏大，整体 verdict 也跟着变成 `degraded`） |
 | 服务反复重启 | `journalctl -u satapi-ws`；常见是 8731 被占（旧进程没退）或 `User=www` 读不到 `conf/` |
+| 面板流量图 6–7 MB/s、公网却是 0 | 是回环流量：`awk '/lo:/{print $2}' /proc/net/dev` 差分，再 `redis-cli -n 8 monitor` 看命令。2026-12-10 前是 `inventory()` 每秒对 6 个数据集键做 `GET` + `json_decode`（合计 7.4 MB/s、守护进程 ~6% CPU），只为算个大小。现在读信封头的 `GETRANGE 0 1023`（实测 lo 从 31 MB/5s 降到 353 KB/5s、CPU 6.1%→0.8%）。若再次看到 `GET`，说明守护进程还是旧代码或 `inventory()` 被改回整包读 |
 
 **部署了 `lib/` 或 `bin/ws-server.php` 就要重启**：PHP 不会热加载，重启前它跑的一直是
 磁盘上旧的那份代码（2026-12-08 的状态页 stale 报告就是这么来的：缓存修复早已部署，守护

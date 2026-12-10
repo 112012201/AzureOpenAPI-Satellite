@@ -389,6 +389,25 @@ $inventory = Store::inventory(array('unit' => 'unit:raw'));
 T::truthy($inventory['unit']['exists'] && $inventory['unit']['fresh'], 'inventory reports existence and freshness');
 T::same('/unit:raw', '/' . $inventory['unit']['key'], 'inventory echoes the cache key');
 
+// --- inventory must not pull the payload -----------------------------------------
+// The envelope keeps its metadata on the first line (stored_at, ttl, codec, bytes).
+// inventory() used to read and json_decode the whole value for all six dataset keys,
+// which is 7.4 MB per second in bin/ws-server.php -- measured 6-7 MB/s of loopback
+// traffic and ~6% CPU, to print a size and an age. The cheap path reads that line.
+Store::delete('unit:meta');
+$metaPayload = str_repeat('x', 200000);
+Store::write('unit:meta', $metaPayload, 3600, 'raw', 3600);
+$metaHead = Store::readMeta('unit:meta');
+T::truthy(is_array($metaHead) && isset($metaHead['meta']['bytes']), 'readMeta returns the envelope metadata without the payload');
+T::same(strlen($metaPayload), $metaHead['meta']['bytes'], 'the metadata records the payload size');
+T::truthy($metaHead['header_bytes'] > 0, 'the metadata also reports where the payload starts');
+$metaInventory = Store::inventory(array('unit' => 'unit:meta'));
+T::same(strlen($metaPayload), $metaInventory['unit']['size'], 'inventory takes the size from the metadata');
+T::same('HIT', Store::read('unit:meta', 'raw')['status'], 'the full read still works after a metadata read');
+$storeSrc = (string) file_get_contents(__DIR__ . '/../lib/Cache/Store.php');
+T::truthy(strpos($storeSrc, 'getRange(self::redisKey($key), 0, $probe - 1)') !== false, 'the Redis probe reads a bounded prefix, not the value');
+T::truthy(substr_count($storeSrc, 'self::readRaw($key)') >= 1, 'the legacy fallback still exists');
+
 // --- the memo is per REQUEST, and a process that outlives one must forget it ------
 // bin/ws-server.php runs for weeks. Store::readRaw() memoises "per request", which is
 // correct for PHP-FPM and wrong for the daemon: it went on serving the envelopes it

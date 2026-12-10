@@ -21,6 +21,9 @@ final class Store
 {
     const ENVELOPE = 'SATAPI1|';
 
+    /** How many bytes of an envelope readMeta() asks for: the metadata line, nothing more. */
+    const META_PROBE = 1024;
+
     /** @var \Redis|false|null */
     private static $redis = null;
 
@@ -312,6 +315,110 @@ final class Store
         return $parsed;
     }
 
+    /**
+     * 只读信封头部的元数据：stored_at / ttl / codec / bytes。
+     *
+     * WHY THIS EXISTS
+     *   The envelope puts its metadata on the FIRST line:
+     *       SATAPI1|{"stored_at":…,"ttl":…,"codec":"json","bytes":7750071}\n<payload>
+     *   Everything the dashboards need (age, ttl, size) is therefore readable without
+     *   touching the payload. inventory() used to readRaw() and json_decode() the
+     *   whole value for the six dataset keys, i.e. 7.4 MB pulled over loopback and
+     *   decoded every second -- measured 6-7 MB/s of lo traffic and ~6% CPU in
+     *   bin/ws-server.php, all of it for a `strlen` and a `stored_at`.
+     *
+     *   GETRANGE (Redis) and a single fgets (file) read a few hundred bytes instead.
+     *
+     * @return array{meta:array,header_bytes:int,backend:string}|null
+     */
+    public static function readMeta($key)
+    {
+        $probe = self::META_PROBE;
+        $redis = self::redis();
+        if ($redis !== false) {
+            try {
+                $head = $redis->getRange(self::redisKey($key), 0, $probe - 1);
+                if (is_string($head) && $head !== '') {
+                    $parsed = self::parseMetaHead($head);
+                    if ($parsed !== null) {
+                        $parsed['backend'] = 'redis';
+
+                        return $parsed;
+                    }
+                }
+            } catch (\Throwable $e) {
+                self::$stats['error']++;
+                Logger::warning('redis_meta_read_failed', array('key' => $key, 'error' => $e->getMessage()));
+            }
+        }
+
+        $file = self::filePath($key);
+        if (is_file($file)) {
+            $handle = @fopen($file, 'rb');
+            if ($handle !== false) {
+                $line = @fgets($handle, $probe);
+                @fclose($handle);
+                if (is_string($line) && $line !== '') {
+                    $parsed = self::parseMetaHead($line);
+                    if ($parsed !== null) {
+                        $parsed['backend'] = 'file';
+
+                        return $parsed;
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param string $head ENVELOPE . meta-json . "\n" (possibly truncated after it)
+     * @return array{meta:array,header_bytes:int}|null
+     */
+    private static function parseMetaHead($head)
+    {
+        $prefix = strlen(self::ENVELOPE);
+        if (strncmp($head, self::ENVELOPE, $prefix) !== 0) {
+            return null;
+        }
+        $rest = substr($head, $prefix);
+        $break = strpos($rest, "\n");
+        if ($break === false) {
+            return null;
+        }
+        $meta = json_decode(substr($rest, 0, $break), true);
+        if (!is_array($meta)) {
+            return null;
+        }
+
+        return array('meta' => $meta, 'header_bytes' => $prefix + $break + 1);
+    }
+
+    /**
+     * Raw byte length of the stored envelope, without transferring it.
+     */
+    private static function length($key, $backend)
+    {
+        if ($backend === 'redis') {
+            $redis = self::redis();
+            if ($redis !== false) {
+                try {
+                    return (int) $redis->strlen(self::redisKey($key));
+                } catch (\Throwable $e) {
+                    return 0;
+                }
+            }
+
+            return 0;
+        }
+
+        $file = self::filePath($key);
+        $size = is_file($file) ? @filesize($file) : false;
+
+        return $size === false ? 0 : (int) $size;
+    }
+
     private static function parseEnvelope($envelope)
     {
         if (strncmp($envelope, self::ENVELOPE, strlen(self::ENVELOPE)) !== 0) {
@@ -484,6 +591,34 @@ final class Store
     {
         $out = array();
         foreach ($keys as $name => $key) {
+            $head = self::readMeta($key);
+            if ($head !== null) {
+                $meta = $head['meta'];
+                $storedAt = isset($meta['stored_at']) ? (int) $meta['stored_at'] : 0;
+                $ttl = isset($meta['ttl']) ? (int) $meta['ttl'] : 0;
+                $age = max(0, time() - $storedAt);
+                // `bytes` is what the writer measured; when an older envelope lacks
+                // it, subtract the header length from the total, still without
+                // reading the payload.
+                $size = isset($meta['bytes'])
+                    ? (int) $meta['bytes']
+                    : max(0, self::length($key, $head['backend']) - $head['header_bytes']);
+                $out[$name] = array(
+                    'exists'       => true,
+                    'key'          => $key,
+                    'backend'      => $head['backend'],
+                    'stored_at'    => $storedAt,
+                    'age_seconds'  => $age,
+                    'age_human'    => self::humanAge($age),
+                    'ttl'          => $ttl,
+                    'fresh'        => $ttl > 0 ? $age < $ttl : false,
+                    'size'         => $size,
+                );
+                continue;
+            }
+
+            // Legacy / foreign payload with no readable metadata line. One full read
+            // is the only way to answer; it stops as soon as the entry is rewritten.
             $raw = self::readRaw($key);
             if ($raw === null) {
                 $out[$name] = array('exists' => false, 'key' => $key);
