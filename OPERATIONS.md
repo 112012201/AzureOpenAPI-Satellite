@@ -1448,11 +1448,35 @@ PoW 覆盖 `/` 与 `/docs`。**`/v1/*` 与静态资源不验证**——API 客�
 ```
 
 覆盖路径：
-- **3h**：`/v1/tle/*` `/v1/tle` `/v1/transmitters` `/v1/satellites` `/tle` `/tle/*`
+- **3h**：`/v1/tle/*` `/v1/tle` `/v1/transmitters` `/v1/satellites` `/v1/soi` `/v1/soi/*` `/tle` `/tle/*`
 - **1h**：`/` `/docs` `/docs.html` `/legal` `/privacy` `/terms` `/v1/meta` `/v1/amsat/status`
   `/openapi.yaml` `/sitemap.xml` `/robots.txt` `/favicon.ico` `/site.webmanifest`
   `/assets/*` `/icon-*.png` `/favicon-*.png`
 - **不缓存**：`/v1/health*` `/v1/status` `/v1/maintenance` `/v1/consent/*` `/cap/*`（以及一切未列举路径）
+
+**维护这张清单是缓存能否命中的第一因**：未列举的路径落到顶层 `NoCache`，边缘永远
+`MISS`，源站再怎么写 `Cache-Control` 都没用。`/v1/soi` 就是 2026-12-11 补进去的——
+它上线后没同步到 3h 清单，实测同一 URL 连请求三次都是 `EO-Cache-Status: MISS`，
+而同规则的 `/v1/tle/weather` 第二次就 `HIT`。最小补丁脚本：
+`python eo-apply-soi.py`（默认 dry-run，`EO_APPLY=1` 才写，先 Describe 备份、写后
+再 Describe 逐字段比对）。新增任何可缓存端点时，同时改规则和这条清单。
+
+### 8.1.1 边缘一直 MISS 的排查顺序
+
+1. **路径在不在清单里**：`/v1/soi` 这类新端点最容易漏；未列出 = 顶层 NoCache。
+2. **响应 `Vary` 只能有 `Accept-Encoding`**：EdgeOne / AnyCDN 见到别的成员（尤其
+   `Accept`）就拒绝缓存。源站默认曾经是 `Accept, Accept-Encoding`，集合端点还加过一个
+   无意义的 `Vary: envelope`（它不是请求头，是查询参数）；两者 2026-12-11 已移除。
+3. **源站是不是 STALE**：`X-Origin-Cache-Status: STALE` 时源站只给 `s-maxage=30`，
+   边缘 30 秒就过期，看起来"一直 MISS"。这是数据问题，不是 CDN 配置问题——先恢复上游
+   取数（见 §2 的 CelesTrak / Space-Track 规则）。
+4. **AnyCDN 的 `X-Cache-Status` 与源站同名冲突**：边缘只在响应里没有同名头时才写自己的
+   verdict，所以 API 路径上看到的是源站的值（`HIT`/`STALE`），看不到 AnyCDN 自己的
+   verdict；`/robots.txt` 能看到 `MISS from L1:6518` / `HIT from L1:6518`。这表示
+   AnyCDN 目前没有缓存 API 路径，需要在它的控制台加 `/v1/*` 缓存规则（或确认其产品
+   是否支持 API 内容缓存）。
+5. **验证方法**：固定 URL（不要带随机 query）连请求两次，看第二次的
+   `EO-Cache-Status`/`Age`；`Age` 出现且递增就是命中。
 
 ### 8.2 平台硬约束（**每条都由 API 明确报错，改配置前必读**）
 

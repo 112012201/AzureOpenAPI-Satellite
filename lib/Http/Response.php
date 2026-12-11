@@ -18,6 +18,17 @@ use SatApi\Logger;
  */
 final class Response
 {
+    /**
+     * The Vary a cacheable response carries when the endpoint has no reason to
+     * choose a different one.
+     *
+     * Only `Accept-Encoding`: the representation is selected by the URL, and the
+     * two CDNs in front of this service will not cache a response whose Vary names
+     * another header (verified live — `Vary: Accept` made every `/v1/soi` request
+     * a MISS at EdgeOne).
+     */
+    const DEFAULT_VARY = 'Accept-Encoding';
+
     /** @var Request|null */
     private static $request = null;
 
@@ -264,7 +275,17 @@ final class Response
         }
 
         if (!isset($headers['Vary'])) {
-            $headers['Vary'] = 'Accept, Accept-Encoding';
+            // `Accept` used to be part of this default. It is not needed: the
+            // representation is chosen by the URL (`/v1/soi/tle`, `?json=true`,
+            // `?format=`), never by a request header (see Tle::resolveFormat), and
+            // it is actively harmful at an edge: both CDNs here refuse to cache a
+            // response whose Vary mentions anything but Accept-Encoding, so every
+            // API response came back MISS (measured 2026-12-11 on EdgeOne:
+            // /v1/soi with `Vary: Accept, Accept-Encoding` = MISS on every hit;
+            // the same endpoint with `Vary: Accept-Encoding` = HIT on the second
+            // request). Endpoints that really negotiated on Accept would set it
+            // explicitly; none of the cacheable ones do.
+            $headers['Vary'] = self::DEFAULT_VARY;
         }
 
         return $headers;

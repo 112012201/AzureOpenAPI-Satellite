@@ -2448,6 +2448,26 @@ Config::set('sources.spacetrack.identity', '');
 Config::set('sources.spacetrack.password', '');
 SpacetrackGp::reset();
 
+
+// ---------------------------------------------------------------------------
+T::group('CDN cache key');
+
+/*
+ * Both CDNs in front of the service refuse to cache a response whose Vary names
+ * anything but Accept-Encoding. The default used to be "Accept, Accept-Encoding"
+ * (and collection endpoints added a meaningless "envelope" member), so every
+ * /v1/soi request was a MISS at EdgeOne while the origin was serving fresh data.
+ * The representation is chosen by the URL, never by Accept, so the cache key is
+ * the URL plus Accept-Encoding.
+ */
+T::same('Accept-Encoding', Response::DEFAULT_VARY, 'the default Vary is only Accept-Encoding');
+T::truthy(strpos(Response::DEFAULT_VARY, 'Accept,') === false, 'Accept is not part of the default Vary');
+$responseSrc = (string) file_get_contents(__DIR__ . '/../lib/Http/Response.php');
+T::truthy(strpos($responseSrc, "'Accept, Accept-Encoding'") === false, 'the old Vary default is gone');
+$baseSrc = (string) file_get_contents(__DIR__ . '/../lib/Api/Endpoints/Base.php');
+T::truthy(strpos($baseSrc, "', envelope'") === false, 'a query parameter is not advertised as a Vary member');
+T::truthy(strpos($baseSrc, 'envelope') !== false, 'the envelope still participates in the ETag');
+
 // ---------------------------------------------------------------------------
 T::group('Announcement board');
 

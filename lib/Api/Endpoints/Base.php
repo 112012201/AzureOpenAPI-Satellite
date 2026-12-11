@@ -137,13 +137,11 @@ abstract class Base
         if (isset($headers['ETag'])) {
             $headers['ETag'] = self::etag(array('envelope' => $envelope, 'etag' => $headers['ETag']));
         }
-        // Merge, do not replace: Response::withDefaults() adds
-        // "Accept, Accept-Encoding" later, but a caller may already have set Vary,
-        // and clobbering it would let a cache serve one envelope for the other.
-        $vary = isset($headers['Vary']) ? trim((string) $headers['Vary']) : '';
-        if (stripos($vary, 'envelope') === false) {
-            $headers['Vary'] = $vary === '' ? 'envelope' : $vary . ', envelope';
-        }
+        // `envelope` is a QUERY parameter, so it is already part of the cache key
+        // and the ETag below. It is not a request header, and `Vary: envelope` is
+        // therefore meaningless to a cache -- it used to be added here anyway, and
+        // a CDN that validates Vary members treats an unknown one as a reason not
+        // to cache. The ETag still carries the shape so a 304 never crosses shapes.
 
         if ($envelope === 'none') {
             Response::json(self::dataOnlyEnvelope((array) $data, $meta), $status, $headers, $defer);
