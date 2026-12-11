@@ -22,6 +22,8 @@ use SatApi\Data\Collection;
 use SatApi\Data\Amsat;
 use SatApi\Data\Repository;
 use SatApi\Data\SourceMerge;
+use SatApi\Data\SpacetrackGp;
+use SatApi\Http\SpacetrackClient;
 use SatApi\Data\TleAlias;
 use SatApi\Http\Request;
 use SatApi\Http\Response;
@@ -2349,6 +2351,102 @@ Config::set('catalog_alias.transmitters.source', 'data/transmitter-alias.txt');
 Config::set('catalog_alias.transmitters.compiled', 'data/transmitter-alias.json');
 CatalogAlias::reset();
 
+
+
+// ---------------------------------------------------------------------------
+T::group('Upstream API compliance');
+
+/*
+ * Space-Track suspended the account on 2026-12-11 for querying the gp class more
+ * than once per hour: the fallback split the NORAD list into chunks of 30 and
+ * issued one GP request per chunk (3 + 4 in a single run), and `refresh` forced
+ * every source on an hourly cron. The rules that keep that from happening again
+ * are plain functions here, so they can be asserted without touching the network.
+ */
+$midday = gmmktime(12, 0, 0, 12, 11, 2026);
+T::truthy(SpacetrackGp::windowAllowed($midday + 12 * 60), ':12 is inside the allowed window');
+T::truthy(SpacetrackGp::windowAllowed($midday + 48 * 60), ':48 is inside the allowed window');
+T::truthy(!SpacetrackGp::windowAllowed($midday), ':00 is not inside the window');
+T::truthy(!SpacetrackGp::windowAllowed($midday + 30 * 60), ':30 is not inside the window');
+T::truthy(!SpacetrackGp::windowAllowed($midday + 27 * 60), ':27 is not inside the window');
+T::same($midday + 35 * 60, SpacetrackGp::nextAllowed($midday + 30 * 60), 'from :30 the next slot is :35');
+T::same($midday + 60 * 60 + 5 * 60, SpacetrackGp::nextAllowed($midday + 58 * 60), 'after the last window the next slot is the next hour at :05');
+
+Config::set('sources.spacetrack.state_dir', 'tests/tmp/state');
+Config::set('sources.spacetrack.min_interval', 3600);
+@mkdir($tmp . '/state', 0777, true);
+SpacetrackGp::reset();
+$firstClaim = SpacetrackGp::claim($midday + 12 * 60);
+T::truthy($firstClaim['ok'], 'the first GP claim inside the window wins');
+$secondClaim = SpacetrackGp::claim($midday + 14 * 60);
+T::truthy(!$secondClaim['ok'], 'a second claim inside the hour is refused');
+T::truthy(strpos($secondClaim['reason'], 'last GP query') !== false, 'the refusal names the interval');
+SpacetrackGp::reset();
+$outsideClaim = SpacetrackGp::claim($midday + 30 * 60);
+T::truthy(!$outsideClaim['ok'] && strpos($outsideClaim['reason'], 'window') !== false, 'a claim outside the window is refused');
+SpacetrackGp::reset();
+SpacetrackGp::deny(120);
+T::truthy(SpacetrackGp::deniedUntil() > time(), 'a 401/403 sets a denial cooldown');
+SpacetrackGp::reset();
+
+// One combined request, never a chunk loop.
+$union = SourceMerge::fallbackUnionIds();
+$expectedUnion = array_values(array_unique(array_merge(
+    SourceMerge::groupIds('weather'),
+    SourceMerge::groupIds('amateur')
+)));
+T::same(count($expectedUnion), count($union), 'one GP request covers both fallback groups');
+T::same(count($union), count(array_unique($union)), 'the union has no duplicate ids');
+$stClient = new SpacetrackClient(array('enabled' => true, 'identity' => 'x', 'password' => 'y', 'max_ids' => 2));
+$stPath = $stClient->gpPath(array('12345', '67890'), '3le');
+T::truthy(strpos($stPath, '12345,67890') !== false, 'both ids go into one GP path');
+$tooMany = $stClient->tleForIds(array('1', '2', '3'), '3le');
+T::truthy(!$tooMany['ok'], 'an over-limit GP request fails instead of chunking');
+T::truthy(strpos($tooMany['error'], 'one-request limit') !== false, 'and says why');
+
+// The snapshot serves both groups without another query.
+Config::set('sources.spacetrack.enabled', true);
+Config::set('sources.spacetrack.identity', 'test-identity');
+Config::set('sources.spacetrack.password', 'test-password');
+SpacetrackGp::reset();
+SourceMerge::resetSpacetrack();
+if (!$groupsShipped) {
+    T::$skipping = true;
+}
+$weatherIds = SourceMerge::groupIds('weather');
+T::truthy($weatherIds !== array(), 'the weather group list is available');
+if ($weatherIds !== array()) {
+    $fakeId = (string) (int) $weatherIds[0];
+    $satnum = str_pad($fakeId, 5, '0', STR_PAD_LEFT);
+    $line1 = str_pad(substr('1 ' . $satnum . 'U 58002B   26001.00000000  .00000000  00000-0  00000-0 0  999', 0, 68), 68);
+    $line1 .= Omm::checksum($line1);
+    $line2 = str_pad(substr('2 ' . $satnum . '  34.2682 200.0000 1840000  90.0000 100.0000 10.80000000 12345', 0, 68), 68);
+    $line2 .= Omm::checksum($line2);
+    $fake3le = "FAKE-SAT\n" . $line1 . "\n" . $line2 . "\n";
+    T::truthy(SpacetrackGp::storeSnapshot($fake3le, array($fakeId)), 'a GP response can be stored locally');
+    SourceMerge::resetSpacetrack();
+    $fb = SourceMerge::fetchViaSpacetrack('weather', array('SatApi\\Data\\Repository', 'parseBody'));
+    T::truthy($fb['ok'], 'the local snapshot serves the fallback without a GP query');
+    T::same('snapshot', $fb['detail']['source'], 'and the detail says so');
+    T::same($fakeId, (string) array_keys($fb['records'])[0], 'the snapshot is sliced to the requested group');
+}
+T::$skipping = false;
+SpacetrackGp::reset();
+SourceMerge::resetSpacetrack();
+
+// `refresh` respects the TTL; only `reload` forces.
+Store::delete('dataset:tle:weather');
+Store::write('dataset:tle:weather', array('99999' => array('norad_id' => '99999', 'name' => 'FAKE')), 3600, 'serialize', 3600);
+$dueSummary = Repository::refresh(array('weather'));
+T::same(true, $dueSummary['weather']['ok'], 'refresh reports an unexpired source as ok');
+T::same(0, $dueSummary['weather']['ms'], 'refresh does not touch the network for an unexpired source');
+T::same('HIT', $dueSummary['weather']['cache'], 'refresh reports the cache hit it used');
+Store::delete('dataset:tle:weather');
+
+Config::set('sources.spacetrack.state_dir', 'data/state');
+Config::set('sources.spacetrack.identity', '');
+Config::set('sources.spacetrack.password', '');
+SpacetrackGp::reset();
 
 // ---------------------------------------------------------------------------
 T::group('Announcement board');

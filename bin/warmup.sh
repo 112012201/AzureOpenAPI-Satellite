@@ -15,13 +15,24 @@
 #    -> this script re-applies its own +x on startup, so the failure self-repairs.
 #    -> git records the mode: `git update-index --chmod=+x bin/warmup.sh`.
 #
-#  Cadence: every 6 hours, NOT every 10 minutes.
-#  CelesTrak answers HTTP 403 for the whole /NORAD/elements directory once it
-#  judges the download volume excessive, and its own notice says access is
-#  "automatically restored once the excessive downloads have ceased for 2 hours"
-#  -- every extra attempt inside that window restarts the clock. The cache TTLs
-#  for the two CelesTrak groups are 6h to match this cadence, and the SpaceTrack
-#  fallback covers the source while the block is active.
+#  Cadence: every 6 hours, at 12 minutes past the hour (00:12 / 06:12 / 12:12 /
+#  18:12). `refresh` respects every source's TTL, so a run only fetches what is
+#  actually due; `reload` is the explicit force and is never run from cron.
+#
+#  Upstream rules this schedule is built around (2026-12-11):
+#    CelesTrak   weather/amateur   every 6h is well inside its "excessive
+#                                   downloads" threshold; a 403 self-heals after
+#                                   2 quiet hours, and retrying during the block
+#                                   restarts the clock.
+#    SpaceTrack  gp class          AT MOST ONE query per hour, combined into a
+#                                   single request, at 5-25 or 35-55 minutes past
+#                                   the hour, results stored locally. Enforced by
+#                                   SatApi\Data\SpacetrackGp -- not by this script,
+#                                   so a web-triggered fallback obeys it too.
+#    SatNOGS DB  api               two documents per 6h run (satellites +
+#                                   transmitters) and one TLE document; cached 6h.
+#    AMSAT       dailytile.txt     12h TTL: it is a daily file, twice a day is the
+#                                   most this schedule can ask for.
 #
 #  PHP_BIN points at the version the site actually runs (8.4). The previous value
 #  was 8.2 from before the rewrite-config fix; running cron on a different
@@ -164,6 +175,7 @@ fi
 
 rotate_log
 log "warmup start (targets=$TARGETS, php=$PHP_BIN, timeout=${WARMUP_TIMEOUT}s)"
+log "policy: cadence 6h at :12 | refresh respects TTL | SpaceTrack GP <=1/h in :05-:25/:35-:55 | SatNOGS 6h | AMSAT 12h"
 
 if [ "$DRY_RUN" -eq 1 ]; then
     log "dry run: would execute: cd $SITE_ROOT && nice -n $WARMUP_NICE timeout $WARMUP_TIMEOUT $PHP_BIN index.php refresh --target=$TARGETS"

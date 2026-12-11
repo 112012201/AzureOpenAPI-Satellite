@@ -442,6 +442,11 @@ curl -sS -H 'Accept-Encoding: gzip' -D- -o /dev/null 'https://satellite.api.auth
 
 **不要 10 分钟一次**：CelesTrak 判定下载过量后会对整个 `/NORAD/elements` 返回 403，其公告写明要"过量下载停止 2 小时后"才自动恢复——窗口内每多试一次就把计时重新拨回起点。两个 CelesTrak 组的缓存 TTL 就是按 6 小时定的，封锁期间由 SpaceTrack 兜底。
 
+调度必须是 **`12 */6 * * *`**（00:12/06:12/12:12/18:12），并且 `refresh` 只补到期源；
+`reload` 是人工强制。Space-Track 的 GP 类另有硬闸：每小时最多一次、单请求合并、
+只在 5–25/35–55 分钟、结果本地快照（2026-12-11 曾因按 30 个编号分块查询被暂停账号，
+详见 OPERATIONS §2 与 §6.1.2）。
+
 `bin/warmup.sh` 内置：`flock` 防重入、`nice -n 10` 让位给前台、`timeout 900` 兜底（124/137 单独记一行，不会和 PHP 失败混在一起）、日志按大小多代轮转（`.1`–`.3`，保留 `*.log.N` 命名好让 `prune` 30 天后回收）、`mbstring already loaded` 噪声过滤、target 白名单校验（拼错的 target 在 `Cli::refresh()` 里只打一行 "Unknown target" 然后 `exit 0`，不校验就等于静默空跑）、`+x` 自愈。
 
 环境变量覆盖（全部真的生效，旧版把默认值写成无条件赋值，文档里那几条其实是死的）：

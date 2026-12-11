@@ -117,10 +117,18 @@ final class SpacetrackClient
     }
 
     /**
-     * Fetch a TLE set for the given NORAD ids.
+     * One GP query for the given NORAD ids.
+     *
+     * ONE request, always. The previous implementation split the list into
+     * `chunk_size` (30) chunks and issued one GP query per chunk, then slept 400ms
+     * between them -- 3 requests for weather and 4 for amateur inside a single
+     * fallback. Space-Track's policy is one gp query per hour, combined into a
+     * single request, and they suspended this account for exactly that pattern.
+     * If the list is too large for one URL, the answer is a snapshot or an
+     * incremental CREATION_DATE query, never "ask again in a loop".
      *
      * @param string[] $noradIds
-     * @return array{ok:bool,records:string,error:string,chunks:int,count:int}
+     * @return array{ok:bool,records:string,error:string,chunks:int,count:int,code:int}
      */
     public function tleForIds(array $noradIds, $format = '3le')
     {
@@ -133,66 +141,62 @@ final class SpacetrackClient
         }
         $ids = array_keys($ids);
         if ($ids === array()) {
-            return array('ok' => false, 'records' => '', 'error' => 'no valid NORAD ids', 'chunks' => 0, 'count' => 0);
+            return $this->failure('no valid NORAD ids');
         }
         if (!$this->configured()) {
-            return array('ok' => false, 'records' => '', 'error' => 'spacetrack not configured', 'chunks' => 0, 'count' => 0);
+            return $this->failure('spacetrack not configured');
         }
 
-        $chunkSize = max(1, (int) ($this->options['chunk_size'] ?? 30));
-        $parts = array();
-        $chunks = 0;
-        $count = 0;
-        $authRetried = false;
+        // A single URL must stay inside what Space-Track accepts. Refuse rather
+        // than silently chunking: the caller decides between a snapshot and a
+        // different query, and the gate still counts this as the ONE query.
+        $maxIds = max(1, (int) ($this->options['max_ids'] ?? 400));
+        if (count($ids) > $maxIds) {
+            return $this->failure(count($ids) . ' ids exceed the one-request limit (' . $maxIds . ')');
+        }
 
-        foreach (array_chunk($ids, $chunkSize) as $chunk) {
-            $path = 'class/gp/NORAD_CAT_ID/' . implode(',', $chunk) . '/format/' . $format;
-            $res = $this->query($path);
-            $chunks++;
+        $res = $this->query($this->gpPath($ids, $format));
+        if ($res['code'] !== 200) {
+            Logger::warning('spacetrack_query_failed', array(
+                'code' => $res['code'],
+                'ids'  => count($ids),
+                'error' => substr((string) $res['error'], 0, 160),
+            ));
 
-            if ($res['code'] === 401 && !$authRetried) {
-                // The cached session died earlier than its TTL suggests: drop it
-                // and try exactly once more.
-                $authRetried = true;
-                $this->forgetSession(true);
-                $res = $this->query($path);
-                $chunks++;
-            }
-            if ($res['code'] !== 200) {
-                Logger::warning('spacetrack_query_failed', array(
-                    'code'   => $res['code'],
-                    'chunk'  => count($chunk),
-                    'error'  => substr((string) $res['error'], 0, 160),
-                ));
+            return $this->failure('spacetrack HTTP ' . $res['code'], (int) $res['code']);
+        }
 
-                return array(
-                    'ok'      => false,
-                    'records' => '',
-                    'error'   => 'spacetrack HTTP ' . $res['code'],
-                    'chunks'  => $chunks,
-                    'count'   => 0,
-                );
-            }
-
-            $body = trim((string) $res['body']);
-            if ($body === '' || $body === '[]') {
-                continue;
-            }
-            $parts[] = $body;
-            // Count TLE element sets: line 1 begins with "1 " in 3le output.
-            $count += preg_match_all('/^1 [0-9]{5}/m', $body);
-            // SpaceTrack asks clients to be gentle; one request every 400ms keeps
-            // a 95-id refresh comfortably inside their limits.
-            usleep(400000);
+        $body = trim((string) $res['body']);
+        if ($body === '' || $body === '[]') {
+            return $this->failure('spacetrack returned no records', 200);
         }
 
         return array(
-            'ok'      => $parts !== array(),
-            'records' => implode("\n", $parts),
-            'error'   => $parts === array() ? 'spacetrack returned no records' : '',
-            'chunks'  => $chunks,
-            'count'   => $count,
+            'ok'      => true,
+            'records' => $body,
+            'error'   => '',
+            'chunks'  => 1,
+            'count'   => preg_match_all('/^1 [0-9]{5}/m', $body),
+            'code'    => 200,
         );
+    }
+
+    /**
+     * @param string[] $ids
+     * @param string   $format
+     * @return string
+     */
+    public function gpPath(array $ids, $format = '3le')
+    {
+        return 'class/gp/NORAD_CAT_ID/' . implode(',', $ids) . '/format/' . $format;
+    }
+
+    /**
+     * @return array{ok:bool,records:string,error:string,chunks:int,count:int,code:int}
+     */
+    private function failure($error, $code = 0)
+    {
+        return array('ok' => false, 'records' => '', 'error' => (string) $error, 'chunks' => 0, 'count' => 0, 'code' => (int) $code);
     }
 
     /**

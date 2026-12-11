@@ -72,9 +72,23 @@ tail -20 /www/wwwroot/satellite.api.authskin.xyz/logs/app.log
 | weather / amateur | CelesTrak | SpaceTrack | 两者 TLE epoch **实测等同**（weather 71/72 逐字节相同，amateur 94/95 逐秒相同）。真差别是可达性：CelesTrak 有 IP 限流，SpaceTrack 需凭据但无限流。**不做并行双拉**——同源数据双拉只增加限流风险。 |
 | amsat / satnogs | 各自单一源 | — | 无等价备源 |
 
-**SpaceTrack 两条硬约束**（写代码时必须遵守）：
+**SpaceTrack 硬约束**（写代码时必须遵守；2026-12-11 因违反第 3 条被暂停账号）：
 1. **登录限流远严于查询**。连续多次登录后，此前成功的查询会开始返回 401。因此会话必须缓存复用（`data/state/spacetrack.session`），只在过期或显式 401 时重新登录，并有跨进程最小登录间隔（默认 300s）。
 2. **无 GROUP 预设**（`class/gp/GROUP/weather` → 500）。必须按 NORAD ID 列表查询，名单在 `conf/tle-groups.php`（由 `bin/tle-groups-from-cache.php` 从最近一次成功的 CelesTrak 快照生成）。
+3. **GP 类每小时最多一次，必须合并成单个请求，结果存本地，且只在每小时 5–25 / 35–55 分钟查询。**
+   全部由 `SatApi\Data\SpacetrackGp` 强制（`config: sources.spacetrack.min_interval / windows / snapshot_ttl`）：
+   - 一次查询取 weather+amateur 的并集（约 167 个编号，URL ≈ 1.2KB），**不再按 30 个编号分块**；
+   - 响应写入 `data/state/spacetrack.gp.json`，6 小时内两个组都从这份快照切片，不再发请求；
+   - `data/state/spacetrack.gp.stamp` 记录上次查询时间，跨进程 `flock` 串行化；
+   - 窗口外或未满一小时一律返回 "GP not due"（请求路径照常服务旧缓存，不会额外发请求）；
+   - 401/403（暂停/凭据错）→ `spacetrack.denied` 冷却 6 小时；200 但空响应、超时、5xx → 冷却 15 分钟。
+   验证：`grep spacetrack logs/app.log`、`ls -l data/state/spacetrack.*`；在允许窗口内跑两次 `php index.php refresh --target=weather`，第二次必须是 0 网络请求且报 "GP not due"。
+
+**2026-12-11 暂停事件的恢复步骤**：
+1. 回复 Space-Track（模板见 §6.1.2），说明已改为：GP 每小时最多一次、单请求合并、窗口 5–25/35–55、结果本地快照、自动化取数节奏 6 小时。
+2. 账号恢复后，删除 `data/state/spacetrack.denied`（或等冷却到期），在 :12 的预热里确认一次成功查询：
+   `php index.php refresh --target=weather` → 日志出现 `source_fallback_used ... provider=spacetrack`，且 `data/state/spacetrack.gp.json` 的 `fetched_at` 更新。
+3. 不要再手动反复跑 `reload`；`reload` 是强制取数，只在明确需要时用。
 
 **CelesTrak 限流的原文与含义**：
 
@@ -1096,7 +1110,20 @@ bash /www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh --target=tle # 仅 TL
 bash /www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh --dry-run    # 只看会做什么
 ```
 
-调度在**宝塔 → 计划任务 → Shell 脚本**里，每 6 小时一条（已从每小时降频，原因见 §2 的 CelesTrak 限流说明；10 分钟是旧文档的遗留，会踩封锁）。
+调度在**宝塔 → 计划任务 → Shell 脚本**里，**每 6 小时、每小时的第 12 分钟**一条：
+`12 */6 * * *`（00:12 / 06:12 / 12:12 / 18:12 服务器时间）。2026-12-11 之前是
+`2 */1 * * *`（每小时 :02），而且 `refresh` 会强制取数，于是 CelesTrak 每小时被拉一次、
+Space-Track 兜底时一次跑出 7 个 GP 查询——**这正是账号被暂停的原因**。
+
+两条命令的语义现在分开：
+
+| 命令 | 语义 | 谁在用 |
+|---|---|---|
+| `php index.php refresh --target=...` | **只补到期（TTL）的源** | cron / `bin/warmup.sh` |
+| `php index.php reload --target=...` | 忽略 TTL，强制重拉 | 人工，排障时 |
+
+> 如果宝塔面板重写 crontab，把这条任务改回 `12 */6 * * *`（面板里就是"每 6 小时"，
+> 但分钟要设成 12，不要用默认的 0 或 2）。
 
 > **为什么必须带 `bash` 前缀**：2026-12-05 排查发现 `bin/warmup.sh` 在服务器上是 `0644`，
 > 宝塔 wrapper 每 6 小时打一行 `Permission denied`，却仍然在末尾打 `★ Successful`——
@@ -1183,6 +1210,57 @@ php index.php alias --target=all --check         # 只校验
   不写产物。转发器单条镜像还会校验 uuid 是否存在。
 - 改映射表后 `/v1/status` 的 `satnogs_satellites` / `satnogs_transmitters` 计数不变
   （镜像不改数据集本身），但 `/v1/satellites?norad_cat_id=98205` 会立刻返回镜像行。
+
+### 6.1.2 回复 Space-Track 的模板（2026-12-11 暂停事件）
+
+按实际情况填写账号后发送（英文，因为对方是英文团队）。要点：承认违规、说明已改、
+给出**具体 URL 与时间**、说明结果存本地。
+
+```
+Subject: Acknowledgement and remediation plan for <account/email>
+
+Hello Space-Track team,
+
+I acknowledge the policy violation: our automated fallback queried the gp class
+more than once per hour. It split a NORAD list into chunks and issued one GP
+request per chunk, several times within a minute. I am sorry for the load this
+put on your service.
+
+The automatic scripts have been stopped and the code has been changed:
+
+  * GP queries are capped at ONE per hour by an atomic, cross-process gate
+    (shared state file + flock), so cron, CLI and web requests cannot race.
+  * ONE combined request for every object we need (a single NORAD_CAT_ID list,
+    currently 167 ids, one URL). No chunking.
+  * The response is stored locally and reused for 6 hours by both groups.
+  * GP is only queried at 5-25 or 35-55 minutes past the hour, never at :00/:30.
+  * Scheduled fetching is every 6 hours; a forced reload exists only for manual
+    troubleshooting and is not run by cron.
+
+Exact URLs and times (all times UTC; server is UTC+8, cron runs at :12 local):
+
+  1. CelesTrak (primary, every 6h at 04:12 / 10:12 / 16:12 / 22:12 UTC)
+     https://celestrak.org/NORAD/elements/gp.php?GROUP=weather&FORMAT=tle
+     https://celestrak.org/NORAD/elements/gp.php?GROUP=amateur&FORMAT=tle
+
+  2. Space-Track gp class (fallback only when CelesTrak is unavailable;
+     at most one request per hour, only inside the allowed window):
+     https://www.space-track.org/basicspacedata/query/class/gp/NORAD_CAT_ID/<ids>/format/3le
+
+  3. SatNOGS DB (every 6h, same schedule)
+     https://db.satnogs.org/api/tle/?format=json
+     https://db.satnogs.org/api/satellites/
+     https://db.satnogs.org/api/transmitters/
+
+  4. AMSAT daily TLE file (12h TTL, at most twice a day)
+     https://www.amsat.org/tle/dailytile.txt
+
+We store all responses locally and serve our users from that cache; we do not
+re-query per user request. If you would like a different schedule or a tighter
+window, we will follow it.
+
+Thank you for your consideration.
+```
 
 ### 6.2 缓存与冷却状态
 

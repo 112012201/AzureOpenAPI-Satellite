@@ -38,6 +38,12 @@ final class SourceMerge
         'amateur' => 'amateur',
     );
 
+    /** 测试用：丢掉已构造的客户端（配置可能在这之后才设好）。 */
+    public static function resetSpacetrack()
+    {
+        self::$spacetrack = null;
+    }
+
     private static function spacetrack()
     {
         if (self::$spacetrack === null) {
@@ -244,31 +250,93 @@ final class SourceMerge
         }
 
         $started = microtime(true);
-        // 3le carries the object name on its own line, which the TLE parser keeps
-        // for the `name` field; plain `tle` would lose it.
-        $res = $client->tleForIds($ids, '3le');
+
+        // 1. A local snapshot serves both groups: one GP response, stored once.
+        //    Space-Track's policy asks for exactly this -- combine the selection,
+        //    store the result locally, query at most once per hour.
+        $snapshot = SpacetrackGp::snapshot();
+        if ($snapshot !== null) {
+            $records = self::sliceGroup($snapshot['body'], $sourceId, $ids, $parse);
+            $ms = (int) round((microtime(true) - $started) * 1000);
+            if ($records !== array()) {
+                Metrics::upstream('spacetrack:' . $sourceId, true, $ms, '');
+
+                return array(
+                    'ok'      => true,
+                    'records' => $records,
+                    'error'   => '',
+                    'detail'  => array(
+                        'source' => 'snapshot',
+                        'age'    => time() - $snapshot['fetched_at'],
+                        'ms'     => $ms,
+                        'ids'    => count($ids),
+                    ),
+                );
+            }
+        }
+
+        // 2. No usable snapshot: this is where the one GP slot is claimed. If the
+        //    interval has not elapsed or the clock is outside the window, the
+        //    caller gets a clear "not due" instead of a quiet extra request.
+        $claim = SpacetrackGp::claim();
+        if (!$claim['ok']) {
+            $ms = (int) round((microtime(true) - $started) * 1000);
+            Metrics::upstream('spacetrack:' . $sourceId, false, $ms, $claim['reason']);
+            Logger::info('spacetrack_gp_skipped', array(
+                'source' => $sourceId,
+                'reason' => $claim['reason'],
+                'next'   => $claim['next'] > 0 ? gmdate('c', $claim['next']) : '',
+            ));
+
+            return array(
+                'ok'      => false,
+                'records' => array(),
+                'error'   => 'spacetrack GP not due: ' . $claim['reason']
+                    . ($claim['next'] > 0 ? ' (next ' . gmdate('c', $claim['next']) . ')' : ''),
+                'detail'  => array('skipped' => true, 'next' => $claim['next']),
+            );
+        }
+
+        // 3. ONE combined query for every fallback group, then sliced locally.
+        $union = self::fallbackUnionIds();
+        $res = $client->tleForIds($union, '3le');
         $ms = (int) round((microtime(true) - $started) * 1000);
 
         if (!$res['ok']) {
+            if (in_array((int) $res['code'], array(401, 403), true)) {
+                // Suspended or wrong credentials. Retrying now is both useless and
+                // rude; the denial cools down before another login is attempted.
+                SpacetrackGp::deny();
+            } else {
+                // A 200 with no records, a timeout or a 5xx are all "this is not
+                // working right now"; back off for a while instead of spending the
+                // next hourly slot on the same failure. Measured 2026-12-11: a
+                // suspended account answers 200 with an empty body, which used to
+                // look like a successful query and got retried on the next run.
+                SpacetrackGp::deny(900);
+            }
             Metrics::upstream('spacetrack:' . $sourceId, false, $ms, (string) $res['error']);
 
             return array(
                 'ok'      => false,
                 'records' => array(),
                 'error'   => (string) $res['error'],
-                'detail'  => array('chunks' => $res['chunks'], 'ms' => $ms),
+                'detail'  => array('ids' => count($union), 'ms' => $ms, 'code' => (int) $res['code']),
             );
         }
 
-        $records = $parse($res['records'], $sourceId);
+        SpacetrackGp::storeSnapshot($res['records'], $union);
+
+        $records = self::sliceGroup($res['records'], $sourceId, $ids, $parse);
         if ($records === array()) {
-            Metrics::upstream('spacetrack:' . $sourceId, false, $ms, 'no parseable records');
+            SpacetrackGp::deny(900);
+            Metrics::upstream('spacetrack:' . $sourceId, false, $ms, 'no records for this group');
 
             return array(
                 'ok'      => false,
                 'records' => array(),
-                'error'   => 'spacetrack returned no parseable TLE records',
-                'detail'  => array('chunks' => $res['chunks'], 'ms' => $ms, 'bytes' => strlen($res['records'])),
+                'error'   => 'spacetrack returned no payload for this group',
+                'detail'  => array('ids' => count($union), 'returned' => $res['count'], 'ms' => $ms),
             );
         }
 
@@ -279,12 +347,62 @@ final class SourceMerge
             'records' => $records,
             'error'   => '',
             'detail'  => array(
-                'chunks'   => $res['chunks'],
-                'ms'       => $ms,
-                'ids'      => count($ids),
+                'source'   => 'query',
+                'query'    => 1,
+                'ids'      => count($union),
                 'returned' => count($records),
+                'ms'       => $ms,
             ),
         );
+    }
+
+    /**
+     * Union of every group that uses the SpaceTrack fallback, so one GP request
+     * covers all of them.
+     *
+     * @return string[]
+     */
+    public static function fallbackUnionIds()
+    {
+        $union = array();
+        foreach (array_keys(self::GROUP_FOR_SOURCE) as $group) {
+            foreach (self::groupIds($group) as $id) {
+                $union[(string) (int) $id] = true;
+            }
+        }
+        $ids = array_keys($union);
+        sort($ids, SORT_NUMERIC);
+
+        return array_map('strval', $ids);
+    }
+
+    /**
+     * Parse a GP 3le body and keep only the ids belonging to one group.
+     *
+     * @param string   $body
+     * @param string   $sourceId
+     * @param string[] $ids
+     * @param callable $parse
+     * @return array<string,array>
+     */
+    private static function sliceGroup($body, $sourceId, array $ids, callable $parse)
+    {
+        $all = $parse($body, $sourceId);
+        if (!is_array($all) || $all === array()) {
+            return array();
+        }
+        $allowed = array();
+        foreach ($ids as $id) {
+            $allowed[(int) $id] = true;
+        }
+        $out = array();
+        foreach ($all as $norad => $record) {
+            if (isset($allowed[(int) $norad])) {
+                $out[$norad] = $record;
+            }
+        }
+
+        return $out;
     }
 
     /**

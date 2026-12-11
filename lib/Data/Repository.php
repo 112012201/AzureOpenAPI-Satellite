@@ -381,14 +381,18 @@ final class Repository
     }
 
     /**
-     * Force a refresh regardless of cache freshness (CLI / warmup).
+     * Fill what is due, and nothing else.
      *
-     * @param string[] $ids
-     * @return array<string,array> id => ['ok'=>bool,'count'=>int,'error'=>string,'ms'=>int]
+     * This used to force every listed source (`fetchInto($ids, true)`), which is
+     * how an hourly cron turned into an hourly CelesTrak download and, when the
+     * primary was blocked, an hourly chunked Space-Track sweep -- the pattern that
+     * got the account suspended (2026-12-11). `refresh` now respects each source's
+     * TTL; `reload` remains the explicit "ignore the cache" command, and that one
+     * is run by a person, not by cron.
      */
     public static function refresh(array $ids)
     {
-        return self::fetchInto($ids, true);
+        return self::fetchInto($ids, false);
     }
 
     /**
