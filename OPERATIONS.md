@@ -1448,7 +1448,7 @@ PoW 覆盖 `/` 与 `/docs`。**`/v1/*` 与静态资源不验证**——API 客�
 ```
 
 覆盖路径：
-- **3h**：`/v1/tle/*` `/v1/tle` `/v1/transmitters` `/v1/satellites` `/v1/soi` `/v1/soi/*` `/tle` `/tle/*`
+- **3h**：`/v1/tle/*` `/v1/tle` `/v1/transmitters` `/v1/satellites` `/v1/soi` `/v1/soi/*` `/v1/eoi` `/v1/eoi/*` `/v1/esoi` `/v1/esoi/*` `/tle` `/tle/*`（`soi`/`eoi`/`esoi` 是同一路由的三个别名，大小写不敏感；规则用 `lower(path)` 匹配，所以大写也会命中）
 - **1h**：`/` `/docs` `/docs.html` `/legal` `/privacy` `/terms` `/v1/meta` `/v1/amsat/status`
   `/openapi.yaml` `/sitemap.xml` `/robots.txt` `/favicon.ico` `/site.webmanifest`
   `/assets/*` `/icon-*.png` `/favicon-*.png`
