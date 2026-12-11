@@ -1447,13 +1447,21 @@ PoW 覆盖 `/` 与 `/docs`。**`/v1/*` 与静态资源不验证**——API 客�
  └ IF3: host              → SmartRouting + UpstreamHTTP2 + StatusCodeCache
 ```
 
-覆盖路径：
-- **3h**：`/v1/tle/*` `/v1/tle` `/v1/transmitters` `/v1/satellites` `/v1/soi` `/v1/soi/*` `/v1/eoi` `/v1/eoi/*` `/v1/esoi` `/v1/esoi/*` `/tle` `/tle/*`（`soi`/`eoi`/`esoi` 是同一路由的三个别名，大小写不敏感；规则用 `lower(path)` 匹配，所以大写也会命中）
-- **1h**：`/` `/docs` `/docs.html` `/legal` `/privacy` `/terms` `/v1/meta` `/v1/amsat/status`
-  `/openapi.yaml` `/sitemap.xml` `/robots.txt` `/favicon.ico` `/site.webmanifest`
-  `/assets/*` `/icon-*.png` `/favicon-*.png`
-- **不缓存**：`/v1/health*` `/v1/status` `/v1/maintenance` `/v1/consent/*` `/cap/*`（以及一切未列举路径）
-
+覆盖路径（**以下是按源站 `Cache-Control` 核对后的实际生效集合**，2026-12-11）：
+- **3h 规则（TTL 跟随源站 `s-maxage`）**：`/v1/soi*` `/v1/eoi*` `/v1/esoi*`
+  `/v1/tle*` `/v1/satellites` `/v1/transmitters`——新鲜时 6h，源站 STALE 时源站只给 30s。
+- **1h 规则（静态与元信息）**：`/v1/meta` `/openapi.yaml` `/sitemap.xml` `/robots.txt`
+  `/site.webmanifest` `/sw.js` `/v1/sw` `/assets/*` `/icon-*.png` `/favicon-*.png`。
+- **实际不缓存（源站 `no-store`，写进规则也不生效）**：`/` `/docs` `/docs.html`
+  `/legal` `/privacy` `/terms`（语言/地址/同意状态相关）、`/v1/health*` `/v1/status`
+  `/v1/maintenance` `/v1/consent/*` `/v1/admin/*` `/cap/*`、`/v1/amsat/status`、
+  旧地址 `/tle*` `/satnogs/*` `/health` `/status`（308，源站 no-store）。
+  所以 1h 规则里给页面写的条目是**空转**的；要么保留（无害），要么删掉让清单诚实。
+- **AMSAT 直通**：`/v1/amsat/{catalog,reports,summary,statuses,health,satellites,sat-info}`
+  源站 `public, max-age=300`，**但不在 EdgeOne 规则里** → 目前永远 MISS。需要给
+  `/v1/amsat/*` 加一条缓存（`/v1/amsat/status` 由源站 no-store 自然排除）。
+- **`/llms.txt` `/llms-full.txt`**：源站没有 `Cache-Control`，目前不缓存；要缓存需在
+  nginx 加头，或单独给规则一个固定 TTL。
 **维护这张清单是缓存能否命中的第一因**：未列举的路径落到顶层 `NoCache`，边缘永远
 `MISS`，源站再怎么写 `Cache-Control` 都没用。`/v1/soi` 就是 2026-12-11 补进去的——
 它上线后没同步到 3h 清单，实测同一 URL 连请求三次都是 `EO-Cache-Status: MISS`，
