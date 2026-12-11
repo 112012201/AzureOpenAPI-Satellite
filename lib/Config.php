@@ -367,6 +367,13 @@ final class Config
                 'max_bytes'   => 33554432,
                 'timeout'     => 20,
                 'connect_timeout' => 8,
+                // Plain-HTTP retry when the TLS transport fails. Public data
+                // only: the host must be on this list, space-track.org is
+                // excluded unconditionally (credentials), and the retry never
+                // follows a redirect (HTTP->HTTPS just re-enters the failure).
+                // Set SATAPI_HTTP_INSECURE_FALLBACK=0 to turn it off.
+                'insecure_fallback'       => true,
+                'insecure_fallback_hosts' => array('celestrak.org', 'amsat.org', 'satnogs.org'),
                 // Who emits the four security headers on dynamic responses.
                 // The application owns them because it is the only source that
                 // covers `php -S` and Apache as well as nginx, and because a
@@ -878,6 +885,7 @@ final class Config
             'SATAPI_SPACETRACK_PASSWORD'  => 'sources.spacetrack.password',
             'SATAPI_SPACETRACK_TIMEOUT'   => 'sources.spacetrack.timeout',
             'SATAPI_SPACETRACK_CHUNK'     => 'sources.spacetrack.chunk_size',
+            'SATAPI_HTTP_INSECURE_FALLBACK' => 'http.insecure_fallback',
             'SATAPI_CONSENT_REQUIRED'     => 'consent.required',
             'SATAPI_CONSENT_VERSION'      => 'consent.version',
             'SATAPI_PREPROCESS_ENABLED'   => 'preprocess.enabled',

@@ -17,6 +17,57 @@ use SatApi\Logger;
  */
 final class Client
 {
+    /** Hosts whose public data may be fetched over plain HTTP when TLS fails. */
+    const INSECURE_FALLBACK_HOSTS = array('celestrak.org', 'amsat.org', 'satnogs.org');
+
+    /**
+     * https:// URL -> http:// URL, or null when it is not https.
+     *
+     * @param string $url
+     * @return string|null
+     */
+    public static function plainHttpUrl($url)
+    {
+        $url = (string) $url;
+        if (stripos($url, 'https://') !== 0) {
+            return null;
+        }
+
+        return 'http://' . substr($url, strlen('https://'));
+    }
+
+    /**
+     * Whether a failed HTTPS GET may be retried once over plain HTTP.
+     *
+     * Deliberately narrow. The data is public (TLE/catalogue), so integrity is
+     * the parser's job (TLE checksums, JSON shape), but credentials are not:
+     * space-track.org is excluded unconditionally, and the host must be on the
+     * allowlist. The fallback never follows a redirect, because an HTTP->HTTPS
+     * redirect leads straight back into the TLS path that just failed.
+     *
+     * @param string $url
+     * @return bool
+     */
+    public static function allowsInsecureFallback($url)
+    {
+        if (!(bool) Config::get('http.insecure_fallback', true)) {
+            return false;
+        }
+        $host = strtolower((string) parse_url((string) $url, PHP_URL_HOST));
+        if ($host === '' || stripos($host, 'space-track.org') !== false) {
+            return false;
+        }
+        $allowed = Config::get('http.insecure_fallback_hosts', self::INSECURE_FALLBACK_HOSTS);
+        foreach ((array) $allowed as $candidate) {
+            $candidate = strtolower(trim((string) $candidate));
+            if ($candidate !== '' && ($host === $candidate || substr($host, -strlen('.' . $candidate)) === '.' . $candidate)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * @param string $url
      * @param array  $opts
@@ -74,11 +125,29 @@ final class Client
     {
         $attempts = $opts['retries'] + 1;
         $result = self::emptyResult();
+        $fallbackDone = false;
+        $method = isset($opts['method']) ? (string) $opts['method'] : 'GET';
 
         for ($attempt = 1; $attempt <= $attempts; $attempt++) {
             $result = self::execute($url, $opts);
             if ($result['ok']) {
                 return $result;
+            }
+            // A GET whose transport failed may be tried once over plain HTTP.
+            // This exists because some upstreams only break the TLS path for a
+            // particular egress (and SatNOGS, measured 2026-12-11, completes the
+            // handshake but never answers the request). It never runs for POST,
+            // never for space-track, and it never follows a redirect: an
+            // HTTP->HTTPS redirect would walk back into the failure.
+            if (!$fallbackDone && $method === 'GET' && (int) $result['status'] === 0) {
+                $fallbackDone = true;
+                $plain = self::insecureAttempt($url, $opts);
+                if ($plain !== null && !empty($plain['ok'])) {
+                    return $plain;
+                }
+                if ($plain !== null && !empty($plain['https_only'])) {
+                    return $result;
+                }
             }
             // Do not retry on client errors (4xx) - they will not heal.
             if ($result['status'] >= 400 && $result['status'] < 500) {
@@ -258,6 +327,50 @@ final class Client
         return $results;
     }
 
+    /**
+     * One plain-HTTP attempt for a URL whose HTTPS transport just failed.
+     *
+     * @param string $url    the original https URL
+     * @param array  $opts   normalized options of the failed request
+     * @return array{ok:bool}|array{ok:bool,https_only:true}|null null when not applicable
+     */
+    private static function insecureAttempt($url, array $opts)
+    {
+        $plain = self::plainHttpUrl($url);
+        if ($plain === null || !self::allowsInsecureFallback($url)) {
+            return null;
+        }
+        $attempt = $opts;
+        $attempt['follow'] = false;
+        $attempt['timeout'] = min((int) $opts['timeout'], 10);
+        $attempt['connect_timeout'] = min((int) $opts['connect_timeout'], 5);
+        $attempt['ok_status'] = array(200);
+        $attempt['retries'] = 0;
+
+        $result = self::execute($plain, $attempt);
+        if (!empty($result['ok'])) {
+            $result['insecure'] = true;
+            Logger::warning('insecure_fallback_used', array(
+                'url'   => $url,
+                'plain' => $plain,
+                'bytes' => $result['bytes'],
+            ));
+
+            return $result;
+        }
+        if (in_array((int) $result['status'], array(301, 302, 303, 307, 308), true)) {
+            Logger::warning('insecure_fallback_rejected', array(
+                'url'    => $url,
+                'status' => (int) $result['status'],
+            ));
+
+            return array('ok' => false, 'https_only' => true);
+        }
+        Logger::debug('insecure_fallback_failed', array('url' => $url, 'error' => $result['error']));
+
+        return array('ok' => false);
+    }
+
     private static function execute($url, array $opts)
     {
         $ch = self::prepare($url, $opts);
@@ -316,7 +429,7 @@ final class Client
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, false);
         curl_setopt($ch, CURLOPT_TIMEOUT, $opts['timeout']);
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, $opts['connect_timeout']);
-        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, !empty($opts['follow']));
         curl_setopt($ch, CURLOPT_MAXREDIRS, 3);
         curl_setopt($ch, CURLOPT_USERAGENT, $opts['user_agent']);
         curl_setopt($ch, CURLOPT_ENCODING, ''); // accept and decode gzip/deflate/br
@@ -366,6 +479,9 @@ final class Client
             'retries'         => (int) Config::get('http.retries', 2),
             'retry_delay'     => (int) Config::get('http.retry_delay', 250),
             'max_bytes'       => (int) Config::get('http.max_bytes', 33554432),
+            // Only the insecure fallback turns this off: it must see a 301
+            // instead of following it back into the HTTPS path.
+            'follow'          => true,
             'accept'          => '',
             'headers'         => array(),
             // Keep the response body even when the status is not 200.
@@ -383,7 +499,7 @@ final class Client
 
     private static function emptyResult()
     {
-        return array('ok' => false, 'status' => 0, 'body' => '', 'error' => 'not attempted', 'errno' => 0, 'ms' => 0, 'bytes' => 0, 'url' => '');
+        return array('ok' => false, 'status' => 0, 'body' => '', 'error' => 'not attempted', 'errno' => 0, 'ms' => 0, 'bytes' => 0, 'url' => '', 'insecure' => false);
     }
 
     /**

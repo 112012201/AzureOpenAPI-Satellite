@@ -26,6 +26,7 @@ use SatApi\Data\SpacetrackGp;
 use SatApi\Http\SpacetrackClient;
 use SatApi\Data\TleAlias;
 use SatApi\Http\Request;
+use SatApi\Http\Client;
 use SatApi\Http\Response;
 use SatApi\Support\Announcement;
 use SatApi\Support\AnnouncementBoard;
@@ -2467,6 +2468,34 @@ T::truthy(strpos($responseSrc, "'Accept, Accept-Encoding'") === false, 'the old 
 $baseSrc = (string) file_get_contents(__DIR__ . '/../lib/Api/Endpoints/Base.php');
 T::truthy(strpos($baseSrc, "', envelope'") === false, 'a query parameter is not advertised as a Vary member');
 T::truthy(strpos($baseSrc, 'envelope') !== false, 'the envelope still participates in the ETag');
+
+
+// ---------------------------------------------------------------------------
+T::group('Upstream transport');
+
+/*
+ * SatNOGS on 2026-12-11: TLS handshake completes, the HTTP request is sent, and
+ * the server returns zero bytes until the timeout (same from two networks and
+ * from Python, so it is not curl and not this host). The requested remedy -- try
+ * plain HTTP -- is implemented as a narrow, one-shot fallback that never follows
+ * a redirect: db.satnogs.org answers plain HTTP with 301, so following it would
+ * walk back into the same TLS path.
+ */
+T::same('http://db.satnogs.org/api/tle/?format=json',
+    Client::plainHttpUrl('https://db.satnogs.org/api/tle/?format=json'),
+    'the fallback rewrites only the scheme');
+T::same(null, Client::plainHttpUrl('http://example.test/x'), 'an already-plain URL has no fallback');
+T::truthy(Client::allowsInsecureFallback('https://db.satnogs.org/api/tle/'), 'SatNOGS may be retried over HTTP');
+T::truthy(Client::allowsInsecureFallback('https://celestrak.org/NORAD/elements/gp.php?GROUP=weather'),
+    'CelesTrak may be retried over HTTP');
+T::truthy(!Client::allowsInsecureFallback('https://www.space-track.org/basicspacedata/query/class/gp'),
+    'Space-Track never falls back to plain HTTP (credentials)');
+T::truthy(!Client::allowsInsecureFallback('https://satellite.authskin.xyz/v1/soi'),
+    'a host outside the allowlist never falls back');
+Config::set('http.insecure_fallback', false);
+T::truthy(!Client::allowsInsecureFallback('https://db.satnogs.org/api/tle/'), 'the switch can disable the fallback');
+Config::set('http.insecure_fallback', true);
+T::truthy(Client::allowsInsecureFallback('https://db.satnogs.org/api/tle/'), 'and re-enable it');
 
 // ---------------------------------------------------------------------------
 T::group('Announcement board');

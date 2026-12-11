@@ -90,6 +90,18 @@ tail -20 /www/wwwroot/satellite.api.authskin.xyz/logs/app.log
    `php index.php refresh --target=weather` → 日志出现 `source_fallback_used ... provider=spacetrack`，且 `data/state/spacetrack.gp.json` 的 `fetched_at` 更新。
 3. 不要再手动反复跑 `reload`；`reload` 是强制取数，只在明确需要时用。
 
+**上游传输回退（2026-12-11）**：TLS 失败时，`Http\Client` 会对**允许列表**里的主机
+把同一个 URL 改写成 `http://` 再试一次，**不跟随任何重定向**（HTTP→HTTPS 会直接回到
+刚失败的 TLS 路径），只用于无凭据的公开数据；`space-track.org` 无条件排除。日志：
+`insecure_fallback_used` / `insecure_fallback_rejected`。开关
+`http.insecure_fallback`（env `SATAPI_HTTP_INSECURE_FALLBACK=0` 关闭）。
+
+**SatNOGS 实测（2026-12-11）**：TLS 握手能完成（`openssl s_client` 读到 5252 字节），
+但 HTTP 请求发出后服务端 **0 字节**直到超时；从服务器和另一台 Windows 主机、以及
+Python 的 TLS 栈都是同样结果，所以不是本机 TLS/证书问题。明文 HTTP 返回 **301 →
+HTTPS**，因此"换 HTTP 拉取"救不了它——回退只会快速确认 301 并停止（总耗时 6.5s，
+不再 3 次重试 60s）。属上游故障，等其恢复。
+
 **CelesTrak 限流的原文与含义**：
 
 > `Access from IP address 154.64.249.233 was blocked for celestrak.org/NORAD/elements/gp.php?GROUP=weather&FORMAT=tle.`
@@ -1458,8 +1470,8 @@ PoW 覆盖 `/` 与 `/docs`。**`/v1/*` 与静态资源不验证**——API 客�
   旧地址 `/tle*` `/satnogs/*` `/health` `/status`（308，源站 no-store）。
   所以 1h 规则里给页面写的条目是**空转**的；要么保留（无害），要么删掉让清单诚实。
 - **AMSAT 直通**：`/v1/amsat/{catalog,reports,summary,statuses,health,satellites,sat-info}`
-  源站 `public, max-age=300`，**但不在 EdgeOne 规则里** → 目前永远 MISS。需要给
-  `/v1/amsat/*` 加一条缓存（`/v1/amsat/status` 由源站 no-store 自然排除）。
+  源站 `public, max-age=300`，1h 规则已含 `/v1/amsat/*`（2026-12-11 加），实测
+  `MISS -> HIT`；`/v1/amsat/status` 由源站 `no-store` 自然保持不缓存。
 - **`/llms.txt` `/llms-full.txt`**：源站没有 `Cache-Control`，目前不缓存；要缓存需在
   nginx 加头，或单独给规则一个固定 TTL。
 **维护这张清单是缓存能否命中的第一因**：未列举的路径落到顶层 `NoCache`，边缘永远
