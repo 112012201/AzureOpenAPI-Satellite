@@ -1,6 +1,6 @@
 # AzureOpenAPI for Satellite — API 参考
 
-> **服务名**：`AzureOpenAPI for Satellite` · **版本**：`5.2.0` · **API 版本**：`v1`
+> **服务名**：`AzureOpenAPI for Satellite` · **版本**：`5.2.1+hotfix1` · **API 版本**：`v1`
 > （`lib/Config.php:38,40`；`service.name` 的取值就是这四个词，不是本文的文体主张）
 >
 > **Base URL**：`https://satellite.api.authskin.xyz` · 别名 `https://satellite.authskin.xyz`
@@ -99,7 +99,7 @@ etag: "d5bc6f46a4939edd9f0c249c458f603f"
 
 | 头 | 值 / 说明 |
 |---|---|
-| `X-Service-Version` | `5.2.0`（`Response.php:227`） |
+| `X-Service-Version` | `5.2.1+hotfix1`（`Response.php:227`） |
 | `X-Request-Id` | `req_` + 16 hex。**入站的 `X-Request-Id` 会被沿用**，但只接受 `^[A-Za-z0-9._-]{1,64}$`（`Request.php:97-101`） |
 | `Vary` | 默认 `Accept, Accept-Encoding`；JSON 端点再追加 `envelope`（`Base.php:130-136`） |
 | `Access-Control-Allow-Origin` | `*`（`cors.allow_origin` 默认 `*`，`Response.php:319-342`） |
@@ -269,7 +269,7 @@ sunset: <仅当配置了 legacy.sunset>
 **实测**（`?per_page=2`）响应体：
 
 ```json
-{"meta":{"service":"AzureOpenAPI for Satellite","version":"5.2.0","api_version":"v1",
+{"meta":{"service":"AzureOpenAPI for Satellite","version":"5.2.1+hotfix1","api_version":"v1",
  "generated":"2026-10-11T14:29:30Z","request_id":"req_fcfaf392ab6225ea","elapsed_ms":122,
  "consent":{…},"count":2,"total":2832,
  "source":{"id":"satnogs_satellites","label":"SatNOGS Satellites",
@@ -314,7 +314,7 @@ sunset: <仅当配置了 legacy.sunset>
 **实测**（`?limit=2`，`Content-Type: text/plain; charset=utf-8`）——正文就是**注释头 + 记录**：
 
 ```
-# AzureOpenAPI for Satellite v5.2.0
+# AzureOpenAPI for Satellite v5.2.1+hotfix1
 # Generated: 2026-10-11T10:01:01Z
 # Satellites: 1557
 # Cache TTL: 10800s
@@ -397,7 +397,7 @@ UNNE-1B = 98205                                # 只写名字（必须唯一命�
 **实测**（`/v1/tle/weather?limit=1`）注释头与合并版不同：
 
 ```
-# AzureOpenAPI for Satellite v5.2.0 - source: CelesTrak Weather
+# AzureOpenAPI for Satellite v5.2.1+hotfix1 - source: CelesTrak Weather
 # Generated: 2026-10-11T10:00:30Z
 # Satellites: 72
 # Cache: HIT (ttl 21600s)
@@ -428,7 +428,7 @@ TTL `3600`——**实测**该端点当时是 `x-cache-status: STALE`，`cache-co
 
 无参数。`Cache-Control: public, max-age=300, s-maxage=600` + `ETag`。
 
-**实测** `meta.service = "AzureOpenAPI for Satellite"`、`version = "5.2.0"`、`count: 7`（7 个数据源）。
+**实测** `meta.service = "AzureOpenAPI for Satellite"`、`version = "5.2.1+hotfix1"`、`count: 7`（7 个数据源）。
 
 `data` 的键：`service` `endpoints` `legacy_routes` `sources` `limits` `errors` `cache_backend` `maintenance` `links`。
 
@@ -541,7 +541,7 @@ TTL `3600`——**实测**该端点当时是 `x-cache-status: STALE`，`cache-co
 
 | 头 | 何时 | 值 |
 |---|---|---|
-| `X-Service-Version` | 总是 | `5.2.0` |
+| `X-Service-Version` | 总是 | `5.2.1+hotfix1` |
 | `X-Request-Id` | 总是 | 入站 `X-Request-Id`（若合法）否则新生成 |
 | `Content-Type` | 总是 | `application/json` / `application/problem+json` / `text/plain` / `text/html` |
 | `Cache-Control` | 总是 | 数据端点见 0.3；无显式设置时 2xx = `public, max-age=60, s-maxage=300, stale-while-revalidate=600, stale-if-error=86400`，**≥400 = `no-store, no-cache, must-revalidate`** |

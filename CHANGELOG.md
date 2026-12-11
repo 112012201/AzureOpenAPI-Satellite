@@ -7,6 +7,32 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The suffix after `+` is build metadata (`3.4.0+ra` is release `3.4.0`); anything
 after `-` would be a pre-release.
 
+## [5.2.1+hotfix1] — 2026-12-11
+
+Patch release for the Space-Track API-compliance incident, plus two fixes found
+on the way there. `+hotfix1` is build metadata, so this is release `5.2.1`.
+
+### Fixed
+
+- **Upstream API compliance.** Space-Track suspended the account on 2026-12-11
+  because the gp class was queried more than once per hour. Three of our own
+  behaviours caused it: the panel cron ran warmup hourly (`2 */1 * * *`) and
+  `Repository::refresh` forced every source; the fallback split a NORAD list into
+  chunks of 30 and issued one GP request per chunk (up to seven per run); and
+  nothing stored the GP response, so every stale refresh repeated it. `refresh`
+  now fills only what is past its TTL (`reload` remains the manual force), the
+  schedule is `12 */6 * * *`, and `SatApi\Data\SpacetrackGp` allows one combined
+  GP query per hour, only at 5-25/35-55 minutes past the hour, with the response
+  kept in a local snapshot for six hours. A failure backs off for 15 minutes, or
+  six hours on 401/403.
+- `bin/ws-server.php` read 7.4 MB of JSON through Redis every second to report a
+  cache size and age. It now reads the envelope's metadata line
+  (`GETRANGE key 0 1023`): measured loopback traffic fell from 31 MB/5 s to
+  353 KB/5 s and the daemon's CPU from 6.1% to 0.8%.
+- The pre-answer loading screen measured page age instead of request time: the
+  elapsed timer was set once at load, so a retry ten minutes later reported
+  ~600000 ms. It now restarts on every attempt.
+
 ## [Unreleased]
 
 ### Security

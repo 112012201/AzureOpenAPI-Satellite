@@ -37,7 +37,7 @@ final class Config
             'service' => array(
                 'name'        => 'AzureOpenAPI for Satellite',
                 'slug'        => 'azureopenapi-for-satellite',
-                'version'     => '5.2.0',
+                'version'     => '5.2.1+hotfix1',
                 'api_version' => 'v1',
                 'description' => 'A read-only satellite API: a merged OMM/TLE/CSV orbit feed from CelesTrak, AMSAT and SatNOGS, the satellite and transmitter catalogues, AMSAT status passthrough, and the service\'s own health.',
                 // The official site of the operator, not the API hostname. It is where
@@ -359,7 +359,7 @@ final class Config
             ),
 
             'http' => array(
-                'user_agent'  => 'AzureOpenAPI-for-Satellite/5.2.0 (+https://satellite.api.authskin.xyz)',
+                'user_agent'  => 'AzureOpenAPI-for-Satellite/5.2.1+hotfix1 (+https://satellite.api.authskin.xyz)',
                 'verify_tls'  => true,
                 'ca_bundle'   => '',
                 'retries'     => 2,

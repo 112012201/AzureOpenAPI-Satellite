@@ -40,7 +40,7 @@ const CARDS = {
     name: 'AzureOpenAPI for Satellite',
     tagline: ['把 CelesTrak、AMSAT 与 SatNOGS 三源合并去重，', '按 OMM、TLE 或 CSV 输出轨道数据，', '卫星、发射机与运行状态一并提供。'],
     url: 'satellite.api.authskin.xyz',
-    version: 'v5.2.0',
+    version: 'v5.2.1+hotfix1',
     note: '卫星轨道与元数据接口',
     /* What one can actually call, which is the question a card handed to another
      * engineer should answer without a follow-up message. Paths are verified
@@ -61,7 +61,7 @@ const CARDS = {
     name: 'AzureOpenAPI for Satellite',
     tagline: ['One orbit feed from CelesTrak, AMSAT and SatNOGS,', 'de-duplicated and served as OMM, TLE or CSV;', 'satellites, transmitters and health alongside.'],
     url: 'satellite.api.authskin.xyz',
-    version: 'v5.2.0',
+    version: 'v5.2.1+hotfix1',
     note: 'Satellite orbit and metadata API',
     spec: [
       ['Orbit feed', '/v1/soi', 'OMM / TLE / CSV'],
