@@ -1705,6 +1705,18 @@ T::truthy(strpos($wsServer, '258EAFA5-E914-47DA-95CA-C5AB0DC85B11') !== false, '
 T::truthy(strpos($wsServer, 'SATAPI_WS_ORIGINS') !== false, 'the daemon checks the Origin header');
 T::truthy(strpos($wsServer, 'Metrics::reload()') !== false,
     'the daemon re-reads the metrics document instead of broadcasting its boot-time copy');
+
+// A themed preview (?season=) is a DIFFERENT document from the page. The shell
+// cache used ignoreSearch for documents, so whichever of the two was cached first
+// answered for both: switching to Christmas and dropping the parameter could keep
+// the Christmas page, and a cached plain page could swallow the preview.
+$swSource = (string) @file_get_contents(Config::path('assets/sw.js'));
+T::truthy(strpos($swSource, "searchParams.has('season')") !== false,
+    'themed previews are recognised before the shell cache is consulted');
+T::truthy(strpos($swSource, "satapi-shell-v4") !== false,
+    'a themed shell cache generation is the current one');
+T::truthy(strpos($swSource, 'if (themed) {') !== false,
+    'a themed document is network-only');
 T::truthy(strpos($wsServer, 'Store::forget()') !== false,
     'the daemon drops the request-scoped cache memo before each sample');
 
@@ -1764,7 +1776,7 @@ $swSource = (string) @file_get_contents(Config::path('assets/sw.js'));
 T::truthy(strpos($swSource, 'adoptDocument') !== false, 'an HTML response replaces the loading document');
 T::truthy(strpos($swSource, "type.indexOf('html')") !== false, 'the decision comes from the response Content-Type, not from a path list');
 T::truthy(strpos($swSource, 'text/html, application/xhtml+xml') !== false, 'the pre-answer asks for HTML the way a browser does');
-T::truthy(strpos($swSource, "VERSION = 'satapi-sw-5'") !== false, 'the worker version is bumped so an installed worker updates');
+T::truthy(strpos($swSource, "VERSION = 'satapi-sw-6'") !== false, 'the worker version is bumped so an installed worker updates');
 // The elapsed readout measured "how long this page has been open", not "how long
 // this attempt took": `started` was set once at load and never reset, so a retry
 // ten minutes later reported ~600000ms. The start belongs to the attempt.
@@ -1775,7 +1787,7 @@ T::truthy($swStartedAt !== false && $swStartedAt - $swLoadAt < 200, 'the reset i
 // One worker, two jobs. Two registrations at scope "/" replace each other, so the
 // shell cache and the pre-answer could never both run; the static /sw.js used to be
 // the second registration.
-T::truthy(strpos($swSource, "SHELL_CACHE = 'satapi-shell-v3'") !== false, 'the shell cache lives in the same worker');
+T::truthy(strpos($swSource, "SHELL_CACHE = 'satapi-shell-v4'") !== false, 'the shell cache lives in the same worker');
 T::truthy(strpos($swSource, 'isApiPath(') !== false, 'and so does the pre-answer');
 T::truthy(strpos($swSource, 'caches.keys()') !== false, 'activation clears caches from the previous strategy');
 T::truthy(strpos($swSource, 'M20 3H61V44L44 61H3V20Z') !== false, 'the pre-answer page draws the real brand tile');

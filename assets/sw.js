@@ -13,6 +13,7 @@
 
      navigation to an API path   -> the loading screen (never cached)
      navigation to a page        -> shell cache, stale-while-revalidate
+     navigation with ?season=    -> network only (a preview, not the page)
      /assets/*.css|js|woff2      -> shell cache (scripts network-first)
      everything else             -> no handler, straight to the network
 
@@ -81,12 +82,12 @@
 /* Bump when either job changes. The browser re-fetches this file on navigation,
    but an installed worker keeps running until the new one activates; skipWaiting()
    below makes that immediate. */
-const VERSION = 'satapi-sw-5';
+const VERSION = 'satapi-sw-6';
 
 /* The shell cache: the pages and stylesheets a repeat visit can paint from before
    the network answers. Named with its own version because an old cache with a
    different strategy must never be silently reused; activate() deletes the rest. */
-const SHELL_CACHE = 'satapi-shell-v3';
+const SHELL_CACHE = 'satapi-shell-v4';
 const SHELL = ['/', '/assets/tokens.css', '/assets/app.css', '/assets/md3.css', '/assets/metro.css'];
 
 /* Paths whose navigation is pre-answered. Explicit, not a heuristic: a worker that
@@ -412,8 +413,23 @@ self.addEventListener('activate', function (event) {
 });
 
 /* Stale-while-revalidate for a page or a stylesheet: the cached copy paints now,
-   the network copy lands in the cache for next time. */
+   the network copy lands in the cache for next time.
+
+   A document carrying `?season=` is NOT that case. It is a one-off preview of a
+   different document, while `/` is the normal one; matching them with ignoreSearch
+   made whichever was cached first answer for both, so switching to Christmas and
+   then dropping the parameter could keep the Christmas page (and, with a cached
+   `/`, the preview itself could show the plain page). A themed document is
+   therefore network-only: never read from this cache, never written to it. */
 function shellResponse(request, isDocument) {
+  var themed = false;
+  if (isDocument) {
+    try { themed = new URL(request.url).searchParams.has('season'); } catch (e) { themed = false; }
+  }
+  if (themed) {
+    return fetch(request);
+  }
+
   return caches.open(SHELL_CACHE).then(function (cache) {
     return cache.match(request, isDocument ? { ignoreSearch: true } : undefined).then(function (hit) {
       var network = fetch(request).then(function (response) {
