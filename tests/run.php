@@ -186,6 +186,7 @@ Config::set('cache.redis.enabled', false); // no Redis in CI / WASM
 Config::set('cache.dir', $tmp . '/cache');
 Config::set('maintenance.dir', $tmp);
 Config::set('metrics.file', $tmp . '/metrics.json');
+Config::set('metrics.touch_file', $tmp . '/upstream-last.json');
 Config::set('ratelimit.dir', $tmp . '/ratelimit');
 Config::set('logs.dir', $tmp);
 // External gates off. The consent gate (451) and the proof-of-work challenge are
@@ -732,7 +733,13 @@ T::truthy($upSummary['upstream'][$upName]['last_error_at'] > 0, 'the summary exp
 T::same($upSummary['upstream'][$upName]['last_fail_at'], $upSummary['upstream'][$upName]['last_error_at'],
     'last_error_at mirrors last_fail_at');
 Metrics::upstream($upName, true, 9);
+// The metrics document is last-writer-wins; a request that loaded it before this
+// success and flushes after would erase the timestamp. Reload from disk (which
+// does NOT contain the success) and check the flock-protected touch file still
+// supplies it.
+Metrics::reload();
 $upSummary = Metrics::summary();
+T::truthy(is_file((string) Config::get('metrics.touch_file', '')), 'last-touch timestamps have their own file');
 T::truthy($upSummary['upstream'][$upName]['last_get_at'] > 0, 'the summary exposes when the last successful get happened');
 T::same($upSummary['upstream'][$upName]['last_ok_at'], $upSummary['upstream'][$upName]['last_get_at'],
     'last_get_at mirrors last_ok_at');

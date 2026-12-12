@@ -158,7 +158,81 @@ final class Metrics
             $data['upstream'][$source]['last_error'] = substr((string) $error, 0, 200);
         }
 
+        self::recordTouch($source, (bool) $ok, (string) $error);
         self::$dirty = true;
+    }
+
+    /**
+     * Where the last-touch timestamps live.
+     *
+     * The metrics document is rewritten whole at the end of every request, so a
+     * request that loaded it before a long warmup can finish after it and put the
+     * older copy back. That is how a successful CelesTrak fetch on 2026-12-12 still
+     * showed "last get 2026-10-07". Timestamps the operator reads as a fact travel
+     * in their own small file, updated read-modify-write under flock, and are
+     * overlaid onto the summary.
+     */
+    private static function touchFile()
+    {
+        return (string) Config::get('metrics.touch_file', Config::path('data/state/upstream-last.json'));
+    }
+
+    /** @return array<string,array<string,mixed>> */
+    private static function touches()
+    {
+        $file = self::touchFile();
+        if (!is_file($file)) {
+            return array();
+        }
+        $decoded = json_decode((string) @file_get_contents($file), true);
+
+        return is_array($decoded) ? $decoded : array();
+    }
+
+    private static function recordTouch($source, $ok, $error)
+    {
+        $file = self::touchFile();
+        $dir = dirname($file);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        $fh = @fopen($file, 'c+');
+        if ($fh === false) {
+            return;
+        }
+        if (!flock($fh, LOCK_EX)) {
+            fclose($fh);
+
+            return;
+        }
+        $raw = stream_get_contents($fh);
+        $data = json_decode((string) $raw, true);
+        if (!is_array($data)) {
+            $data = array();
+        }
+        $entry = isset($data[$source]) && is_array($data[$source])
+            ? $data[$source]
+            : array('get' => 0, 'err' => 0, 'error' => '');
+        if ($ok) {
+            $entry['get'] = time();
+        } else {
+            $entry['err'] = time();
+            $entry['error'] = substr((string) $error, 0, 200);
+        }
+        $data[$source] = $entry;
+        ftruncate($fh, 0);
+        rewind($fh);
+        fwrite($fh, (string) json_encode($data, JSON_UNESCAPED_SLASHES));
+        fflush($fh);
+        flock($fh, LOCK_UN);
+        fclose($fh);
+        @chmod($file, 0664);
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $owner = @fileowner((string) Config::path('data'));
+            if ($owner !== false && $owner > 0) {
+                @chown($file, $owner);
+            }
+        }
     }
 
     public static function flush()
@@ -209,11 +283,21 @@ final class Metrics
         // an old metrics file happens to carry, and expose the moment of the last
         // failure as `last_error_at` (the status board's "last error time").
         $upstream = array();
+        $touches = self::touches();
         foreach ((array) $data['upstream'] as $source => $bucket) {
             $bucket += array(
                 'ok' => 0, 'fail' => 0, 'last_ms' => 0,
                 'last_ok_at' => 0, 'last_fail_at' => 0, 'last_error' => '',
             );
+            if (isset($touches[$source]['get'])) {
+                $bucket['last_ok_at'] = max((int) $bucket['last_ok_at'], (int) $touches[$source]['get']);
+            }
+            if (isset($touches[$source]['err'])) {
+                $bucket['last_fail_at'] = max((int) $bucket['last_fail_at'], (int) $touches[$source]['err']);
+                if (!empty($touches[$source]['error'])) {
+                    $bucket['last_error'] = (string) $touches[$source]['error'];
+                }
+            }
             $upstream[$source] = array(
                 'ok'            => (int) $bucket['ok'],
                 'fail'          => (int) $bucket['fail'],
