@@ -838,6 +838,12 @@ if ($pw !== '') {
 // throttling change look like a failure, so assert the relationship instead.
 T::same(21600, Config::get('sources.weather.ttl'), 'weather TTL matches the 6h warmup cadence');
 T::same(21600, Config::get('sources.amateur.ttl'), 'amateur TTL matches the 6h warmup cadence');
+// The panel wrapper calls this file directly unless it is told otherwise, and the
+// executable bit is not part of the file's content: a deploy that loses it turns
+// every cron run into "Permission denied" while the wrapper still prints
+// "★ Successful". Measured 2026-12-11 -> 12-12: 24 hours of stale data from a
+// 0644 file. The wrapper now says `bash ...`, and this keeps a checkout honest.
+T::truthy(is_executable(Config::path('bin/warmup.sh')), 'the warmup entry point stays executable');
 T::truthy(
     (int) Config::get('sources.weather.ttl') >= 3600,
     'weather TTL leaves room to absorb a CelesTrak 2-hour block without serving stale data'

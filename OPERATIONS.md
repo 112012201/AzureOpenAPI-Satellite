@@ -1137,6 +1137,13 @@ Space-Track 兜底时一次跑出 7 个 GP 查询——**这正是账号被暂�
 > 如果宝塔面板重写 crontab，把这条任务改回 `12 */6 * * *`（面板里就是"每 6 小时"，
 > 但分钟要设成 12，不要用默认的 0 或 2）。
 
+> **2026-12-11 → 12-12 复发一次，后果是 24 小时的数据全部 Stale**：部署把 `bin/warmup.sh`
+> 的可执行位又冲成 `0644`，而面板 wrapper 是**直接调用**脚本（不是 `bash`），于是每次
+> cron 都 `Permission denied`，wrapper 仍打印 `★ Successful`，预热日志里没有任何新记录。
+> 现在 wrapper 的命令已改成 `bash /www/.../bin/warmup.sh`，且 `bin/warmup.sh` 自身启动时
+> 会 `chmod 0755 "$0"`。**每次部署后仍要 `chmod +x bin/warmup.sh`**，并看
+> `logs/warmup.log` 而不是面板的“成功”；测试里也加了可执行位断言。
+>
 > **为什么必须带 `bash` 前缀**：2026-12-05 排查发现 `bin/warmup.sh` 在服务器上是 `0644`，
 > 宝塔 wrapper 每 6 小时打一行 `Permission denied`，却仍然在末尾打 `★ Successful`——
 > 预热从那次部署起就没跑过，日志里 75 条失败全是这个原因，而面板看起来一切正常。

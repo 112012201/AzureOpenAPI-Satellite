@@ -442,6 +442,12 @@ curl -sS -H 'Accept-Encoding: gzip' -D- -o /dev/null 'https://satellite.api.auth
 
 **不要 10 分钟一次**：CelesTrak 判定下载过量后会对整个 `/NORAD/elements` 返回 403，其公告写明要"过量下载停止 2 小时后"才自动恢复——窗口内每多试一次就把计时重新拨回起点。两个 CelesTrak 组的缓存 TTL 就是按 6 小时定的，封锁期间由 SpaceTrack 兜底。
 
+**面板 wrapper 本身也要用 `bash` 调用**：宝塔生成的 wrapper 默认写的是脚本裸路径，
+可执行位一旦丢失就整轮不跑（2026-12-11→12-12 因此积累了 24 小时 Stale）。每次部署后执行
+`chmod +x bin/warmup.sh`，并确认 wrapper 第 5 行是
+`bash /www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh`；排障时以
+`logs/warmup.log` 为准，不要相信面板 wrapper 打印的 `★ Successful`。
+
 调度必须是 **`12 */6 * * *`**（00:12/06:12/12:12/18:12），并且 `refresh` 只补到期源；
 `reload` 是人工强制。Space-Track 的 GP 类另有硬闸：每小时最多一次、单请求合并、
 只在 5–25/35–55 分钟、结果本地快照（2026-12-11 曾因按 30 个编号分块查询被暂停账号，
