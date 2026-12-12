@@ -37,13 +37,29 @@ final class Repository
      *
      * @return array<string,string>
      */
+    /** Labels of the four TLE sources, in the order the merged feed lists them. */
+    const TLE_CACHE_LABELS = array(
+        'celestrak_weather',
+        'celestrak_amateur',
+        'amsat_tle',
+        'satnogs_tle',
+    );
+
+    /**
+     * Display name => cache key.
+     *
+     * The labels name the UPSTREAM PROVIDER first: the same dataset is called
+     * `dataset:tle:weather` in Redis (a historical key that is deliberately not
+     * migrated, because renaming it would orphan a warm cache), but the status
+     * board and /v1/health must answer "where did this come from" at a glance.
+     */
     public static function cacheKeys()
     {
         return array(
-            'tle_weather'            => 'dataset:tle:weather',
-            'tle_amateur'            => 'dataset:tle:amateur',
-            'tle_amsat'              => 'dataset:tle:amsat',
-            'tle_satnogs'            => 'dataset:tle:satnogs',
+            'celestrak_weather'      => 'dataset:tle:weather',
+            'celestrak_amateur'      => 'dataset:tle:amateur',
+            'amsat_tle'              => 'dataset:tle:amsat',
+            'satnogs_tle'            => 'dataset:tle:satnogs',
             'satnogs_satellites'     => 'dataset:satnogs_satellites',
             'satnogs_transmitters'   => 'dataset:satnogs_transmitters',
         );

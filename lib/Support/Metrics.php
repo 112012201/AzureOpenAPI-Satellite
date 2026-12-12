@@ -220,6 +220,7 @@ final class Metrics
                 'last_ms'       => (int) $bucket['last_ms'],
                 'last_ok_at'    => (int) $bucket['last_ok_at'],
                 'last_fail_at'  => (int) $bucket['last_fail_at'],
+                'last_get_at'   => (int) $bucket['last_ok_at'],
                 'last_error_at' => (int) $bucket['last_fail_at'],
                 'last_error'    => (string) $bucket['last_error'],
             );

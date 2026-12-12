@@ -689,9 +689,15 @@ T::truthy(in_array($health['checks']['redis'], array('connected', 'extension_not
 if (!class_exists('Redis')) {
     T::same('extension_not_loaded', $health['checks']['redis'], 'missing Redis extension is reported accurately');
 }
-T::truthy(isset($health['checks']['cache_files']['tle_merge']), 'legacy tle_merge cache key preserved');
-T::truthy(isset($health['checks']['cache_files']['weather']), 'legacy weather cache key preserved');
+T::truthy(isset($health['checks']['cache_files']['merged']), 'the merged aggregate is listed first');
+T::truthy(isset($health['checks']['cache_files']['celestrak_weather']), 'weather is named after its upstream provider');
+T::truthy(isset($health['checks']['cache_files']['celestrak_amateur']), 'amateur is named after its upstream provider');
+T::truthy(isset($health['checks']['cache_files']['amsat_tle']), 'AMSAT is named after its upstream provider');
+T::truthy(isset($health['checks']['cache_files']['satnogs_tle']), 'SatNOGS TLE is named after its upstream provider');
 T::truthy(isset($health['checks']['cache_files']['satnogs_transmitters']), 'satnogs_transmitters cache key preserved');
+T::same(array(), array_values(array_filter(array_keys($health['checks']['cache_files']), static function ($name) {
+    return strpos((string) $name, 'tle_') === 0;
+})), 'no cache label still carries the old tle_ prefix');
 T::truthy(in_array($health['overall'], array('ok', 'degraded', 'critical'), true), 'overall state is one of the documented values');
 if (!class_exists('Redis')) {
     T::truthy(in_array($health['overall'], array('degraded', 'critical'), true), 'without Redis the service never reports a plain "ok"');
@@ -725,6 +731,13 @@ T::truthy(isset($upSummary['upstream'][$upName]), 'metrics record an upstream ou
 T::truthy($upSummary['upstream'][$upName]['last_error_at'] > 0, 'the summary exposes when the last error happened');
 T::same($upSummary['upstream'][$upName]['last_fail_at'], $upSummary['upstream'][$upName]['last_error_at'],
     'last_error_at mirrors last_fail_at');
+Metrics::upstream($upName, true, 9);
+$upSummary = Metrics::summary();
+T::truthy($upSummary['upstream'][$upName]['last_get_at'] > 0, 'the summary exposes when the last successful get happened');
+T::same($upSummary['upstream'][$upName]['last_ok_at'], $upSummary['upstream'][$upName]['last_get_at'],
+    'last_get_at mirrors last_ok_at');
+T::same($upSummary['upstream'][$upName]['last_error_at'], $upSummary['upstream'][$upName]['last_fail_at'],
+    'a later success does not erase the last error time');
 
 T::group('Routing');
 
@@ -1701,6 +1714,11 @@ T::truthy(strpos($statusPage, "array('tokens', 'app', 'md3', 'metro')") !== fals
 T::truthy(strpos($statusPage, 'data-ws=') !== false, 'the status board carries its feed address');
 T::truthy(strpos($statusPage, 'service.ws_url') !== false, 'the feed address comes from config, not a literal');
 T::truthy(strpos($statusPage, 'border-radius') === false, 'the rounded-card kit is gone from the status board');
+T::truthy(strpos($statusPage, 'Last get time') !== false, 'the status board shows when the last successful call happened');
+T::truthy(strpos($statusPage, 'data-col="gettime"') !== false, 'the status board renders the last get timestamp');
+T::truthy(strpos($statusPage, 's.last_get_at') !== false, 'the live updater refreshes the last get timestamp');
+T::truthy(strpos($statusPage, 'SpaceTrack · ') !== false, 'the freshness table carries a SpaceTrack indicator');
+T::truthy(strpos($statusPage, 'SpacetrackGp::lastQuery()') !== false, 'the indicator reads the GP gate, not a literal');
 T::truthy(strpos($statusPage, 'Last error time') !== false, 'the status board shows when the last error happened');
 T::truthy(strpos($statusPage, 'data-col="errtime"') !== false, 'the status board renders the last error timestamp');
 T::truthy(strpos($statusPage, 's.last_error_at') !== false, 'the live updater refreshes the last error timestamp');

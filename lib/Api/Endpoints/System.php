@@ -318,7 +318,7 @@ final class System extends Base
                 'backend'     => isset($entry['backend']) ? $entry['backend'] : '',
             );
 
-            if (strpos($name, 'tle_') === 0 && $name !== 'tle_merge') {
+            if (in_array($name, Repository::TLE_CACHE_LABELS, true)) {
                 if ($entry['exists']) {
                     $tleAggregate['exists'] = true;
                     $tleAggregate['sources']++;
@@ -337,10 +337,11 @@ final class System extends Base
             }
         }
 
-        // Legacy dashboard consumers watch a "tle_merge" entry.
+        // The merged feed is an aggregate, not an upstream: it is listed first and
+        // keeps a name without a provider prefix.
         $tleAggregate['age_human'] = Store::humanAge($tleAggregate['age_seconds']);
         $tleAggregate['fresh'] = $tleAggregate['exists'] && $tleAggregate['sources'] >= 3;
-        $cacheFiles = array('tle_merge' => $tleAggregate) + self::legacyNames($cacheFiles);
+        $cacheFiles = array('merged' => $tleAggregate) + $cacheFiles;
 
         $upstreams = Metrics::summary();
 
@@ -365,7 +366,7 @@ final class System extends Base
         $alerts = array();
         $staleSources = array();
         foreach ($cacheFiles as $cacheName => $cacheEntry) {
-            // `tle_merge` 是聚合出来的条目，没有 ttl 字段；直接取会抛
+            // `merged` 是聚合出来的条目，没有 ttl 字段；直接取会抛
             // "Undefined array key"（线上每 5 分钟一条 warning，测试里直接 500）。
             $entryTtl = isset($cacheEntry['ttl']) ? (int) $cacheEntry['ttl'] : 0;
             if (empty($cacheEntry['exists']) || $entryTtl <= 0) {
@@ -426,32 +427,6 @@ final class System extends Base
      *
      * @return array<string,array>
      */
-    private static function legacyNames(array $cacheFiles)
-    {
-        $aliases = array(
-            'tle_weather'          => 'weather',
-            'tle_amateur'          => 'amateur',
-            'tle_amsat'            => 'amsat',
-            'tle_satnogs'          => 'satnogs',
-            'satnogs_satellites'   => 'satnogs_satellites',
-            'satnogs_transmitters' => 'satnogs_transmitters',
-        );
-
-        $out = array();
-        foreach ($aliases as $internal => $legacy) {
-            if (isset($cacheFiles[$internal])) {
-                $out[$legacy] = $cacheFiles[$internal];
-            }
-        }
-        foreach ($cacheFiles as $name => $entry) {
-            if (!isset($out[$name])) {
-                $out[$name] = $entry;
-            }
-        }
-
-        return $out;
-    }
-
     /**
      * @return array<string,array>
      */

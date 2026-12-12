@@ -2,7 +2,9 @@
 
 namespace SatApi\Api\Endpoints;
 
+use SatApi\Cache\Store;
 use SatApi\Config;
+use SatApi\Data\SpacetrackGp;
 
 /**
  * Live status board.
@@ -56,6 +58,49 @@ final class StatusPage
         $avgMs = htmlspecialchars((string) $totals['avg_ms'], ENT_QUOTES, 'UTF-8');
         $bytes = self::bytes((int) $totals['bytes']);
 
+        /*
+         * SpaceTrack is a fallback provider, not a cached dataset, so it has no row
+         * of its own in the table. It still needs to be visible: whether the fallback
+         * is armed (account + gate), when it last queried, whether a local snapshot is
+         * still fresh, and when the next slot opens. That is the difference between
+         * "CelesTrak is slow and SpaceTrack will cover it" and "there is no cover".
+         */
+        $stEnabled = (bool) Config::get('sources.spacetrack.enabled', false);
+        $stCreds = trim((string) Config::get('sources.spacetrack.identity', '')) !== ''
+            && trim((string) Config::get('sources.spacetrack.password', '')) !== '';
+        $stConfigured = $stEnabled && $stCreds;
+        $stNow = time();
+        $stLast = SpacetrackGp::lastQuery();
+        $stDenied = SpacetrackGp::deniedUntil();
+        $stSnapshot = SpacetrackGp::snapshot();
+        $stNext = SpacetrackGp::nextDue();
+        if (!$stConfigured) {
+            $stState = 'missing';
+            $stWord = 'not configured';
+        } elseif ($stDenied > $stNow) {
+            $stState = 'stale';
+            $stWord = 'cooling down';
+        } elseif ($stSnapshot !== null) {
+            $stState = 'fresh';
+            $stWord = 'ready';
+        } else {
+            $stState = 'missing';
+            $stWord = 'idle';
+        }
+        $stLastText = $stLast > 0 ? gmdate('Y-m-d H:i:s', $stLast) . ' UTC' : 'never';
+        $stSnapText = $stSnapshot !== null
+            ? self::bytes(strlen($stSnapshot['body'])) . ', ' . Store::humanAge($stNow - (int) $stSnapshot['fetched_at']) . ' old'
+            : 'none';
+        $stNextText = $stConfigured ? gmdate('Y-m-d H:i:s', $stNext) . ' UTC' : '—';
+        $stDeniedText = $stDenied > $stNow ? gmdate('Y-m-d H:i:s', $stDenied) . ' UTC' : '';
+        $spacetrackNote = '<div class="stnote">'
+            . '<span class="st st--' . $stState . '">SpaceTrack · ' . $stWord . '</span>'
+            . '<span>last GP <b>' . htmlspecialchars($stLastText, ENT_QUOTES, 'UTF-8') . '</b></span>'
+            . '<span>snapshot <b>' . htmlspecialchars($stSnapText, ENT_QUOTES, 'UTF-8') . '</b></span>'
+            . '<span>next <b>' . htmlspecialchars($stNextText, ENT_QUOTES, 'UTF-8') . '</b></span>'
+            . ($stDeniedText !== '' ? '<span>denied until <b>' . htmlspecialchars($stDeniedText, ENT_QUOTES, 'UTF-8') . '</b></span>' : '')
+            . '</div>';
+
         $cacheRows = '';
         foreach ($health['checks']['cache_files'] as $name => $entry) {
             $exists = !empty($entry['exists']);
@@ -95,17 +140,19 @@ final class StatusPage
         foreach ($health['metrics']['upstream'] as $source => $stats) {
             $safeSource = htmlspecialchars((string) $source, ENT_QUOTES, 'UTF-8');
             $errorAt = (int) (isset($stats['last_error_at']) ? $stats['last_error_at'] : (isset($stats['last_fail_at']) ? $stats['last_fail_at'] : 0));
+            $getAt = (int) (isset($stats['last_get_at']) ? $stats['last_get_at'] : (isset($stats['last_ok_at']) ? $stats['last_ok_at'] : 0));
             $upstreamRows .= '<tr data-up="' . $safeSource . '">'
                 . '<td class="row__name"><code>' . $safeSource . '</code></td>'
                 . '<td class="num" data-col="ok">' . (int) $stats['ok'] . '</td>'
                 . '<td class="num" data-col="fail">' . (int) $stats['fail'] . '</td>'
                 . '<td class="num" data-col="ms">' . (int) $stats['last_ms'] . ' ms</td>'
+                . '<td class="num muted small" data-col="gettime">' . ($getAt > 0 ? gmdate('Y-m-d H:i:s', $getAt) . ' UTC' : '—') . '</td>'
                 . '<td class="num muted small" data-col="errtime">' . ($errorAt > 0 ? gmdate('Y-m-d H:i:s', $errorAt) . ' UTC' : '—') . '</td>'
                 . '<td class="muted small" data-col="err">' . htmlspecialchars((string) $stats['last_error'], ENT_QUOTES, 'UTF-8') . '</td>'
                 . '</tr>';
         }
         if ($upstreamRows === '') {
-            $upstreamRows = '<tr><td colspan="6" class="muted">No upstream activity recorded yet.</td></tr>';
+            $upstreamRows = '<tr><td colspan="7" class="muted">No upstream activity recorded yet.</td></tr>';
         }
 
         $endpointRows = '';
@@ -202,6 +249,8 @@ body[data-page="status"] tr:last-child td { border-bottom: 0; }
 .st--fresh { color: var(--ok); }
 .st--stale { color: var(--warn); }
 .st--missing { color: var(--bad); }
+.stnote { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 2px 0 14px; font-size: 0.82rem; color: var(--fg-muted); }
+.stnote b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .foot { margin-top: 34px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--fg-muted); font-size: 0.82rem; display: flex; gap: 16px; flex-wrap: wrap; justify-content: space-between; }
 body[data-page="status"] .foot a { color: var(--primary); }
@@ -226,7 +275,7 @@ body[data-page="status"] .foot a { color: var(--primary); }
    scroll instead of breaking names and timestamps mid-word. */
 @media (max-width: 720px) {
   body[data-page="status"] .section { overflow-x: auto; }
-  body[data-page="status"] table { min-width: 680px; }
+  body[data-page="status"] table { min-width: 820px; }
 }
 </style>
 </head>
@@ -276,6 +325,7 @@ body[data-page="status"] .foot a { color: var(--primary); }
 
   <section class="section">
     <div class="section__head"><h2>Data freshness</h2><span>age against the dataset's own TTL</span></div>
+    %SPACETRACK_NOTE%
     <table>
       <thead><tr><th>Dataset</th><th>State</th><th>Size</th><th>Age</th><th>TTL</th><th>Remaining</th></tr></thead>
       <tbody>%CACHE_ROWS%</tbody>
@@ -293,7 +343,7 @@ body[data-page="status"] .foot a { color: var(--primary); }
   <section class="section">
     <div class="section__head"><h2>Upstream providers</h2><span>last observed call</span></div>
     <table>
-      <thead><tr><th>Source</th><th>OK</th><th>Failed</th><th>Last call</th><th>Last error time</th><th>Last error</th></tr></thead>
+      <thead><tr><th>Source</th><th>OK</th><th>Failed</th><th>Last call</th><th>Last get time</th><th>Last error time</th><th>Last error</th></tr></thead>
       <tbody>%UPSTREAM_ROWS%</tbody>
     </table>
   </section>
@@ -431,6 +481,13 @@ body[data-page="status"] .foot a { color: var(--primary); }
       if (fail) { fail.textContent = nf(s.fail); }
       var ms = row.querySelector('[data-col="ms"]');
       if (ms) { ms.textContent = (s.last_ms || 0) + ' ms'; }
+      var gt = row.querySelector('[data-col="gettime"]');
+      if (gt) {
+        var gat = Number(s.last_get_at || s.last_ok_at || 0);
+        gt.textContent = gat > 0
+          ? new Date(gat * 1000).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
+          : '—';
+      }
       var et = row.querySelector('[data-col="errtime"]');
       if (et) {
         var at = Number(s.last_error_at || s.last_fail_at || 0);
@@ -543,6 +600,7 @@ HTML;
             '%AVGMS%'         => $avgMs,
             '%BYTES%'         => $bytes,
             '%CACHE_ROWS%'    => $cacheRows,
+            '%SPACETRACK_NOTE%' => $spacetrackNote,
             '%ENDPOINT_ROWS%' => $endpointRows,
             '%UPSTREAM_ROWS%' => $upstreamRows,
             '%MAINT_ROWS%'    => $maintenanceRows,
