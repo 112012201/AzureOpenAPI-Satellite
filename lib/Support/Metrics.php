@@ -264,8 +264,32 @@ final class Metrics
     public static function summary()
     {
         $data = self::snapshot();
-        $endpoints = array();
+        // Route ids used to be named after the route word (`tle_*`); traffic now
+        // names the provider (or `oif_*` when no single provider answers). Merge the
+        // historical keys into their current names so the board does not show both.
+        $endpointAliases = array(
+            'tle_modern' => 'oif_modern', 'tle_merge' => 'oif_merge', 'tle_merge_php' => 'oif_merge',
+            'tle_source' => 'oif_source', 'tle_weather' => 'celestrak_weather',
+            'tle_amateur' => 'celestrak_amateur', 'tle_amsat' => 'amsat_tle', 'tle_satnogs' => 'satnogs_tle',
+        );
+        $rawEndpoints = array();
         foreach ($data['endpoints'] as $name => $bucket) {
+            $target = isset($endpointAliases[$name]) ? $endpointAliases[$name] : $name;
+            if (!isset($rawEndpoints[$target])) {
+                $rawEndpoints[$target] = array('requests' => 0, 'errors' => 0, 'ms_sum' => 0, 'cache' => array(), 'last_status' => 0, 'last_seen' => 0);
+            }
+            $rawEndpoints[$target]['requests'] += (int) $bucket['requests'];
+            $rawEndpoints[$target]['errors'] += (int) $bucket['errors'];
+            $rawEndpoints[$target]['ms_sum'] += (int) $bucket['ms_sum'];
+            $rawEndpoints[$target]['last_status'] = (int) $bucket['last_status'];
+            $rawEndpoints[$target]['last_seen'] = max((int) $rawEndpoints[$target]['last_seen'], (int) $bucket['last_seen']);
+            foreach ((array) $bucket['cache'] as $outcome => $count) {
+                $rawEndpoints[$target]['cache'][$outcome] = (int) (isset($rawEndpoints[$target]['cache'][$outcome]) ? $rawEndpoints[$target]['cache'][$outcome] : 0) + (int) $count;
+            }
+        }
+
+        $endpoints = array();
+        foreach ($rawEndpoints as $name => $bucket) {
             $requests = max(1, (int) $bucket['requests']);
             $endpoints[$name] = array(
                 'requests'     => (int) $bucket['requests'],

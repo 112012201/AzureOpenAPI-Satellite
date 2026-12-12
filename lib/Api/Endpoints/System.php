@@ -341,7 +341,7 @@ final class System extends Base
         // keeps a name without a provider prefix.
         $tleAggregate['age_human'] = Store::humanAge($tleAggregate['age_seconds']);
         $tleAggregate['fresh'] = $tleAggregate['exists'] && $tleAggregate['sources'] >= 3;
-        $cacheFiles = array('merged' => $tleAggregate) + $cacheFiles;
+        $cacheFiles = array('oif_merged' => $tleAggregate) + $cacheFiles;
 
         $upstreams = Metrics::summary();
 

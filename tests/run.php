@@ -690,7 +690,7 @@ T::truthy(in_array($health['checks']['redis'], array('connected', 'extension_not
 if (!class_exists('Redis')) {
     T::same('extension_not_loaded', $health['checks']['redis'], 'missing Redis extension is reported accurately');
 }
-T::truthy(isset($health['checks']['cache_files']['merged']), 'the merged aggregate is listed first');
+T::truthy(isset($health['checks']['cache_files']['oif_merged']), 'the merged aggregate is listed first');
 T::truthy(isset($health['checks']['cache_files']['celestrak_weather']), 'weather is named after its upstream provider');
 T::truthy(isset($health['checks']['cache_files']['celestrak_amateur']), 'amateur is named after its upstream provider');
 T::truthy(isset($health['checks']['cache_files']['amsat_tle']), 'AMSAT is named after its upstream provider');
@@ -752,6 +752,23 @@ $index = \SatApi\Api\Router::index();
 // 5.1.0 removed the eight /v1/amsat/* routes: the project proxies no AMSAT API
 // of its own. The AMSAT TLE feed stays a data source under /v1/tle/amsat.
 T::same(15, count($index), 'fifteen v1 routes are indexed');
+$endpointIds = array();
+foreach ($index as $entry) { $endpointIds[] = (string) ($entry['id'] ?? ''); }
+T::truthy(in_array('oif_modern', $endpointIds, true), 'the modern feed reports as oif_modern');
+T::truthy(in_array('oif_merge', $endpointIds, true), 'the merged feed reports as oif_merge');
+T::truthy(in_array('oif_source', $endpointIds, true), 'the per-source route defaults to oif_source');
+T::same(array(), array_values(array_filter($endpointIds, static function ($id) {
+    return strpos($id, 'tle_') === 0;
+})), 'no endpoint id still carries the tle_ prefix');
+Metrics::record('tle_modern', 200, 2);
+$aliasSummary = Metrics::summary();
+T::truthy(!isset($aliasSummary['endpoints']['tle_modern']), 'historical tle_modern traffic is not listed separately');
+T::truthy(isset($aliasSummary['endpoints']['oif_modern']), 'historical tle_modern traffic folds into oif_modern');
+$tleSource = (string) @file_get_contents(Config::path('lib/Api/Endpoints/Tle.php'));
+T::truthy(strpos($tleSource, "Metrics::setEndpoint(self::providerEndpoint(") !== false,
+    'a per-source response is attributed to its provider');
+T::truthy(strpos($tleSource, "'weather' => 'celestrak_weather'") !== false,
+    'the provider mapping is explicit');
 $paths = array();
 foreach ($index as $entry) {
     $paths[] = $entry['path'];
@@ -1724,8 +1741,13 @@ T::truthy(strpos($statusPage, 'border-radius') === false, 'the rounded-card kit 
 T::truthy(strpos($statusPage, 'Last get time') !== false, 'the status board shows when the last successful call happened');
 T::truthy(strpos($statusPage, 'data-col="gettime"') !== false, 'the status board renders the last get timestamp');
 T::truthy(strpos($statusPage, 's.last_get_at') !== false, 'the live updater refreshes the last get timestamp');
-T::truthy(strpos($statusPage, 'SpaceTrack · ') !== false, 'the freshness table carries a SpaceTrack indicator');
-T::truthy(strpos($statusPage, 'SpacetrackGp::lastQuery()') !== false, 'the indicator reads the GP gate, not a literal');
+T::truthy(strpos($statusPage, 'data-cache="spacetrack"') !== false, 'SpaceTrack is a row in the dataset table, not a footnote');
+T::truthy(strpos($statusPage, 'ALREADY') !== false && strpos($statusPage, 'REPLACE') !== false && strpos($statusPage, 'IDLE') !== false,
+    'its state vocabulary is IDLE / ALREADY / REPLACE');
+T::truthy(strpos($statusPage, 'Replace to ') !== false && strpos($statusPage, 'No replace') !== false,
+    'the vendor column says who it replaces or that it replaces nobody');
+T::truthy(strpos($statusPage, 'Remaining / Replace vendor') !== false, 'the last column is shared');
+T::truthy(strpos($statusPage, 'SpacetrackGp::snapshot()') !== false, 'the row reads the real snapshot, not a literal');
 T::truthy(strpos($statusPage, 'Last error time') !== false, 'the status board shows when the last error happened');
 T::truthy(strpos($statusPage, 'data-col="errtime"') !== false, 'the status board renders the last error timestamp');
 T::truthy(strpos($statusPage, 's.last_error_at') !== false, 'the live updater refreshes the last error timestamp');

@@ -4,6 +4,7 @@ namespace SatApi\Api\Endpoints;
 
 use SatApi\Cache\Store;
 use SatApi\Config;
+use SatApi\Data\SourceMerge;
 use SatApi\Data\SpacetrackGp;
 
 /**
@@ -59,47 +60,53 @@ final class StatusPage
         $bytes = self::bytes((int) $totals['bytes']);
 
         /*
-         * SpaceTrack is a fallback provider, not a cached dataset, so it has no row
-         * of its own in the table. It still needs to be visible: whether the fallback
-         * is armed (account + gate), when it last queried, whether a local snapshot is
-         * still fresh, and when the next slot opens. That is the difference between
-         * "CelesTrak is slow and SpaceTrack will cover it" and "there is no cover".
+         * SpaceTrack is a fallback provider, but it belongs in the same table as
+         * the datasets it replaces: same Size/Age/TTL columns, a different state
+         * vocabulary (IDLE / ALREADY / REPLACE) and a vendor column that says who
+         * it is standing in for. Keeping it outside the table made it look like a
+         * different kind of thing, which it is not -- it is a cache entry with a
+         * gate in front of it.
          */
         $stEnabled = (bool) Config::get('sources.spacetrack.enabled', false);
         $stCreds = trim((string) Config::get('sources.spacetrack.identity', '')) !== ''
             && trim((string) Config::get('sources.spacetrack.password', '')) !== '';
         $stConfigured = $stEnabled && $stCreds;
         $stNow = time();
-        $stLast = SpacetrackGp::lastQuery();
-        $stDenied = SpacetrackGp::deniedUntil();
         $stSnapshot = SpacetrackGp::snapshot();
-        $stNext = SpacetrackGp::nextDue();
-        if (!$stConfigured) {
-            $stState = 'missing';
-            $stWord = 'not configured';
-        } elseif ($stDenied > $stNow) {
-            $stState = 'stale';
-            $stWord = 'cooling down';
-        } elseif ($stSnapshot !== null) {
-            $stState = 'fresh';
-            $stWord = 'ready';
-        } else {
-            $stState = 'missing';
-            $stWord = 'idle';
+        $stTtl = max(60, (int) Config::get('sources.spacetrack.snapshot_ttl', 21600));
+        $stSize = $stSnapshot !== null ? strlen((string) $stSnapshot['body']) : 0;
+        $stAge = $stSnapshot !== null ? max(0, $stNow - (int) $stSnapshot['fetched_at']) : 0;
+
+        // Which upstreams SpaceTrack is currently standing in for. The mapping is
+        // configuration (sources.source_policy.fallback), not a hardcoded pair, so
+        // adding a fallback later automatically appears here.
+        $stVendors = array();
+        $vendorNames = array('weather' => 'CelesTrak', 'amateur' => 'CelesTrak', 'amsat' => 'AMSAT', 'satnogs' => 'SatNOGS');
+        foreach ((array) Config::get('sources.source_policy.fallback', array()) as $fallbackSource => $fallbackProvider) {
+            if (strtolower((string) $fallbackProvider) !== 'spacetrack') {
+                continue;
+            }
+            if (SourceMerge::inCooldown((string) $fallbackSource)) {
+                $stVendors[$vendorNames[$fallbackSource] ?? ucfirst((string) $fallbackSource)] = true;
+            }
         }
-        $stLastText = $stLast > 0 ? gmdate('Y-m-d H:i:s', $stLast) . ' UTC' : 'never';
-        $stSnapText = $stSnapshot !== null
-            ? self::bytes(strlen($stSnapshot['body'])) . ', ' . Store::humanAge($stNow - (int) $stSnapshot['fetched_at']) . ' old'
-            : 'none';
-        $stNextText = $stConfigured ? gmdate('Y-m-d H:i:s', $stNext) . ' UTC' : '—';
-        $stDeniedText = $stDenied > $stNow ? gmdate('Y-m-d H:i:s', $stDenied) . ' UTC' : '';
-        $spacetrackNote = '<div class="stnote">'
-            . '<span class="st st--' . $stState . '">SpaceTrack · ' . $stWord . '</span>'
-            . '<span>last GP <b>' . htmlspecialchars($stLastText, ENT_QUOTES, 'UTF-8') . '</b></span>'
-            . '<span>snapshot <b>' . htmlspecialchars($stSnapText, ENT_QUOTES, 'UTF-8') . '</b></span>'
-            . '<span>next <b>' . htmlspecialchars($stNextText, ENT_QUOTES, 'UTF-8') . '</b></span>'
-            . ($stDeniedText !== '' ? '<span>denied until <b>' . htmlspecialchars($stDeniedText, ENT_QUOTES, 'UTF-8') . '</b></span>' : '')
-            . '</div>';
+        $stReplaceText = $stVendors !== array()
+            ? 'Replace to ' . implode(', ', array_keys($stVendors))
+            : 'No replace';
+
+        if (!$stConfigured) {
+            $stState = 'IDLE';
+            $stClass = 'idle';
+        } elseif ($stVendors !== array()) {
+            $stState = 'REPLACE';
+            $stClass = 'replace';
+        } elseif ($stSnapshot !== null) {
+            $stState = 'ALREADY';
+            $stClass = 'already';
+        } else {
+            $stState = 'IDLE';
+            $stClass = 'idle';
+        }
 
         $cacheRows = '';
         foreach ($health['checks']['cache_files'] as $name => $entry) {
@@ -119,6 +126,15 @@ final class StatusPage
                 . '<td class="row__bar" data-col="bar"><span style="width:' . $pct . '%"></span></td>'
                 . '</tr>';
         }
+
+        $cacheRows .= '<tr class="row row--' . (!empty($stSnapshot) ? 'fresh' : 'stale') . '" data-cache="spacetrack">'
+            . '<td class="row__name"><code>spacetrack</code></td>'
+            . '<td data-col="state"><span class="st st--' . $stClass . '">' . $stState . '</span></td>'
+            . '<td class="num" data-col="size">' . ($stSnapshot !== null ? self::bytes($stSize) : '—') . '</td>'
+            . '<td class="num" data-col="age">' . ($stSnapshot !== null ? Store::humanAge($stAge) : '—') . '</td>'
+            . '<td class="num" data-col="ttl">' . ($stSnapshot !== null ? $stTtl . 's' : '—') . '</td>'
+            . '<td class="muted small" data-col="vendor">' . htmlspecialchars($stReplaceText, ENT_QUOTES, 'UTF-8') . '</td>'
+            . '</tr>';
 
         $maintenanceRows = '';
         foreach ($health['checks']['maintenance'] as $id => $state) {
@@ -249,8 +265,9 @@ body[data-page="status"] tr:last-child td { border-bottom: 0; }
 .st--fresh { color: var(--ok); }
 .st--stale { color: var(--warn); }
 .st--missing { color: var(--bad); }
-.stnote { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 2px 0 14px; font-size: 0.82rem; color: var(--fg-muted); }
-.stnote b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.st--idle { color: var(--fg-muted); }
+.st--already { color: var(--ok); }
+.st--replace { color: var(--warn); }
 
 .foot { margin-top: 34px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--fg-muted); font-size: 0.82rem; display: flex; gap: 16px; flex-wrap: wrap; justify-content: space-between; }
 body[data-page="status"] .foot a { color: var(--primary); }
@@ -325,9 +342,8 @@ body[data-page="status"] .foot a { color: var(--primary); }
 
   <section class="section">
     <div class="section__head"><h2>Data freshness</h2><span>age against the dataset's own TTL</span></div>
-    %SPACETRACK_NOTE%
     <table>
-      <thead><tr><th>Dataset</th><th>State</th><th>Size</th><th>Age</th><th>TTL</th><th>Remaining</th></tr></thead>
+      <thead><tr><th>Dataset</th><th>State</th><th>Size</th><th>Age</th><th>TTL</th><th>Remaining / Replace vendor</th></tr></thead>
       <tbody>%CACHE_ROWS%</tbody>
     </table>
   </section>
@@ -600,7 +616,6 @@ HTML;
             '%AVGMS%'         => $avgMs,
             '%BYTES%'         => $bytes,
             '%CACHE_ROWS%'    => $cacheRows,
-            '%SPACETRACK_NOTE%' => $spacetrackNote,
             '%ENDPOINT_ROWS%' => $endpointRows,
             '%UPSTREAM_ROWS%' => $upstreamRows,
             '%MAINT_ROWS%'    => $maintenanceRows,

@@ -8,6 +8,7 @@ use SatApi\Data\Repository;
 use SatApi\Http\Request;
 use SatApi\Http\Response;
 use SatApi\Support\Maintenance;
+use SatApi\Support\Metrics;
 use SatApi\Support\Problem;
 use SatApi\Tle\Omm;
 use SatApi\Tle\Parser;
@@ -214,6 +215,9 @@ final class Tle extends Base
         }
 
         Maintenance::enforce('oif_' . $id, $request);
+        // Endpoint traffic names the vendor that answered, not the route that
+        // happened to match: /v1/tle/weather and /tle/weather are CelesTrak work.
+        Metrics::setEndpoint(self::providerEndpoint($id));
 
         $oif = self::resolveOif($request);
         $result = Repository::source($id);
@@ -599,5 +603,22 @@ final class Tle extends Base
         $s = $seconds % 60;
 
         return sprintf('%dh %02dm %02ds', $h, $m, $s);
+    }
+
+    /**
+     * Metric name for a per-source TLE request. `tle` is a route word, not a
+     * vendor; the board groups by upstream provider instead (and uses `oif` when
+     * no single vendor answers, as with the merged feed).
+     */
+    private static function providerEndpoint($source)
+    {
+        $map = array(
+            'weather' => 'celestrak_weather',
+            'amateur' => 'celestrak_amateur',
+            'amsat'   => 'amsat_tle',
+            'satnogs' => 'satnogs_tle',
+        );
+
+        return isset($map[$source]) ? $map[$source] : 'oif_source';
     }
 }

@@ -665,7 +665,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://satellite.api.authskin.xyz/v1/
 | 304 不生效 | 客户端未回传 `ETag`，或中间层改写了响应体 | 用 9.3 的脚本验证；CDN 侧开启「保留源站 ETag」 |
 | 限流把所有请求算到一个 IP | 在 CDN 后但 `SATAPI_TRUST_PROXY=0` | 设为 `1` 并重启 PHP-FPM |
 | `POST /v1/maintenance` 返回 503 | 未配置 `SATAPI_ADMIN_TOKEN` | 配置后重启；或改用 `php index.php maintenance` |
-| 旧监控读到 `checks.cache_files.merged` 为空 | 首次部署未预热 | 执行 `php index.php refresh --target=tle` |
+| 旧监控读到 `checks.cache_files.oif_merged` 为空 | 首次部署未预热 | 执行 `php index.php refresh --target=tle` |
 | 日志暴涨 | `SATAPI_LOG_LEVEL=debug` | 改回 `warning`；`data/metrics.json` 与 `logs/*.log` 会自动轮转 |
 
 排障三件套：

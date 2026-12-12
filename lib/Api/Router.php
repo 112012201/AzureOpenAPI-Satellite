@@ -272,12 +272,12 @@ final class Router
             array('pattern' => '#^/v1/consent/verify-pow$#', 'methods' => array('POST'), 'handler' => array($consent, 'verifyPow'), 'endpoint' => 'consent_verify_pow'),
             // 新主前缀：/v1/soi、/v1/eoi、/v1/esoi，三者等价，大小写不敏感。
             // 第二段可以是格式也可以是源，顺序不敏感；都不给就是 omm。
-            array('pattern' => '#^/v1/(?i:soi|eoi|esoi)(?:/(?<a>[a-z][a-z-]*))?(?:/(?<b>[a-z][a-z-]*))?$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($tle, 'modern'), 'endpoint' => 'tle_modern', 'bucket' => 'tle', 'path_hint' => '/v1/{prefix}'),
-            array('pattern' => '#^/v1/tle$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($tle, 'merged'), 'endpoint' => 'tle_merge', 'text' => true, 'bucket' => 'tle'),
+            array('pattern' => '#^/v1/(?i:soi|eoi|esoi)(?:/(?<a>[a-z][a-z-]*))?(?:/(?<b>[a-z][a-z-]*))?$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($tle, 'modern'), 'endpoint' => 'oif_modern', 'bucket' => 'tle', 'path_hint' => '/v1/{prefix}'),
+            array('pattern' => '#^/v1/tle$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($tle, 'merged'), 'endpoint' => 'oif_merge', 'text' => true, 'bucket' => 'tle'),
             // AMSAT's own API, proxied read-only. One route, one allowlist:
             // /v1/amsat/catalog -> status.amsat.org/api/v1/catalog.php
             array('pattern' => '#^/v1/amsat/(?<document>[a-z][a-z-]*)$#', 'methods' => array('GET', 'HEAD'), 'handler' => array('SatApi\Api\Endpoints\AmsatProxy', 'handle'), 'endpoint' => 'amsat_proxy', 'bucket' => 'amsat'),
-            array('pattern' => '#^/v1/tle/(?<source>weather|amateur|amsat|satnogs)$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($tle, 'source'), 'endpoint' => 'tle_source', 'text' => true, 'bucket' => 'tle'),
+            array('pattern' => '#^/v1/tle/(?<source>weather|amateur|amsat|satnogs)$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($tle, 'source'), 'endpoint' => 'oif_source', 'text' => true, 'bucket' => 'tle'),
             array('pattern' => '#^/v1/satellites$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($catalog, 'satellites'), 'endpoint' => 'satnogs_satellites', 'bucket' => 'catalog'),
             array('pattern' => '#^/v1/transmitters$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($catalog, 'transmitters'), 'endpoint' => 'satnogs_transmitters', 'bucket' => 'catalog'),
             array('pattern' => '#^/v1/meta$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($system, 'meta'), 'endpoint' => 'meta'),
@@ -294,8 +294,8 @@ final class Router
             array('pattern' => '#^/v1/admin/reload$#', 'methods' => array('POST'), 'handler' => array($admin, 'reload'), 'endpoint' => 'admin_reload', 'admin' => true),
 
             // ---------- legacy (deprecated, kept compatible) ----------
-            array('pattern' => '#^/tle$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($tle, 'merged'), 'endpoint' => 'tle_merge', 'text' => true, 'legacy' => true, 'successor' => '/v1/tle', 'bucket' => 'tle'),
-            array('pattern' => '#^/tle/(?<source>weather|amateur|amsat|satnogs)$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($tle, 'source'), 'endpoint' => 'tle_source', 'text' => true, 'legacy' => true, 'successor' => '/v1/tle/{source}', 'bucket' => 'tle'),
+            array('pattern' => '#^/tle$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($tle, 'merged'), 'endpoint' => 'oif_merge', 'text' => true, 'legacy' => true, 'successor' => '/v1/tle', 'bucket' => 'tle'),
+            array('pattern' => '#^/tle/(?<source>weather|amateur|amsat|satnogs)$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($tle, 'source'), 'endpoint' => 'oif_source', 'text' => true, 'legacy' => true, 'successor' => '/v1/tle/{source}', 'bucket' => 'tle'),
             array('pattern' => '#^/satnogs/satellites$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($catalog, 'satellites'), 'endpoint' => 'satnogs_satellites', 'legacy' => true, 'successor' => '/v1/satellites', 'bucket' => 'catalog'),
             array('pattern' => '#^/satnogs/transmitters$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($catalog, 'transmitters'), 'endpoint' => 'satnogs_transmitters', 'legacy' => true, 'successor' => '/v1/transmitters', 'bucket' => 'catalog'),
             array('pattern' => '#^/health$#', 'methods' => array('GET', 'HEAD'), 'handler' => array($system, 'health'), 'endpoint' => 'health', 'legacy' => true, 'successor' => '/v1/health'),
