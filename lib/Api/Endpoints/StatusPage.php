@@ -82,7 +82,7 @@ final class StatusPage
         // adding a fallback later automatically appears here.
         $stVendors = array();
         $vendorNames = array('weather' => 'CelesTrak', 'amateur' => 'CelesTrak', 'amsat' => 'AMSAT', 'satnogs' => 'SatNOGS');
-        foreach ((array) Config::get('sources.source_policy.fallback', array()) as $fallbackSource => $fallbackProvider) {
+        foreach ((array) Config::get('source_policy.fallback', array()) as $fallbackSource => $fallbackProvider) {
             if (strtolower((string) $fallbackProvider) !== 'spacetrack') {
                 continue;
             }

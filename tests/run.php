@@ -1748,6 +1748,8 @@ T::truthy(strpos($statusPage, 'Replace to ') !== false && strpos($statusPage, 'N
     'the vendor column says who it replaces or that it replaces nobody');
 T::truthy(strpos($statusPage, 'Remaining / Replace vendor') !== false, 'the last column is shared');
 T::truthy(strpos($statusPage, 'SpacetrackGp::snapshot()') !== false, 'the row reads the real snapshot, not a literal');
+T::truthy(in_array('spacetrack', array_values((array) Config::get('source_policy.fallback', array())), true),
+    'the fallback table the row reads really names SpaceTrack');
 T::truthy(strpos($statusPage, 'Last error time') !== false, 'the status board shows when the last error happened');
 T::truthy(strpos($statusPage, 'data-col="errtime"') !== false, 'the status board renders the last error timestamp');
 T::truthy(strpos($statusPage, 's.last_error_at') !== false, 'the live updater refreshes the last error timestamp');
