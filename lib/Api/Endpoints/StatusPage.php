@@ -192,6 +192,7 @@ body[data-page="status"] tr:last-child td { border-bottom: 0; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .muted { color: var(--fg-muted); }
 .small { font-size: 0.82rem; }
+.row__name { white-space: nowrap; }
 .row__name code { font-size: 0.85em; }
 .row__bar { width: 132px; }
 .row__bar span { display: block; height: 4px; background: var(--ok); min-width: 0; transition: width 600ms linear; }
@@ -202,7 +203,6 @@ body[data-page="status"] tr:last-child td { border-bottom: 0; }
 .st--stale { color: var(--warn); }
 .st--missing { color: var(--bad); }
 
-.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; }
 .foot { margin-top: 34px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--fg-muted); font-size: 0.82rem; display: flex; gap: 16px; flex-wrap: wrap; justify-content: space-between; }
 body[data-page="status"] .foot a { color: var(--primary); }
 
@@ -220,7 +220,13 @@ body[data-page="status"] .foot a { color: var(--primary); }
   .verdict { grid-template-columns: minmax(0, 1fr); }
   .counters { grid-template-columns: repeat(2, minmax(0, 1fr)); border-left: 0; border-top: 1px solid var(--line); }
   .count { padding-left: 0; }
-  .two { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+}
+
+/* Six columns do not compress into a phone; give them a floor and let the section
+   scroll instead of breaking names and timestamps mid-word. */
+@media (max-width: 720px) {
+  body[data-page="status"] .section { overflow-x: auto; }
+  body[data-page="status"] table { min-width: 680px; }
 }
 </style>
 </head>
@@ -276,23 +282,21 @@ body[data-page="status"] .foot a { color: var(--primary); }
     </table>
   </section>
 
-  <div class="two">
-    <section class="section">
-      <div class="section__head"><h2>Endpoint traffic</h2><span>since the process started</span></div>
-      <table>
-        <thead><tr><th>Endpoint</th><th>Requests</th><th>Errors</th><th>Avg</th></tr></thead>
-        <tbody>%ENDPOINT_ROWS%</tbody>
-      </table>
-    </section>
+  <section class="section">
+    <div class="section__head"><h2>Endpoint traffic</h2><span>since the process started</span></div>
+    <table>
+      <thead><tr><th>Endpoint</th><th>Requests</th><th>Errors</th><th>Avg</th></tr></thead>
+      <tbody>%ENDPOINT_ROWS%</tbody>
+    </table>
+  </section>
 
-    <section class="section">
-      <div class="section__head"><h2>Upstream providers</h2><span>last observed call</span></div>
-      <table>
-        <thead><tr><th>Source</th><th>OK</th><th>Failed</th><th>Last</th><th>Last error time</th><th>Last error</th></tr></thead>
-        <tbody>%UPSTREAM_ROWS%</tbody>
-      </table>
-    </section>
-  </div>
+  <section class="section">
+    <div class="section__head"><h2>Upstream providers</h2><span>last observed call</span></div>
+    <table>
+      <thead><tr><th>Source</th><th>OK</th><th>Failed</th><th>Last call</th><th>Last error time</th><th>Last error</th></tr></thead>
+      <tbody>%UPSTREAM_ROWS%</tbody>
+    </table>
+  </section>
 
   <section class="section">
     <div class="section__head"><h2>Maintenance switches</h2><span>per endpoint</span></div>
