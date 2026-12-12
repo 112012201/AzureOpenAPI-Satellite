@@ -713,6 +713,19 @@ T::truthy(isset($summary['endpoints']['unit_test']), 'metrics record endpoint tr
 T::same($beforeRequests + 1, $summary['endpoints']['unit_test']['requests'], 'metric counter incremented');
 T::same('HIT', array_key_first($summary['endpoints']['unit_test']['cache']), 'cache outcome recorded');
 
+// The status board's "Last error time" column needs the MOMENT of the last
+// failure, not just its text; the raw metrics document calls that last_fail_at,
+// and the summary exposes it as last_error_at so readers do not depend on the
+// persistence key.
+$upName = '__unit_upstream_last_err__';
+Metrics::upstream($upName, false, 7, 'synthetic upstream failure');
+Metrics::flush();
+$upSummary = Metrics::summary();
+T::truthy(isset($upSummary['upstream'][$upName]), 'metrics record an upstream outcome');
+T::truthy($upSummary['upstream'][$upName]['last_error_at'] > 0, 'the summary exposes when the last error happened');
+T::same($upSummary['upstream'][$upName]['last_fail_at'], $upSummary['upstream'][$upName]['last_error_at'],
+    'last_error_at mirrors last_fail_at');
+
 T::group('Routing');
 
 $index = \SatApi\Api\Router::index();
@@ -1682,6 +1695,9 @@ T::truthy(strpos($statusPage, "array('tokens', 'app', 'md3', 'metro')") !== fals
 T::truthy(strpos($statusPage, 'data-ws=') !== false, 'the status board carries its feed address');
 T::truthy(strpos($statusPage, 'service.ws_url') !== false, 'the feed address comes from config, not a literal');
 T::truthy(strpos($statusPage, 'border-radius') === false, 'the rounded-card kit is gone from the status board');
+T::truthy(strpos($statusPage, 'Last error time') !== false, 'the status board shows when the last error happened');
+T::truthy(strpos($statusPage, 'data-col="errtime"') !== false, 'the status board renders the last error timestamp');
+T::truthy(strpos($statusPage, 's.last_error_at') !== false, 'the live updater refreshes the last error timestamp');
 
 $wsServer = (string) @file_get_contents(Config::path('bin/ws-server.php'));
 T::truthy($wsServer !== '', 'the websocket daemon exists');

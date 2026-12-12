@@ -205,6 +205,26 @@ final class Metrics
 
         $totalRequests = max(1, (int) $data['totals']['requests']);
 
+        // Normalise the upstream entries so a reader never has to guess which keys
+        // an old metrics file happens to carry, and expose the moment of the last
+        // failure as `last_error_at` (the status board's "last error time").
+        $upstream = array();
+        foreach ((array) $data['upstream'] as $source => $bucket) {
+            $bucket += array(
+                'ok' => 0, 'fail' => 0, 'last_ms' => 0,
+                'last_ok_at' => 0, 'last_fail_at' => 0, 'last_error' => '',
+            );
+            $upstream[$source] = array(
+                'ok'            => (int) $bucket['ok'],
+                'fail'          => (int) $bucket['fail'],
+                'last_ms'       => (int) $bucket['last_ms'],
+                'last_ok_at'    => (int) $bucket['last_ok_at'],
+                'last_fail_at'  => (int) $bucket['last_fail_at'],
+                'last_error_at' => (int) $bucket['last_fail_at'],
+                'last_error'    => (string) $bucket['last_error'],
+            );
+        }
+
         return array(
             'started_at'     => (int) $data['started_at'],
             'uptime_seconds' => max(0, time() - (int) $data['started_at']),
@@ -215,7 +235,7 @@ final class Metrics
                 'bytes'    => (int) $data['totals']['bytes'],
             ),
             'endpoints' => $endpoints,
-            'upstream'  => $data['upstream'],
+            'upstream'  => $upstream,
         );
     }
 }

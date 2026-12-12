@@ -94,16 +94,18 @@ final class StatusPage
         $upstreamRows = '';
         foreach ($health['metrics']['upstream'] as $source => $stats) {
             $safeSource = htmlspecialchars((string) $source, ENT_QUOTES, 'UTF-8');
+            $errorAt = (int) (isset($stats['last_error_at']) ? $stats['last_error_at'] : (isset($stats['last_fail_at']) ? $stats['last_fail_at'] : 0));
             $upstreamRows .= '<tr data-up="' . $safeSource . '">'
                 . '<td class="row__name"><code>' . $safeSource . '</code></td>'
                 . '<td class="num" data-col="ok">' . (int) $stats['ok'] . '</td>'
                 . '<td class="num" data-col="fail">' . (int) $stats['fail'] . '</td>'
                 . '<td class="num" data-col="ms">' . (int) $stats['last_ms'] . ' ms</td>'
+                . '<td class="num muted small" data-col="errtime">' . ($errorAt > 0 ? gmdate('Y-m-d H:i:s', $errorAt) . ' UTC' : '—') . '</td>'
                 . '<td class="muted small" data-col="err">' . htmlspecialchars((string) $stats['last_error'], ENT_QUOTES, 'UTF-8') . '</td>'
                 . '</tr>';
         }
         if ($upstreamRows === '') {
-            $upstreamRows = '<tr><td colspan="5" class="muted">No upstream activity recorded yet.</td></tr>';
+            $upstreamRows = '<tr><td colspan="6" class="muted">No upstream activity recorded yet.</td></tr>';
         }
 
         $endpointRows = '';
@@ -286,7 +288,7 @@ body[data-page="status"] .foot a { color: var(--primary); }
     <section class="section">
       <div class="section__head"><h2>Upstream providers</h2><span>last observed call</span></div>
       <table>
-        <thead><tr><th>Source</th><th>OK</th><th>Failed</th><th>Last</th><th>Last error</th></tr></thead>
+        <thead><tr><th>Source</th><th>OK</th><th>Failed</th><th>Last</th><th>Last error time</th><th>Last error</th></tr></thead>
         <tbody>%UPSTREAM_ROWS%</tbody>
       </table>
     </section>
@@ -425,6 +427,13 @@ body[data-page="status"] .foot a { color: var(--primary); }
       if (fail) { fail.textContent = nf(s.fail); }
       var ms = row.querySelector('[data-col="ms"]');
       if (ms) { ms.textContent = (s.last_ms || 0) + ' ms'; }
+      var et = row.querySelector('[data-col="errtime"]');
+      if (et) {
+        var at = Number(s.last_error_at || s.last_fail_at || 0);
+        et.textContent = at > 0
+          ? new Date(at * 1000).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
+          : '—';
+      }
       var err = row.querySelector('[data-col="err"]');
       if (err) { err.textContent = s.last_error || ''; }
     }
