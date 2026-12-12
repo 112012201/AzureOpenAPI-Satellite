@@ -1021,6 +1021,11 @@ chattr +i .user.ini    # 改回防篡改
 | 反向代理 | `/www/server/panel/vhost/nginx/extension/satellite.authskin.xyz/10.satapi-ws.conf`（`conf/nginx-ws.conf`） | 站点 server 块的 `include .../extension/*.conf` 自动收进来；回滚＝删这个文件再 reload |
 | 地址 | `lib/Config.php` 的 `service.ws_url`（可用 `SATAPI_SERVICE_WS_URL` 覆盖） | 默认 `wss://satellite.authskin.xyz/ws`，**源站地址，不经 EdgeOne** |
 
+**部署后必须重启 `satapi-ws` 的情况**：改动 `Metrics` / `System::collect()` / 状态页推送负载
+的任何代码。守护进程是常驻 PHP 进程，不会重新加载类；它每 10 秒采一次 health、每秒发
+metrics，旧代码会把旧值一直推给页面。2026-12-12 实测：页首 HTML 已经是新的
+`last_get_at`，但每秒帧把表格覆盖回旧时间，直到 `systemctl restart satapi-ws` 才一致。
+
 **为什么是源站地址**：EdgeOne 正常加速 `satellite.api.authskin.xyz`，但长连接升级与空闲超时
 在 CDN 上不可控；把 WSS 落在源站域名上，CDN 只负责静态与 API，互不牵连。
 
