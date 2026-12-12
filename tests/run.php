@@ -2503,10 +2503,14 @@ T::same(0, $dueSummary['weather']['ms'], 'refresh does not touch the network for
 T::same('HIT', $dueSummary['weather']['cache'], 'refresh reports the cache hit it used');
 Store::delete('dataset:tle:weather');
 
+// Reset BEFORE pointing the state dir back at production: the first version had
+// these the other way round, so every test run deleted the live GP stamp and
+// snapshot (measured 2026-12-12: the header said "last GP never" right after a
+// verified query).
+SpacetrackGp::reset();
 Config::set('sources.spacetrack.state_dir', 'data/state');
 Config::set('sources.spacetrack.identity', '');
 Config::set('sources.spacetrack.password', '');
-SpacetrackGp::reset();
 
 
 // ---------------------------------------------------------------------------
