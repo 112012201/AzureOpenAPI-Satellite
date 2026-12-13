@@ -257,4 +257,20 @@ if [ "$RUN_PRUNE" -eq 1 ] && [ "$STATUS" -eq 0 ]; then
     fi
 fi
 
+# Heartbeat for the status board. It is written on failure too: a failed run is
+# exactly what turns FRESH into STALE before the TTL lapses. The board treats a
+# missing heartbeat as "unknown" (first deploy), not as broken.
+HB_DIR="$SITE_ROOT/data/state"
+HB_OK=0
+if [ "$STATUS" -eq 0 ]; then HB_OK=1; fi
+mkdir -p "$HB_DIR" 2>/dev/null || true
+if printf '{\"finished_at\":%s,\"ok\":%s,\"code\":%s}\n' "$(date +%s)" "$HB_OK" "$STATUS" \
+    > "$HB_DIR/warmup.json.tmp" 2>/dev/null; then
+    mv -f "$HB_DIR/warmup.json.tmp" "$HB_DIR/warmup.json" 2>/dev/null || true
+    chmod 0664 "$HB_DIR/warmup.json" 2>/dev/null || true
+    if [ "$(id -u)" -eq 0 ]; then
+        chown www:www "$HB_DIR/warmup.json" 2>/dev/null || true
+    fi
+fi
+
 exit "$STATUS"

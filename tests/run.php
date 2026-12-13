@@ -187,6 +187,7 @@ Config::set('cache.dir', $tmp . '/cache');
 Config::set('maintenance.dir', $tmp);
 Config::set('metrics.file', $tmp . '/metrics.json');
 Config::set('metrics.touch_file', $tmp . '/upstream-last.json');
+Config::set('status.state_dir', $tmp . '/state');
 Config::set('ratelimit.dir', $tmp . '/ratelimit');
 Config::set('logs.dir', $tmp);
 // External gates off. The consent gate (451) and the proof-of-work challenge are
@@ -1754,9 +1755,36 @@ T::truthy(strpos($stStatusSource, "'Replace to '") !== false && strpos($stStatus
 T::truthy(strpos($stStatusSource, '$storedAt === 0 ||') !== false,
     'REPLACE is driven by stale/expired data, not by a leftover cooldown alone');
 T::truthy(strpos($stStatusSource, 'SpacetrackGp::meta()') !== false, 'the row reads real snapshot metadata, not a literal');
+
+T::group('Dataset state vocabulary');
+$dsEntry = array('exists' => true, 'fresh' => true, 'age_seconds' => 10, 'ttl' => 3600, 'size' => 100);
+T::same('PAUSED', \SatApi\Data\DatasetStatus::state('celestrak_weather', $dsEntry, array('oif_weather' => array('enabled' => true)))['state'],
+    'API maintenance wins over every other state');
+\SatApi\Data\RefreshState::record('weather', false, 'boom', false);
+T::same('ERROR/STALE', \SatApi\Data\DatasetStatus::state('celestrak_weather', $dsEntry, array())['state'],
+    'upstream error with an old cache is ERROR/STALE');
+T::same('ERROR/MISSING', \SatApi\Data\DatasetStatus::state('celestrak_weather', array('exists' => false, 'fresh' => false), array())['state'],
+    'upstream error without a cache is ERROR/MISSING');
+\SatApi\Data\RefreshState::record('weather', false, 'boom', true);
+T::same('ERROR/REPLACE', \SatApi\Data\DatasetStatus::state('celestrak_weather', $dsEntry, array())['state'],
+    'upstream error covered by the fallback is ERROR/REPLACE');
+\SatApi\Data\RefreshState::record('weather', false, 'internal', false, 'internal');
+T::same('ERROR', \SatApi\Data\DatasetStatus::state('celestrak_weather', $dsEntry, array())['state'],
+    'an error that is neither cache nor upstream is ERROR');
+\SatApi\Data\RefreshState::record('weather', true);
+T::same('FRESH', \SatApi\Data\DatasetStatus::state('celestrak_weather', $dsEntry, array())['state'],
+    'a successful attempt with fresh bytes is FRESH');
+$warmupFile = (string) Config::get('status.state_dir', '') . '/warmup.json';
+@mkdir(dirname($warmupFile), 0775, true);
+file_put_contents($warmupFile, json_encode(array('finished_at' => time(), 'ok' => false, 'code' => 1)));
+T::same('STALE', \SatApi\Data\DatasetStatus::state('celestrak_weather', $dsEntry, array())['state'],
+    'a failed refresh script turns even in-TTL bytes STALE');
+@unlink($warmupFile);
+$warmupSource = (string) @file_get_contents(Config::path('bin/warmup.sh'));
+T::truthy(strpos($warmupSource, 'warmup.json') !== false, 'the warmup script writes the heartbeat the board reads');
 T::truthy(strpos($statusPage, 'SpacetrackStatus::get()') !== false, 'the initial row and the feed share one state helper');
-T::truthy(strpos($statusPage, 'strtoupper($state)') !== false, 'cache states are rendered in upper case');
-T::truthy(strpos($statusPage, 'c.state.toUpperCase()') !== false, 'live cache states are upper-cased too');
+T::truthy(strpos($statusPage, '$stateText = $ds[\'state\']') !== false, 'cache states come from the upper-case state helper');
+T::truthy(strpos($statusPage, 'c.class') !== false, 'live cache states use the server-provided class');
 T::truthy(strpos($statusPage, 'paintSpaceTrack') !== false, 'the SpaceTrack row has a live painter');
 T::truthy(strpos($statusPage, 'Remaining / Replace vendor') !== false, 'the last column is shared');
 $wsSource = (string) @file_get_contents(Config::path('bin/ws-server.php'));

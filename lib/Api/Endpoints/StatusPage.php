@@ -4,6 +4,7 @@ namespace SatApi\Api\Endpoints;
 
 use SatApi\Cache\Store;
 use SatApi\Config;
+use SatApi\Data\DatasetStatus;
 use SatApi\Data\SpacetrackStatus;
 
 /**
@@ -78,15 +79,16 @@ final class StatusPage
         $cacheRows = '';
         foreach ($health['checks']['cache_files'] as $name => $entry) {
             $exists = !empty($entry['exists']);
-            $fresh = !empty($entry['fresh']);
-            $state = !$exists ? 'missing' : ($fresh ? 'fresh' : 'stale');
+            $ds = DatasetStatus::state($name, $entry, $health['checks']['maintenance']);
+            $stateClass = $ds['class'];
+            $stateText = $ds['state'];
             $ttl = $exists && !empty($entry['ttl']) ? (int) $entry['ttl'] : 0;
             $age = $exists ? (int) $entry['age_seconds'] : 0;
             $pct = $ttl > 0 ? max(0, min(100, (int) round(100 - ($age / $ttl) * 100))) : 0;
             $safeName = htmlspecialchars((string) $name, ENT_QUOTES, 'UTF-8');
-            $cacheRows .= '<tr class="row row--' . $state . '" data-cache="' . $safeName . '">'
+            $cacheRows .= '<tr class="row row--' . $stateClass . '" data-cache="' . $safeName . '">'
                 . '<td class="row__name"><code>' . $safeName . '</code></td>'
-                . '<td data-col="state"><span class="st st--' . $state . '">' . strtoupper($state) . '</span></td>'
+                . '<td data-col="state"><span class="st st--' . $stateClass . '">' . $stateText . '</span></td>'
                 . '<td class="num" data-col="size">' . ($exists ? self::bytes((int) $entry['size']) : '—') . '</td>'
                 . '<td class="num" data-col="age">' . ($exists ? htmlspecialchars((string) $entry['age_human'], ENT_QUOTES, 'UTF-8') : '—') . '</td>'
                 . '<td class="num" data-col="ttl">' . ($ttl > 0 ? $ttl . 's' : '—') . '</td>'
@@ -235,6 +237,8 @@ body[data-page="status"] tr:last-child td { border-bottom: 0; }
 .st--idle { color: var(--fg-muted); }
 .st--prepare { color: var(--ok); }
 .st--replace { color: var(--warn); }
+.st--paused { color: var(--warn); }
+.st--error { color: var(--bad); }
 
 .foot { margin-top: 34px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--fg-muted); font-size: 0.82rem; display: flex; gap: 16px; flex-wrap: wrap; justify-content: space-between; }
 body[data-page="status"] .foot a { color: var(--primary); }
@@ -421,15 +425,16 @@ body[data-page="status"] .foot a { color: var(--primary); }
       var c = list[i];
       var row = document.querySelector('[data-cache="' + c.name + '"]');
       if (!row) { continue; }
-      row.className = 'row row--' + c.state;
+      var cls = c.class || String(c.state || 'missing').toLowerCase();
+      row.className = 'row row--' + cls;
       var state = row.querySelector('[data-col="state"]');
-      if (state) { state.innerHTML = '<span class="st st--' + c.state + '">' + c.state.toUpperCase() + '</span>'; }
+      if (state) { state.innerHTML = '<span class="st st--' + cls + '">' + c.state + '</span>'; }
       var age = row.querySelector('[data-col="age"]');
-      if (age) { age.textContent = c.state === 'missing' ? '—' : dur(c.age_seconds); }
+      if (age) { age.textContent = (c.exists === false || c.state === 'MISSING') ? '—' : dur(c.age_seconds); }
       var size = row.querySelector('[data-col="size"]');
-      if (size && c.size) { size.textContent = bytes(c.size); }
+      if (size) { size.textContent = c.exists === false ? '—' : bytes(c.size); }
       var ttl = row.querySelector('[data-col="ttl"]');
-      if (ttl) { ttl.textContent = c.ttl > 0 ? c.ttl + 's' : '—'; }
+      if (ttl) { ttl.textContent = c.exists === false || !(c.ttl > 0) ? '—' : c.ttl + 's'; }
       var bar = row.querySelector('[data-col="bar"] span');
       if (bar) {
         var pct = c.ttl > 0 ? Math.max(0, Math.min(100, 100 - (c.age_seconds / c.ttl) * 100)) : 0;

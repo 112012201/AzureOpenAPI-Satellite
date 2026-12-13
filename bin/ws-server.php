@@ -178,10 +178,16 @@ function sample_metrics(array $snapshot)
     $inventory = \SatApi\Cache\Store::inventory(Repository::cacheKeys());
 
     $caches = array();
+    $maintenance = isset($snapshot['checks']['maintenance']) && is_array($snapshot['checks']['maintenance'])
+        ? $snapshot['checks']['maintenance']
+        : array();
     foreach ($inventory as $name => $entry) {
+        $ds = \SatApi\Data\DatasetStatus::state($name, $entry, $maintenance);
         $caches[] = array(
             'name' => (string) $name,
-            'state' => empty($entry['exists']) ? 'missing' : (!empty($entry['fresh']) ? 'fresh' : 'stale'),
+            'state' => $ds['state'],
+            'class' => $ds['class'],
+            'exists' => !empty($entry['exists']),
             'age_seconds' => isset($entry['age_seconds']) ? (int) $entry['age_seconds'] : 0,
             'ttl' => isset($entry['ttl']) ? (int) $entry['ttl'] : 0,
             'size' => isset($entry['size']) ? (int) $entry['size'] : 0,

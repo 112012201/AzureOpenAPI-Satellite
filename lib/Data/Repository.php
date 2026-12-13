@@ -230,10 +230,12 @@ final class Repository
                         $merged = SourceMerge::complementMissing($id, $primaryRecords, array(__CLASS__, 'parseBody'));
                         if (!empty($merged['added'])) {
                             SourceMerge::rememberCount($id, count($merged['records']));
+                            RefreshState::record($id, true);
 
                             return $merged['records'];
                         }
                         SourceMerge::rememberCount($id, count($primaryRecords));
+                        RefreshState::record($id, true);
 
                         return $primaryRecords;
                     }
@@ -250,6 +252,7 @@ final class Repository
                                 'detail'   => $fb['detail'],
                             ));
                             SourceMerge::rememberCount($id, count($fb['records']));
+                            RefreshState::record($id, false, (string) $primaryError, true);
 
                             return $fb['records'];
                         }
@@ -265,6 +268,7 @@ final class Repository
         } catch (\Throwable $e) {
             // No cache and the upstream failed: degrade to an empty data set so
             // the endpoint can answer with a proper 503 problem document.
+            RefreshState::record($id, false, $e->getMessage());
             $result = self::failureResult(self::key($id), (int) $source['ttl'], $e->getMessage());
             self::$results[$id] = $result;
 
@@ -739,12 +743,14 @@ final class Repository
                     if (!is_array($decoded)) {
                         throw new \RuntimeException('upstream returned invalid JSON');
                     }
+                    RefreshState::record($id, true);
 
                     return array_values($decoded);
                 },
                 array('codec' => 'serialize', 'force' => $force)
             );
         } catch (\Throwable $e) {
+            RefreshState::record($id, false, $e->getMessage());
             return self::failureResult('dataset:' . $id, (int) $source['ttl'], $e->getMessage());
         }
 

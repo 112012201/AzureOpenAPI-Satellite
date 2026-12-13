@@ -1024,6 +1024,24 @@ chattr +i .user.ini    # 改回防篡改
 | 反向代理 | `/www/server/panel/vhost/nginx/extension/satellite.authskin.xyz/10.satapi-ws.conf`（`conf/nginx-ws.conf`） | 站点 server 块的 `include .../extension/*.conf` 自动收进来；回滚＝删这个文件再 reload |
 | 地址 | `lib/Config.php` 的 `service.ws_url`（可用 `SATAPI_SERVICE_WS_URL` 覆盖） | 默认 `wss://satellite.authskin.xyz/ws`，**源站地址，不经 EdgeOne** |
 
+### Data freshness 的 State 词表
+
+| State | 含义 |
+|---|---|
+| `FRESH` | 缓存未过期，最近一次取数成功，warmup 心跳正常 |
+| `STALE` | 缓存存在但已过期，或 warmup 心跳失败/超过 90 分钟没更新（即使缓存年龄还没到 TTL） |
+| `MISSING` | 缓存被清理，且没有新的取数 |
+| `ERROR/STALE` | 最近一次上游取数失败，但有旧缓存可用 |
+| `ERROR/MISSING` | 最近一次上游取数失败，且没有旧缓存 |
+| `ERROR/REPLACE` | 上游取数失败，但已被 SpaceTrack 等备源顶替，当前有可用数据 |
+| `ERROR` | 与缓存、上游都无关的错误（例如内部错误） |
+| `PAUSED` | 该 API 正在维护，状态优先于以上所有 |
+| `IDLE` / `PREPARE` / `REPLACE` | 仅 SpaceTrack 行：无快照 / 快照就绪 / 正在顶替某个源 |
+
+最近一次取数结果写在 `data/state/refresh/<source>.json`；warmup 每次结束写
+`data/state/warmup.json`（失败也写，`ok:0`）。心跳文件缺失视为“未知”，不误报 STALE；
+一旦存在，失败或超过 `status.warmup_max_age`（默认 5400s）就判为刷新机制异常。
+
 **部署后必须重启 `satapi-ws` 的情况**：改动 `Metrics` / `System::collect()` / 状态页推送负载
 的任何代码。守护进程是常驻 PHP 进程，不会重新加载类；它每 10 秒采一次 health、每秒发
 metrics，旧代码会把旧值一直推给页面。2026-12-12 实测：页首 HTML 已经是新的
@@ -1897,4 +1915,4 @@ blur:  8px → 0px，约 39 个中间值（连续去焦，不是跳变）
 | **宽松模式** | 同意未被强制：不阻断，只在响应里标注 |
 | **Stat-Led** | 页面首屏以实时服务数字开场，而非口号 |
 | **零外联** | 访客浏览器不访问任何第三方域名 |
-| 2026-12-13 | 预热改为**每小时检查、TTL 决定是否取数**；SpaceTrack 兜底覆盖 AMSAT/SatNOGS；SatNOGS 轨道改 OMM；Dataset 的 spacetrack 行随 WSS 心跳更新 | 固定 6h cron 与 6h TTL 相位漂移导致 CelesTrak stale 9h；SpaceTrack 一次 GP 覆盖多组，超出 URL 上限走增量 CREATION_DATE；状态改为 IDLE/PREPARE/REPLACE、State 列全大写、satnogs_tle→satnogs_omm；测试 1465 |
+| 2026-12-13 | 预热改为**每小时检查、TTL 决定是否取数**；SpaceTrack 兜底覆盖 AMSAT/SatNOGS；SatNOGS 轨道改 OMM；Dataset 的 spacetrack 行随 WSS 心跳更新 | 固定 6h cron 与 6h TTL 相位漂移导致 CelesTrak stale 9h；SpaceTrack 一次 GP 覆盖多组，超出 URL 上限走增量 CREATION_DATE；状态改为 IDLE/PREPARE/REPLACE、State 列全大写、satnogs_tle→satnogs_omm；测试 1473 |
