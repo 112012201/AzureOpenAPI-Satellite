@@ -448,7 +448,9 @@ curl -sS -H 'Accept-Encoding: gzip' -D- -o /dev/null 'https://satellite.api.auth
 `bash /www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh`；排障时以
 `logs/warmup.log` 为准，不要相信面板 wrapper 打印的 `★ Successful`。
 
-调度必须是 **`12 */6 * * *`**（00:12/06:12/12:12/18:12），并且 `refresh` 只补到期源；
+调度必须是 **`12 * * * *`**（每小时第 12 分钟），并且 `refresh` 只补到期源——所以上游请求
+频率仍是 CelesTrak 6h / SatNOGS 3h / AMSAT 12h，但不会再出现"6h cron 恰好在 TTL 过期前
+几分钟跑完、下一轮要等 6 小时"的 stale 窗口（2026-12-13 实测）；
 `reload` 是人工强制。Space-Track 的 GP 类另有硬闸：每小时最多一次、单请求合并、
 只在 5–25/35–55 分钟、结果本地快照（2026-12-11 曾因按 30 个编号分块查询被暂停账号，
 详见 OPERATIONS §2 与 §6.1.2）。

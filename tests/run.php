@@ -1117,8 +1117,9 @@ T::same('celestrak', SourceMerge::primaryProvider('weather'), 'weather primary i
 T::same('spacetrack', SourceMerge::fallbackProvider('weather'), 'weather fallback is SpaceTrack');
 T::same('celestrak', SourceMerge::primaryProvider('amateur'), 'amateur primary is CelesTrak');
 T::same('spacetrack', SourceMerge::fallbackProvider('amateur'), 'amateur fallback is SpaceTrack');
-T::same(null, SourceMerge::fallbackProvider('amsat'), 'amsat has no SpaceTrack fallback (different provider family)');
-T::same(null, SourceMerge::fallbackProvider('satnogs'), 'satnogs has no SpaceTrack fallback');
+T::same('spacetrack', SourceMerge::fallbackProvider('amsat'), 'amsat can be covered by SpaceTrack when its own provider is stale');
+T::same('spacetrack', SourceMerge::fallbackProvider('satnogs'), 'satnogs can be covered by SpaceTrack when its own provider is stale');
+T::same(array('weather', 'amateur', 'amsat', 'satnogs'), array_keys(SourceMerge::GROUP_FOR_SOURCE), 'all four orbit sources have a fallback group');
 T::same(7200, Config::get('source_policy.block_cooldown'), 'the cooldown matches CelesTrak\'s documented 2-hour recovery window');
 
 // SpaceTrack has no group presets (class/gp/GROUP/weather answers HTTP 500), so
@@ -1747,9 +1748,20 @@ T::truthy(strpos($statusPage, 'ALREADY') !== false && strpos($statusPage, 'REPLA
 T::truthy(strpos($statusPage, 'Replace to ') !== false && strpos($statusPage, 'No replace') !== false,
     'the vendor column says who it replaces or that it replaces nobody');
 T::truthy(strpos($statusPage, 'Remaining / Replace vendor') !== false, 'the last column is shared');
+T::truthy(strpos($statusPage, '$needsCover = $storedAt === 0 ||') !== false,
+    'REPLACE is driven by stale/expired data, not by a leftover cooldown alone');
 T::truthy(strpos($statusPage, 'SpacetrackGp::snapshot()') !== false, 'the row reads the real snapshot, not a literal');
 T::truthy(in_array('spacetrack', array_values((array) Config::get('source_policy.fallback', array())), true),
     'the fallback table the row reads really names SpaceTrack');
+$stClientPath = new SpacetrackClient(array('enabled' => true, 'identity' => 'x', 'password' => 'y'));
+$incPath = $stClientPath->gpIncrementalPath(1, '3le');
+T::truthy(strpos($incPath, 'class/gp/decay_date/null-val/CREATION_DATE/%3Enow-1/format/3le') !== false,
+    'the oversized-list path uses the incremental CREATION_DATE query');
+$stSource = (string) @file_get_contents(Config::path('lib/Http/SpacetrackClient.php'));
+T::truthy(strpos($stSource, 'CREATION_DATE/%3Enow-') !== false, 'the oversized-list path is wired');
+$mergeSource = (string) @file_get_contents(Config::path('lib/Data/SourceMerge.php'));
+T::truthy(strpos($mergeSource, '$incremental') !== false, 'the fallback picks the incremental mode when the id list is too long');
+T::truthy(strpos($mergeSource, 'mergeWithLocal') !== false, 'incremental results are merged over the cached records');
 T::truthy(strpos($statusPage, 'Last error time') !== false, 'the status board shows when the last error happened');
 T::truthy(strpos($statusPage, 'data-col="errtime"') !== false, 'the status board renders the last error timestamp');
 T::truthy(strpos($statusPage, 's.last_error_at') !== false, 'the live updater refreshes the last error timestamp');
@@ -2513,6 +2525,20 @@ if ($weatherIds !== array()) {
     T::truthy($fb['ok'], 'the local snapshot serves the fallback without a GP query');
     T::same('snapshot', $fb['detail']['source'], 'and the detail says so');
     T::same($fakeId, (string) array_keys($fb['records'])[0], 'the snapshot is sliced to the requested group');
+
+    // A snapshot that does not contain this group must NOT be "completed" from the
+    // stale local copy: that was the first implementation of the merge and it made
+    // every group look covered.
+    Store::write('dataset:tle:amsat', array('12345' => array('norad_id' => '12345', 'name' => 'FAKE-AMSAT', 'epoch_unix' => time())), 43200, 'serialize', time());
+    SourceMerge::resetGroupCache();
+    SpacetrackGp::deny(60);
+    SourceMerge::resetSpacetrack();
+    $miss = SourceMerge::fetchViaSpacetrack('amsat', array('SatApi\Data\Repository', 'parseBody'));
+    T::truthy(!$miss['ok'], 'a group missing from the snapshot is not served from the local cache');
+    T::truthy(strpos($miss['error'], 'not due') !== false, 'and the gate (not a fake success) answers');
+    Store::delete('dataset:tle:amsat');
+    SourceMerge::resetGroupCache();
+    SpacetrackGp::reset();
 }
 T::$skipping = false;
 SpacetrackGp::reset();

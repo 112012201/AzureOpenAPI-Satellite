@@ -117,6 +117,37 @@ final class SpacetrackClient
     }
 
     /**
+     * Incremental GP query used when the combined id list is too long for one URL
+     * (SpaceTrack answers 414 past roughly 4 KB). One request, CREATION_DATE
+     * window, merged over the cached records by the caller.
+     *
+     * @return array{ok:bool,records:string,error:string,chunks:int,count:int,code:int}
+     */
+    public function gpIncrementalPath($days = 1, $format = '3le')
+    {
+        $days = max(0.01, min(30.0, (float) $days));
+        $window = rtrim(rtrim(number_format($days, 3, '.', ''), '0'), '.');
+
+        return 'class/gp/decay_date/null-val/CREATION_DATE/%3Enow-' . $window . '/format/' . $format;
+    }
+
+    public function incremental($days = 1, $format = '3le')
+    {
+        $res = $this->query($this->gpIncrementalPath($days, $format));
+        $body = (string) $res['body'];
+        $lines = $body === '' ? 0 : substr_count($body, "\n") + 1;
+
+        return array(
+            'ok'      => (int) $res['code'] === 200 && $body !== '',
+            'records' => $body,
+            'error'   => (int) $res['code'] === 200 ? 'empty body' : ('spacetrack HTTP ' . $res['code']),
+            'chunks'  => 1,
+            'count'   => (int) ceil($lines / 3),
+            'code'    => (int) $res['code'],
+        );
+    }
+
+    /**
      * One GP query for the given NORAD ids.
      *
      * ONE request, always. The previous implementation split the list into

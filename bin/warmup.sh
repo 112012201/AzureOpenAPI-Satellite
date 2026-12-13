@@ -15,9 +15,12 @@
 #    -> this script re-applies its own +x on startup, so the failure self-repairs.
 #    -> git records the mode: `git update-index --chmod=+x bin/warmup.sh`.
 #
-#  Cadence: every 6 hours, at 12 minutes past the hour (00:12 / 06:12 / 12:12 /
-#  18:12). `refresh` respects every source's TTL, so a run only fetches what is
-#  actually due; `reload` is the explicit force and is never run from cron.
+#  Cadence: hourly, at 12 minutes past the hour. `refresh` respects every
+#  source's TTL, so most runs fetch nothing; the upstream request rate is still
+#  6h for CelesTrak, 3h for SatNOGS and 12h for AMSAT. The hourly check exists
+#  because a fixed 6h cron and a 6h TTL drift: the run at 06:12 was six minutes
+#  before the 00:18 fetch expired, skipped it, and the data stayed stale until
+#  12:12 (measured 2026-12-13). `reload` is the explicit force, never run by cron.
 #
 #  Upstream rules this schedule is built around (2026-12-11):
 #    CelesTrak   weather/amateur   every 6h is well inside its "excessive
@@ -175,7 +178,7 @@ fi
 
 rotate_log
 log "warmup start (targets=$TARGETS, php=$PHP_BIN, timeout=${WARMUP_TIMEOUT}s)"
-log "policy: cadence 6h at :12 | refresh respects TTL | SpaceTrack GP <=1/h in :05-:25/:35-:55 | SatNOGS 6h | AMSAT 12h"
+log "policy: hourly check at :12, refresh respects TTL (Cele 6h / SatNOGS 3h / AMSAT 12h) | SpaceTrack GP <=1/h in :05-:25/:35-:55"
 
 if [ "$DRY_RUN" -eq 1 ]; then
     log "dry run: would execute: cd $SITE_ROOT && nice -n $WARMUP_NICE timeout $WARMUP_TIMEOUT $PHP_BIN index.php refresh --target=$TARGETS"

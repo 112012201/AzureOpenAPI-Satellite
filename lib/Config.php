@@ -702,7 +702,11 @@ final class Config
             'source_policy' => array(
                 'mode'           => 'primary_fallback',
                 'primary'        => array('weather' => 'celestrak', 'amateur' => 'celestrak'),
-                'fallback'       => array('weather' => 'spacetrack', 'amateur' => 'spacetrack'),
+                'fallback'       => array(
+                    'weather' => 'spacetrack', 'amateur' => 'spacetrack',
+                    'amsat'   => 'spacetrack', 'satnogs' => 'spacetrack',
+                ),
+                'spacetrack_incremental_days' => 1,
                 'block_cooldown' => 7200,
             ),
 
@@ -748,10 +752,10 @@ final class Config
                     'attribution' => 'AMSAT',
                 ),
                 'satnogs' => array(
-                    'label'   => 'SatNOGS DB TLE',
-                    'url'     => 'https://db.satnogs.org/api/tle/?format=json',
+                    'label'   => 'SatNOGS DB OMM',
+                    'url'     => 'https://db.satnogs.org/api/orbital/?format=omm-json',
                     'ttl'     => 10800,
-                    'parser'  => 'satnogs-json',
+                    'parser'  => 'omm-json',
                     'accept'  => 'application/json',
                     'attribution' => 'SatNOGS DB (libre.space)',
                 ),

@@ -30,12 +30,17 @@ final class SourceMerge
     /** @var SpacetrackClient|null */
     private static $spacetrack = null;
 
+    /** @var array<string,string[]> per-process memo for groupIds() */
+    private static $groupCache = array();
+
     /**
      * Source id => provider group name for the static membership list.
      */
     const GROUP_FOR_SOURCE = array(
         'weather' => 'weather',
         'amateur' => 'amateur',
+        'amsat'   => 'amsat',
+        'satnogs' => 'satnogs',
     );
 
     /** 测试用：丢掉已构造的客户端（配置可能在这之后才设好）。 */
@@ -210,20 +215,39 @@ final class SourceMerge
      */
     public static function groupIds($group)
     {
-        static $cache = array();
-        if (isset($cache[$group])) {
-            return $cache[$group];
+        if (isset(self::$groupCache[$group])) {
+            return self::$groupCache[$group];
         }
         $file = Config::path('conf/tle-groups.php');
-        $cache[$group] = array();
+        self::$groupCache[$group] = array();
         if (is_file($file)) {
             $data = require $file;
             if (is_array($data) && isset($data[$group]['ids']) && is_array($data[$group]['ids'])) {
-                $cache[$group] = array_map('strval', $data[$group]['ids']);
+                self::$groupCache[$group] = array_map('strval', $data[$group]['ids']);
+            }
+        }
+        if (self::$groupCache[$group] === array()) {
+            // AMSAT and SatNOGS have no generated membership file: their group is
+            // exactly the NORAD set in their last cached dataset. Reading the stale
+            // copy is the point -- a source is stale precisely when this data exists
+            // but could not be refreshed.
+            $entry = \SatApi\Cache\Store::read('dataset:tle:' . $group, 'serialize');
+            if ($entry !== null && isset($entry['value']) && is_array($entry['value'])) {
+                foreach (array_keys($entry['value']) as $id) {
+                    if (preg_match('/^[0-9]{1,9}$/', (string) $id) === 1) {
+                        self::$groupCache[$group][] = (string) $id;
+                    }
+                }
             }
         }
 
-        return $cache[$group];
+        return self::$groupCache[$group];
+    }
+
+    /** Tests and long-lived workers: forget memoised membership lists. */
+    public static function resetGroupCache()
+    {
+        self::$groupCache = array();
     }
 
     /**
@@ -257,8 +281,12 @@ final class SourceMerge
         $snapshot = SpacetrackGp::snapshot();
         if ($snapshot !== null) {
             $records = self::sliceGroup($snapshot['body'], $sourceId, $ids, $parse);
-            $ms = (int) round((microtime(true) - $started) * 1000);
+            // Only merge when the snapshot actually contains this group. Merging
+            // first made a weather/amateur snapshot look like a successful SatNOGS
+            // fallback (the old cached records filled the empty slice).
             if ($records !== array()) {
+                $records = self::mergeWithLocal($sourceId, $records);
+                $ms = (int) round((microtime(true) - $started) * 1000);
                 Metrics::upstream('spacetrack:' . $sourceId, true, $ms, '');
 
                 return array(
@@ -298,8 +326,22 @@ final class SourceMerge
         }
 
         // 3. ONE combined query for every fallback group, then sliced locally.
+        //
+        // A NORAD list is the precise query, but SpaceTrack answers 414 when the
+        // URL is too long (measured 2026-12-13: 1,498 SatNOGS ids, 9.1 KB -> 414).
+        // In that case use the incremental CREATION_DATE form the client already
+        // documents: one request for everything created in the last day, merged
+        // over the cached records so objects the window missed keep their old
+        // elements instead of disappearing.
         $union = self::fallbackUnionIds();
-        $res = $client->tleForIds($union, '3le');
+        $maxIds = max(1, (int) Config::get('sources.spacetrack.max_ids', 400));
+        $urlLen = 120 + strlen(implode(',', $union));
+        $incremental = count($union) > $maxIds || $urlLen > 3600;
+        if ($incremental) {
+            $res = $client->incremental((float) Config::get('source_policy.spacetrack_incremental_days', 1), '3le');
+        } else {
+            $res = $client->tleForIds($union, '3le');
+        }
         $ms = (int) round((microtime(true) - $started) * 1000);
 
         if (!$res['ok']) {
@@ -340,6 +382,7 @@ final class SourceMerge
             );
         }
 
+        $records = self::mergeWithLocal($sourceId, $records);
         Metrics::upstream('spacetrack:' . $sourceId, true, $ms, '');
 
         return array(
@@ -349,11 +392,42 @@ final class SourceMerge
             'detail'  => array(
                 'source'   => 'query',
                 'query'    => 1,
+                'mode'     => $incremental ? 'incremental' : 'ids',
                 'ids'      => count($union),
                 'returned' => count($records),
                 'ms'       => $ms,
             ),
         );
+    }
+
+    /**
+     * Overlay SpaceTrack records on the cached copy, newest epoch wins.
+     *
+     * Needed for the incremental path: CREATION_DATE returns only objects whose
+     * elements were created in the window, so replacing the dataset with that
+     * response would delete every other satellite. It is also harmless for the
+     * id-list path, where the response covers the group.
+     *
+     * @param array<string,array> $records
+     * @return array<string,array>
+     */
+    private static function mergeWithLocal($sourceId, array $records)
+    {
+        $entry = \SatApi\Cache\Store::read('dataset:tle:' . $sourceId, 'serialize');
+        if ($entry === null || !isset($entry['value']) || !is_array($entry['value'])) {
+            return $records;
+        }
+        $merged = $entry['value'];
+        foreach ($records as $norad => $record) {
+            $key = (string) $norad;
+            $newEpoch = (int) ($record['epoch_unix'] ?? 0);
+            $oldEpoch = isset($merged[$key]['epoch_unix']) ? (int) $merged[$key]['epoch_unix'] : -1;
+            if (!isset($merged[$key]) || $newEpoch >= $oldEpoch) {
+                $merged[$key] = $record;
+            }
+        }
+
+        return $merged;
     }
 
     /**
@@ -435,6 +509,9 @@ final class SourceMerge
         }
         if ($missing === array()) {
             return array('records' => $records, 'added' => 0, 'error' => '');
+        }
+        if (count($missing) > max(1, (int) Config::get('sources.spacetrack.max_ids', 400))) {
+            return array('records' => $records, 'added' => 0, 'error' => 'too many missing ids for one GP query');
         }
 
         $client = self::spacetrack();

@@ -110,7 +110,10 @@ HTTPS**，因此"换 HTTP 拉取"救不了它——回退只会快速确认 301 
 
 要点：**它自愈的条件是"2 小时内不再请求"**。所以被限流时**每一次重试都在重置计时器**。
 处理方式是 `source_cooldown`（403/429 → 默认 7200s；连接超时/DNS 失败 → 900s），
-期间自动走备源。warmup 已从**每小时**降到**每 6 小时**（`0 */6 * * *`）。
+期间自动走备源。warmup 现在**每小时检查一次**（`12 * * * *`），但 `refresh` 只在源 TTL
+到期时取数：上游请求频率仍是 CelesTrak 6h / SatNOGS 3h / AMSAT 12h。原来的固定 6h cron 与
+6h TTL 会相位漂移（06:12 那轮离过期只差 6 分钟，命中缓存跳过，下一次要等到 12:12），
+2026-12-13 因此看到 CelesTrak 连续 stale 9 小时。
 
 ---
 
@@ -1127,8 +1130,10 @@ bash /www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh --target=tle # 仅 TL
 bash /www/wwwroot/satellite.api.authskin.xyz/bin/warmup.sh --dry-run    # 只看会做什么
 ```
 
-调度在**宝塔 → 计划任务 → Shell 脚本**里，**每 6 小时、每小时的第 12 分钟**一条：
-`12 */6 * * *`（00:12 / 06:12 / 12:12 / 18:12 服务器时间）。2026-12-11 之前是
+调度在**宝塔 → 计划任务 → Shell 脚本**里，**每小时第 12 分钟**一条：
+`12 * * * *`（服务器时间）。`refresh` 只补到期源，所以这不会增加上游请求频率。
+2026-12-13 之前是 `12 */6 * * *`：固定 6h 调度与 6h TTL 会漂移，某一轮刚好在过期前几分钟
+跑完就跳过，下一轮要等 6 小时，CelesTrak 因此在 TTL 过期后持续展示 stale。2026-12-11 之前是
 `2 */1 * * *`（每小时 :02），而且 `refresh` 会强制取数，于是 CelesTrak 每小时被拉一次、
 Space-Track 兜底时一次跑出 7 个 GP 查询——**这正是账号被暂停的原因**。
 
@@ -1139,8 +1144,8 @@ Space-Track 兜底时一次跑出 7 个 GP 查询——**这正是账号被暂�
 | `php index.php refresh --target=...` | **只补到期（TTL）的源** | cron / `bin/warmup.sh` |
 | `php index.php reload --target=...` | 忽略 TTL，强制重拉 | 人工，排障时 |
 
-> 如果宝塔面板重写 crontab，把这条任务改回 `12 */6 * * *`（面板里就是"每 6 小时"，
-> 但分钟要设成 12，不要用默认的 0 或 2）。
+> 如果宝塔面板重写 crontab，把这条任务改回 `12 * * * *`（每小时，分钟设成 12，
+> 不要用默认的 0 或 2）。`refresh` 的 TTL 判断保证不会每小时真的去拉上游。
 
 > **2026-12-11 → 12-12 复发一次，后果是 24 小时的数据全部 Stale**：部署把 `bin/warmup.sh`
 > 的可执行位又冲成 `0644`，而面板 wrapper 是**直接调用**脚本（不是 `bash`），于是每次
@@ -1150,7 +1155,7 @@ Space-Track 兜底时一次跑出 7 个 GP 查询——**这正是账号被暂�
 > `logs/warmup.log` 而不是面板的“成功”；测试里也加了可执行位断言。
 >
 > **为什么必须带 `bash` 前缀**：2026-12-05 排查发现 `bin/warmup.sh` 在服务器上是 `0644`，
-> 宝塔 wrapper 每 6 小时打一行 `Permission denied`，却仍然在末尾打 `★ Successful`——
+> 宝塔 wrapper 每次运行打一行 `Permission denied`，却仍然在末尾打 `★ Successful`——
 > 预热从那次部署起就没跑过，日志里 75 条失败全是这个原因，而面板看起来一切正常。
 > `bash <path>` 不依赖可执行位；脚本启动时也会自己补 `chmod +x`。
 
@@ -1254,11 +1259,18 @@ The automatic scripts have been stopped and the code has been changed:
 
   * GP queries are capped at ONE per hour by an atomic, cross-process gate
     (shared state file + flock), so cron, CLI and web requests cannot race.
-  * ONE combined request for every object we need (a single NORAD_CAT_ID list,
-    currently 167 ids, one URL). No chunking.
-  * The response is stored locally and reused for 6 hours by both groups.
+  * ONE combined request for every object we need. When the combined NORAD_CAT_ID
+    list fits in one URL it is used; when it does not (SpaceTrack answers 414 past
+    roughly 4 KB, measured with 1,498 SatNOGS ids), the single request switches to
+    the incremental CREATION_DATE form and is merged over our cached records. We
+    never split the list and never issue a second query.
+  * The fallback covers CelesTrak, AMSAT and SatNOGS orbit feeds, so any one of
+    them can be served by SpaceTrack while its own upstream is stale or down.
+    Multiple groups can be covered by the same stored response.
+  * The response is stored locally and reused for 6 hours.
   * GP is only queried at 5-25 or 35-55 minutes past the hour, never at :00/:30.
-  * Scheduled fetching is every 6 hours; a forced reload exists only for manual
+  * Scheduled checking is hourly; only sources whose TTL has expired are fetched,
+    so upstream requests stay at 6h / 3h / 12h. A forced reload exists only for manual
     troubleshooting and is not run by cron.
 
 Exact URLs and times (all times UTC; server is UTC+8, cron runs at :12 local):
@@ -1270,13 +1282,15 @@ Exact URLs and times (all times UTC; server is UTC+8, cron runs at :12 local):
   2. Space-Track gp class (fallback only when CelesTrak is unavailable;
      at most one request per hour, only inside the allowed window):
      https://www.space-track.org/basicspacedata/query/class/gp/NORAD_CAT_ID/<ids>/format/3le
+     (or, when the id list is too long, the single incremental form:
+      https://www.space-track.org/basicspacedata/query/class/gp/decay_date/null-val/CREATION_DATE/%3Enow-1/format/3le)
 
-  3. SatNOGS DB (every 6h, same schedule)
-     https://db.satnogs.org/api/tle/?format=json
+  3. SatNOGS DB (orbital elements, 3h TTL; checked hourly, fetched when due)
+     https://db.satnogs.org/api/orbital/?format=omm-json
      https://db.satnogs.org/api/satellites/
      https://db.satnogs.org/api/transmitters/
 
-  4. AMSAT daily TLE file (12h TTL, at most twice a day)
+  4. AMSAT daily TLE file (12h TTL; SpaceTrack covers it if the file is stale)
      https://www.amsat.org/tle/dailytile.txt
 
 We store all responses locally and serve our users from that cache; we do not
@@ -1883,3 +1897,4 @@ blur:  8px → 0px，约 39 个中间值（连续去焦，不是跳变）
 | **宽松模式** | 同意未被强制：不阻断，只在响应里标注 |
 | **Stat-Led** | 页面首屏以实时服务数字开场，而非口号 |
 | **零外联** | 访客浏览器不访问任何第三方域名 |
+| 2026-12-13 | 预热改为**每小时检查、TTL 决定是否取数**；SpaceTrack 兜底覆盖 AMSAT/SatNOGS；SatNOGS 轨道改 OMM | 固定 6h cron 与 6h TTL 相位漂移导致 CelesTrak stale 9h；SpaceTrack 一次 GP 覆盖多组，超出 URL 上限走增量 CREATION_DATE；测试 1458 |

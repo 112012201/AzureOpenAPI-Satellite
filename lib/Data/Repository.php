@@ -221,6 +221,10 @@ final class Repository
                     }
 
                     if ($primaryRecords !== null) {
+                        // A successful primary means the block is over; keeping a
+                        // stale cooldown would make every later decision (status
+                        // board, fallback routing) think the primary is still down.
+                        SourceMerge::clearCooldown($id);
                         // Complement only: the primary stays authoritative for every
                         // id it returned, and the fallback fills genuine gaps.
                         $merged = SourceMerge::complementMissing($id, $primaryRecords, array(__CLASS__, 'parseBody'));

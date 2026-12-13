@@ -86,7 +86,16 @@ final class StatusPage
             if (strtolower((string) $fallbackProvider) !== 'spacetrack') {
                 continue;
             }
-            if (SourceMerge::inCooldown((string) $fallbackSource)) {
+            // A source needs cover when its cached dataset is stale/expired. A
+            // leftover cooldown with fresh data is not "needs cover": CelesTrak can
+            // block one attempt and then answer the next, and the cached records
+            // are still valid. Measured 2026-12-13: a fresh 72/95-object fetch was
+            // still labelled REPLACE because an older cooldown marker remained.
+            $head = Store::readMeta('dataset:tle:' . $fallbackSource);
+            $storedAt = $head !== null && isset($head['meta']['stored_at']) ? (int) $head['meta']['stored_at'] : 0;
+            $sourceTtl = $head !== null && isset($head['meta']['ttl']) ? (int) $head['meta']['ttl'] : 0;
+            $needsCover = $storedAt === 0 || ($sourceTtl > 0 && time() - $storedAt >= $sourceTtl);
+            if ($needsCover) {
                 $stVendors[$vendorNames[$fallbackSource] ?? ucfirst((string) $fallbackSource)] = true;
             }
         }
