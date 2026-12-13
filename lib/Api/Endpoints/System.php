@@ -5,6 +5,7 @@ namespace SatApi\Api\Endpoints;
 use SatApi\Cache\Store;
 use SatApi\Config;
 use SatApi\Data\Repository;
+use SatApi\Data\SpacetrackStatus;
 use SatApi\Http\Request;
 use SatApi\Http\Response;
 use SatApi\Support\Duration;
@@ -412,6 +413,7 @@ final class System extends Base
                 ),
                 'cache_files' => $cacheFiles,
                 'maintenance' => $maintenance,
+                'spacetrack'  => SpacetrackStatus::get(),
             ),
             'alerts'    => $alerts,
             'metrics'   => array(

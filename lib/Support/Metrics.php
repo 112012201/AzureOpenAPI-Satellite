@@ -270,7 +270,8 @@ final class Metrics
         $endpointAliases = array(
             'tle_modern' => 'oif_modern', 'tle_merge' => 'oif_merge', 'tle_merge_php' => 'oif_merge',
             'tle_source' => 'oif_source', 'tle_weather' => 'celestrak_weather',
-            'tle_amateur' => 'celestrak_amateur', 'tle_amsat' => 'amsat_tle', 'tle_satnogs' => 'satnogs_tle',
+            'tle_amateur' => 'celestrak_amateur', 'tle_amsat' => 'amsat_tle', 'tle_satnogs' => 'satnogs_omm',
+            'satnogs_tle' => 'satnogs_omm',
         );
         $rawEndpoints = array();
         foreach ($data['endpoints'] as $name => $bucket) {

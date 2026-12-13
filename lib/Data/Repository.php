@@ -42,7 +42,7 @@ final class Repository
         'celestrak_weather',
         'celestrak_amateur',
         'amsat_tle',
-        'satnogs_tle',
+        'satnogs_omm',
     );
 
     /**
@@ -59,7 +59,7 @@ final class Repository
             'celestrak_weather'      => 'dataset:tle:weather',
             'celestrak_amateur'      => 'dataset:tle:amateur',
             'amsat_tle'              => 'dataset:tle:amsat',
-            'satnogs_tle'            => 'dataset:tle:satnogs',
+            'satnogs_omm'            => 'dataset:tle:satnogs',
             'satnogs_satellites'     => 'dataset:satnogs_satellites',
             'satnogs_transmitters'   => 'dataset:satnogs_transmitters',
         );

@@ -203,6 +203,7 @@ function sample_metrics(array $snapshot)
         'type' => 'metrics',
         't' => time(),
         'overall' => (string) $snapshot['overall'],
+        'spacetrack' => \SatApi\Data\SpacetrackStatus::get(),
         'uptime_seconds' => (int) $summary['uptime_seconds'],
         'requests' => $summary['totals'],
         'endpoints' => array_slice($endpoints, 0, 8),

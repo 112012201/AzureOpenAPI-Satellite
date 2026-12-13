@@ -268,6 +268,10 @@ final class SpacetrackGp
      */
     public static function snapshot()
     {
+        $meta = self::meta();
+        if (empty($meta['exists']) || empty($meta['fresh'])) {
+            return null;
+        }
         $file = self::file('spacetrack.gp.json');
         if (!is_file($file)) {
             return null;
@@ -289,6 +293,76 @@ final class SpacetrackGp
     }
 
     /**
+     * Cheap description of the snapshot for the live board and /v1/health.
+     *
+     * The snapshot body can be megabytes after an incremental query, so the board
+     * must not decode it just to read size/age. A small sidecar carries those facts;
+     * an existing snapshot from before the sidecar is migrated on first read.
+     *
+     * @return array{exists:bool,fetched_at:int,bytes:int,ids_count:int,ttl:int,fresh:bool}
+     */
+    public static function meta()
+    {
+        $ttl = max(60, (int) Config::get('sources.spacetrack.snapshot_ttl', 21600));
+        $metaFile = self::file('spacetrack.gp.meta.json');
+        if (is_file($metaFile)) {
+            $data = json_decode((string) @file_get_contents($metaFile), true);
+            if (is_array($data) && isset($data['fetched_at'], $data['bytes'])) {
+                $fetchedAt = (int) $data['fetched_at'];
+                return array(
+                    'exists'     => true,
+                    'fetched_at' => $fetchedAt,
+                    'bytes'      => (int) $data['bytes'],
+                    'ids_count'  => isset($data['ids_count']) ? (int) $data['ids_count'] : 0,
+                    'ttl'        => $ttl,
+                    'fresh'      => $fetchedAt + $ttl > time(),
+                );
+            }
+        }
+
+        $file = self::file('spacetrack.gp.json');
+        if (!is_file($file)) {
+            return array('exists' => false, 'fetched_at' => 0, 'bytes' => 0, 'ids_count' => 0, 'ttl' => $ttl, 'fresh' => false);
+        }
+        $data = json_decode((string) @file_get_contents($file), true);
+        if (!is_array($data) || !isset($data['fetched_at'], $data['body'])) {
+            return array('exists' => false, 'fetched_at' => 0, 'bytes' => 0, 'ids_count' => 0, 'ttl' => $ttl, 'fresh' => false);
+        }
+        $fetchedAt = (int) $data['fetched_at'];
+        $bytes = strlen((string) $data['body']);
+        $idsCount = isset($data['ids']) && is_array($data['ids']) ? count($data['ids']) : 0;
+        self::writeMeta($fetchedAt, $bytes, $idsCount);
+
+        return array(
+            'exists'     => true,
+            'fetched_at' => $fetchedAt,
+            'bytes'      => $bytes,
+            'ids_count'  => $idsCount,
+            'ttl'        => $ttl,
+            'fresh'      => $fetchedAt + $ttl > time(),
+        );
+    }
+
+    private static function writeMeta($fetchedAt, $bytes, $idsCount)
+    {
+        $file = self::file('spacetrack.gp.meta.json');
+        $payload = json_encode(array(
+            'fetched_at' => (int) $fetchedAt,
+            'bytes'      => (int) $bytes,
+            'ids_count'  => (int) $idsCount,
+        ), JSON_UNESCAPED_SLASHES);
+        $tmp = $file . '.' . getmypid() . '.tmp';
+        if (@file_put_contents($tmp, (string) $payload, LOCK_EX) === false) {
+            return;
+        }
+        @chmod($tmp, 0644);
+        self::claimOwnership($tmp);
+        if (!@rename($tmp, $file)) {
+            @unlink($tmp);
+        }
+    }
+
+    /**
      * @param string   $body
      * @param string[] $ids
      * @return bool
@@ -296,8 +370,9 @@ final class SpacetrackGp
     public static function storeSnapshot($body, array $ids)
     {
         $file = self::file('spacetrack.gp.json');
+        $fetchedAt = time();
         $payload = json_encode(array(
-            'fetched_at' => time(),
+            'fetched_at' => $fetchedAt,
             'ids'        => array_values(array_map('strval', $ids)),
             'body'       => (string) $body,
         ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
@@ -316,6 +391,7 @@ final class SpacetrackGp
             return false;
         }
         self::claimOwnership($file);
+        self::writeMeta($fetchedAt, strlen((string) $body), count($ids));
         Logger::info('spacetrack_gp_snapshot', array('ids' => count($ids), 'bytes' => strlen((string) $body)));
 
         return true;
@@ -324,7 +400,7 @@ final class SpacetrackGp
     /** 测试用：清掉全部闸门/快照状态。 */
     public static function reset()
     {
-        foreach (array('spacetrack.gp.stamp', 'spacetrack.gp.json', 'spacetrack.denied') as $name) {
+        foreach (array('spacetrack.gp.stamp', 'spacetrack.gp.json', 'spacetrack.gp.meta.json', 'spacetrack.denied') as $name) {
             @unlink(self::file($name));
         }
     }

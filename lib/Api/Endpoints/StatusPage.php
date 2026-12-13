@@ -4,8 +4,7 @@ namespace SatApi\Api\Endpoints;
 
 use SatApi\Cache\Store;
 use SatApi\Config;
-use SatApi\Data\SourceMerge;
-use SatApi\Data\SpacetrackGp;
+use SatApi\Data\SpacetrackStatus;
 
 /**
  * Live status board.
@@ -67,55 +66,14 @@ final class StatusPage
          * different kind of thing, which it is not -- it is a cache entry with a
          * gate in front of it.
          */
-        $stEnabled = (bool) Config::get('sources.spacetrack.enabled', false);
-        $stCreds = trim((string) Config::get('sources.spacetrack.identity', '')) !== ''
-            && trim((string) Config::get('sources.spacetrack.password', '')) !== '';
-        $stConfigured = $stEnabled && $stCreds;
-        $stNow = time();
-        $stSnapshot = SpacetrackGp::snapshot();
-        $stTtl = max(60, (int) Config::get('sources.spacetrack.snapshot_ttl', 21600));
-        $stSize = $stSnapshot !== null ? strlen((string) $stSnapshot['body']) : 0;
-        $stAge = $stSnapshot !== null ? max(0, $stNow - (int) $stSnapshot['fetched_at']) : 0;
-
-        // Which upstreams SpaceTrack is currently standing in for. The mapping is
-        // configuration (sources.source_policy.fallback), not a hardcoded pair, so
-        // adding a fallback later automatically appears here.
-        $stVendors = array();
-        $vendorNames = array('weather' => 'CelesTrak', 'amateur' => 'CelesTrak', 'amsat' => 'AMSAT', 'satnogs' => 'SatNOGS');
-        foreach ((array) Config::get('source_policy.fallback', array()) as $fallbackSource => $fallbackProvider) {
-            if (strtolower((string) $fallbackProvider) !== 'spacetrack') {
-                continue;
-            }
-            // A source needs cover when its cached dataset is stale/expired. A
-            // leftover cooldown with fresh data is not "needs cover": CelesTrak can
-            // block one attempt and then answer the next, and the cached records
-            // are still valid. Measured 2026-12-13: a fresh 72/95-object fetch was
-            // still labelled REPLACE because an older cooldown marker remained.
-            $head = Store::readMeta('dataset:tle:' . $fallbackSource);
-            $storedAt = $head !== null && isset($head['meta']['stored_at']) ? (int) $head['meta']['stored_at'] : 0;
-            $sourceTtl = $head !== null && isset($head['meta']['ttl']) ? (int) $head['meta']['ttl'] : 0;
-            $needsCover = $storedAt === 0 || ($sourceTtl > 0 && time() - $storedAt >= $sourceTtl);
-            if ($needsCover) {
-                $stVendors[$vendorNames[$fallbackSource] ?? ucfirst((string) $fallbackSource)] = true;
-            }
-        }
-        $stReplaceText = $stVendors !== array()
-            ? 'Replace to ' . implode(', ', array_keys($stVendors))
-            : 'No replace';
-
-        if (!$stConfigured) {
-            $stState = 'IDLE';
-            $stClass = 'idle';
-        } elseif ($stVendors !== array()) {
-            $stState = 'REPLACE';
-            $stClass = 'replace';
-        } elseif ($stSnapshot !== null) {
-            $stState = 'ALREADY';
-            $stClass = 'already';
-        } else {
-            $stState = 'IDLE';
-            $stClass = 'idle';
-        }
+        $st = SpacetrackStatus::get();
+        $stState = $st['state'];
+        $stClass = $st['class'];
+        $stFresh = $st['fresh'];
+        $stReplaceText = $st['vendor'];
+        $stSize = $st['size'];
+        $stAge = $st['age_seconds'];
+        $stTtl = $st['ttl'];
 
         $cacheRows = '';
         foreach ($health['checks']['cache_files'] as $name => $entry) {
@@ -128,7 +86,7 @@ final class StatusPage
             $safeName = htmlspecialchars((string) $name, ENT_QUOTES, 'UTF-8');
             $cacheRows .= '<tr class="row row--' . $state . '" data-cache="' . $safeName . '">'
                 . '<td class="row__name"><code>' . $safeName . '</code></td>'
-                . '<td data-col="state"><span class="st st--' . $state . '">' . $state . '</span></td>'
+                . '<td data-col="state"><span class="st st--' . $state . '">' . strtoupper($state) . '</span></td>'
                 . '<td class="num" data-col="size">' . ($exists ? self::bytes((int) $entry['size']) : '—') . '</td>'
                 . '<td class="num" data-col="age">' . ($exists ? htmlspecialchars((string) $entry['age_human'], ENT_QUOTES, 'UTF-8') : '—') . '</td>'
                 . '<td class="num" data-col="ttl">' . ($ttl > 0 ? $ttl . 's' : '—') . '</td>'
@@ -136,12 +94,12 @@ final class StatusPage
                 . '</tr>';
         }
 
-        $cacheRows .= '<tr class="row row--' . (!empty($stSnapshot) ? 'fresh' : 'stale') . '" data-cache="spacetrack">'
+        $cacheRows .= '<tr class="row row--' . ($stFresh ? 'fresh' : 'stale') . '" data-cache="spacetrack">'
             . '<td class="row__name"><code>spacetrack</code></td>'
             . '<td data-col="state"><span class="st st--' . $stClass . '">' . $stState . '</span></td>'
-            . '<td class="num" data-col="size">' . ($stSnapshot !== null ? self::bytes($stSize) : '—') . '</td>'
-            . '<td class="num" data-col="age">' . ($stSnapshot !== null ? Store::humanAge($stAge) : '—') . '</td>'
-            . '<td class="num" data-col="ttl">' . ($stSnapshot !== null ? $stTtl . 's' : '—') . '</td>'
+            . '<td class="num" data-col="size">' . ($stFresh ? self::bytes($stSize) : '—') . '</td>'
+            . '<td class="num" data-col="age">' . ($stFresh ? Store::humanAge($stAge) : '—') . '</td>'
+            . '<td class="num" data-col="ttl">' . ($stFresh ? $stTtl . 's' : '—') . '</td>'
             . '<td class="muted small" data-col="vendor">' . htmlspecialchars($stReplaceText, ENT_QUOTES, 'UTF-8') . '</td>'
             . '</tr>';
 
@@ -152,7 +110,7 @@ final class StatusPage
             $maintenanceRows .= '<tr data-maint="' . $safeId . '">'
                 . '<td class="row__name"><code>' . $safeId . '</code></td>'
                 . '<td data-col="state"><span class="st st--' . ($on ? 'stale' : 'fresh') . '">'
-                . ($on ? 'paused' : 'live') . '</span></td>'
+                . strtoupper($on ? 'paused' : 'live') . '</span></td>'
                 . '<td class="muted" data-col="msg">' . ($on ? htmlspecialchars((string) $state['message'], ENT_QUOTES, 'UTF-8') : '—') . '</td>'
                 . '<td class="num muted">' . htmlspecialchars((string) $state['source'], ENT_QUOTES, 'UTF-8') . '</td>'
                 . '</tr>';
@@ -275,7 +233,7 @@ body[data-page="status"] tr:last-child td { border-bottom: 0; }
 .st--stale { color: var(--warn); }
 .st--missing { color: var(--bad); }
 .st--idle { color: var(--fg-muted); }
-.st--already { color: var(--ok); }
+.st--prepare { color: var(--ok); }
 .st--replace { color: var(--warn); }
 
 .foot { margin-top: 34px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--fg-muted); font-size: 0.82rem; display: flex; gap: 16px; flex-wrap: wrap; justify-content: space-between; }
@@ -465,7 +423,7 @@ body[data-page="status"] .foot a { color: var(--primary); }
       if (!row) { continue; }
       row.className = 'row row--' + c.state;
       var state = row.querySelector('[data-col="state"]');
-      if (state) { state.innerHTML = '<span class="st st--' + c.state + '">' + c.state + '</span>'; }
+      if (state) { state.innerHTML = '<span class="st st--' + c.state + '">' + c.state.toUpperCase() + '</span>'; }
       var age = row.querySelector('[data-col="age"]');
       if (age) { age.textContent = c.state === 'missing' ? '—' : dur(c.age_seconds); }
       var size = row.querySelector('[data-col="size"]');
@@ -525,6 +483,25 @@ body[data-page="status"] .foot a { color: var(--primary); }
     }
   }
 
+  function paintSpaceTrack(s) {
+    if (!s) { return; }
+    var row = document.querySelector('[data-cache="spacetrack"]');
+    if (!row) { return; }
+    row.className = 'row row--' + (s.fresh ? 'fresh' : 'stale');
+    var state = row.querySelector('[data-col="state"]');
+    if (state) {
+      state.innerHTML = '<span class="st st--' + s.class + '">' + s.state + '</span>';
+    }
+    var size = row.querySelector('[data-col="size"]');
+    if (size) { size.textContent = s.fresh && s.size ? bytes(s.size) : '—'; }
+    var age = row.querySelector('[data-col="age"]');
+    if (age) { age.textContent = s.fresh ? dur(s.age_seconds) : '—'; }
+    var ttl = row.querySelector('[data-col="ttl"]');
+    if (ttl) { ttl.textContent = s.fresh && s.ttl > 0 ? s.ttl + 's' : '—'; }
+    var vendor = row.querySelector('[data-col="vendor"]');
+    if (vendor) { vendor.textContent = s.vendor || 'No replace'; }
+  }
+
   function paintMetrics(m) {
     paintVerdict(m.overall);
     set('uptime', dur(m.uptime_seconds));
@@ -535,6 +512,7 @@ body[data-page="status"] .foot a { color: var(--primary); }
     set('bytes', bytes(m.requests.bytes));
     set('checked', new Date(m.t * 1000).toISOString().replace('T', ' ').slice(0, 19) + ' UTC');
     paintCaches(m.caches || []);
+    paintSpaceTrack(m.spacetrack);
     paintEndpoints(m.endpoints || []);
     paintUpstream(m.upstream || {});
     pushPulse(m.requests.requests);
@@ -555,7 +533,7 @@ body[data-page="status"] .foot a { color: var(--primary); }
         var cell = row.querySelector('[data-col="state"]');
         if (cell) {
           cell.innerHTML = '<span class="st st--' + (st.enabled ? 'stale' : 'fresh') + '">' +
-            (st.enabled ? 'paused' : 'live') + '</span>';
+            (st.enabled ? 'PAUSED' : 'LIVE') + '</span>';
         }
         var msg = row.querySelector('[data-col="msg"]');
         if (msg) { msg.textContent = st.enabled ? (st.message || '') : '—'; }

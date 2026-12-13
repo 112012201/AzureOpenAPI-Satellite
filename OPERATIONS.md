@@ -1897,4 +1897,4 @@ blur:  8px → 0px，约 39 个中间值（连续去焦，不是跳变）
 | **宽松模式** | 同意未被强制：不阻断，只在响应里标注 |
 | **Stat-Led** | 页面首屏以实时服务数字开场，而非口号 |
 | **零外联** | 访客浏览器不访问任何第三方域名 |
-| 2026-12-13 | 预热改为**每小时检查、TTL 决定是否取数**；SpaceTrack 兜底覆盖 AMSAT/SatNOGS；SatNOGS 轨道改 OMM | 固定 6h cron 与 6h TTL 相位漂移导致 CelesTrak stale 9h；SpaceTrack 一次 GP 覆盖多组，超出 URL 上限走增量 CREATION_DATE；测试 1458 |
+| 2026-12-13 | 预热改为**每小时检查、TTL 决定是否取数**；SpaceTrack 兜底覆盖 AMSAT/SatNOGS；SatNOGS 轨道改 OMM；Dataset 的 spacetrack 行随 WSS 心跳更新 | 固定 6h cron 与 6h TTL 相位漂移导致 CelesTrak stale 9h；SpaceTrack 一次 GP 覆盖多组，超出 URL 上限走增量 CREATION_DATE；状态改为 IDLE/PREPARE/REPLACE、State 列全大写、satnogs_tle→satnogs_omm；测试 1465 |

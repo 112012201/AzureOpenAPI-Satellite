@@ -694,7 +694,10 @@ T::truthy(isset($health['checks']['cache_files']['oif_merged']), 'the merged agg
 T::truthy(isset($health['checks']['cache_files']['celestrak_weather']), 'weather is named after its upstream provider');
 T::truthy(isset($health['checks']['cache_files']['celestrak_amateur']), 'amateur is named after its upstream provider');
 T::truthy(isset($health['checks']['cache_files']['amsat_tle']), 'AMSAT is named after its upstream provider');
-T::truthy(isset($health['checks']['cache_files']['satnogs_tle']), 'SatNOGS TLE is named after its upstream provider');
+T::truthy(isset($health['checks']['cache_files']['satnogs_omm']), 'SatNOGS OMM is named after its upstream format');
+T::truthy(isset($health['checks']['spacetrack']['state']), 'health exposes the SpaceTrack state for live consumers');
+T::truthy(in_array($health['checks']['spacetrack']['state'], array('IDLE', 'PREPARE', 'REPLACE'), true),
+    'the SpaceTrack state vocabulary is IDLE / PREPARE / REPLACE');
 T::truthy(isset($health['checks']['cache_files']['satnogs_transmitters']), 'satnogs_transmitters cache key preserved');
 T::same(array(), array_values(array_filter(array_keys($health['checks']['cache_files']), static function ($name) {
     return strpos((string) $name, 'tle_') === 0;
@@ -1743,14 +1746,22 @@ T::truthy(strpos($statusPage, 'Last get time') !== false, 'the status board show
 T::truthy(strpos($statusPage, 'data-col="gettime"') !== false, 'the status board renders the last get timestamp');
 T::truthy(strpos($statusPage, 's.last_get_at') !== false, 'the live updater refreshes the last get timestamp');
 T::truthy(strpos($statusPage, 'data-cache="spacetrack"') !== false, 'SpaceTrack is a row in the dataset table, not a footnote');
-T::truthy(strpos($statusPage, 'ALREADY') !== false && strpos($statusPage, 'REPLACE') !== false && strpos($statusPage, 'IDLE') !== false,
-    'its state vocabulary is IDLE / ALREADY / REPLACE');
-T::truthy(strpos($statusPage, 'Replace to ') !== false && strpos($statusPage, 'No replace') !== false,
+$stStatusSource = (string) @file_get_contents(Config::path('lib/Data/SpacetrackStatus.php'));
+T::truthy(strpos($stStatusSource, "'PREPARE'") !== false && strpos($stStatusSource, "'REPLACE'") !== false && strpos($stStatusSource, "'IDLE'") !== false,
+    'its state vocabulary is IDLE / PREPARE / REPLACE');
+T::truthy(strpos($stStatusSource, "'Replace to '") !== false && strpos($stStatusSource, "'No replace'") !== false,
     'the vendor column says who it replaces or that it replaces nobody');
-T::truthy(strpos($statusPage, 'Remaining / Replace vendor') !== false, 'the last column is shared');
-T::truthy(strpos($statusPage, '$needsCover = $storedAt === 0 ||') !== false,
+T::truthy(strpos($stStatusSource, '$storedAt === 0 ||') !== false,
     'REPLACE is driven by stale/expired data, not by a leftover cooldown alone');
-T::truthy(strpos($statusPage, 'SpacetrackGp::snapshot()') !== false, 'the row reads the real snapshot, not a literal');
+T::truthy(strpos($stStatusSource, 'SpacetrackGp::meta()') !== false, 'the row reads real snapshot metadata, not a literal');
+T::truthy(strpos($statusPage, 'SpacetrackStatus::get()') !== false, 'the initial row and the feed share one state helper');
+T::truthy(strpos($statusPage, 'strtoupper($state)') !== false, 'cache states are rendered in upper case');
+T::truthy(strpos($statusPage, 'c.state.toUpperCase()') !== false, 'live cache states are upper-cased too');
+T::truthy(strpos($statusPage, 'paintSpaceTrack') !== false, 'the SpaceTrack row has a live painter');
+T::truthy(strpos($statusPage, 'Remaining / Replace vendor') !== false, 'the last column is shared');
+$wsSource = (string) @file_get_contents(Config::path('bin/ws-server.php'));
+T::truthy(strpos($wsSource, "'spacetrack' => \SatApi\Data\SpacetrackStatus::get()") !== false,
+    'the WebSocket metrics frame carries SpaceTrack state');
 T::truthy(in_array('spacetrack', array_values((array) Config::get('source_policy.fallback', array())), true),
     'the fallback table the row reads really names SpaceTrack');
 $stClientPath = new SpacetrackClient(array('enabled' => true, 'identity' => 'x', 'password' => 'y'));

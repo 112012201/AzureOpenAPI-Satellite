@@ -616,7 +616,7 @@ final class Tle extends Base
             'weather' => 'celestrak_weather',
             'amateur' => 'celestrak_amateur',
             'amsat'   => 'amsat_tle',
-            'satnogs' => 'satnogs_tle',
+            'satnogs' => 'satnogs_omm',
         );
 
         return isset($map[$source]) ? $map[$source] : 'oif_source';
