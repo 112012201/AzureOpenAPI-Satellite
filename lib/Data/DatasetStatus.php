@@ -62,14 +62,28 @@ final class DatasetStatus
                     return array('state' => 'ERROR', 'class' => 'error', 'source' => $source);
                 }
                 if (!empty($last['replaced'])) {
-                    return array('state' => 'ERROR/REPLACE', 'class' => 'error', 'source' => $source);
+                    $stillReplacing = !empty($last['replaced_until'])
+                        ? $last['replaced_until'] > time()
+                        : SourceMerge::inCooldown($source);
+                    if ($stillReplacing) {
+                        return array('state' => 'ERROR/REPLACE', 'class' => 'error', 'source' => $source);
+                    }
+                    // Replacement window ended. A fresh cache is healthy again;
+                    // an old cache still carries the upstream error.
+                    if ($exists && !$fresh) {
+                        return array('state' => 'ERROR/STALE', 'class' => 'error', 'source' => $source);
+                    }
+                    if (!$exists) {
+                        return array('state' => 'ERROR/MISSING', 'class' => 'error', 'source' => $source);
+                    }
+                    // fall through to the normal fresh check (FRESH)
+                } else {
+                    return array(
+                        'state' => $exists ? 'ERROR/STALE' : 'ERROR/MISSING',
+                        'class' => 'error',
+                        'source' => $source,
+                    );
                 }
-
-                return array(
-                    'state' => $exists ? 'ERROR/STALE' : 'ERROR/MISSING',
-                    'class' => 'error',
-                    'source' => $source,
-                );
             }
         }
 

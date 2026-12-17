@@ -1033,7 +1033,7 @@ chattr +i .user.ini    # 改回防篡改
 | `MISSING` | 缓存被清理，且没有新的取数 |
 | `ERROR/STALE` | 最近一次上游取数失败，但有旧缓存可用 |
 | `ERROR/MISSING` | 最近一次上游取数失败，且没有旧缓存 |
-| `ERROR/REPLACE` | 上游取数失败，但已被 SpaceTrack 等备源顶替，当前有可用数据 |
+| `ERROR/REPLACE` | 上游取数失败，但已被 SpaceTrack 等备源顶替，当前有可用数据；替换窗口（主源冷却期）结束后，缓存仍新鲜则回到 `FRESH` |
 | `ERROR` | 与缓存、上游都无关的错误（例如内部错误） |
 | `PAUSED` | 该 API 正在维护，状态优先于以上所有 |
 | `IDLE` / `PREPARE` / `REPLACE` | 仅 SpaceTrack 行：无快照 / 快照就绪 / 正在顶替某个源 |
@@ -1915,4 +1915,5 @@ blur:  8px → 0px，约 39 个中间值（连续去焦，不是跳变）
 | **宽松模式** | 同意未被强制：不阻断，只在响应里标注 |
 | **Stat-Led** | 页面首屏以实时服务数字开场，而非口号 |
 | **零外联** | 访客浏览器不访问任何第三方域名 |
-| 2026-12-13 | 预热改为**每小时检查、TTL 决定是否取数**；SpaceTrack 兜底覆盖 AMSAT/SatNOGS；SatNOGS 轨道改 OMM；Dataset 的 spacetrack 行随 WSS 心跳更新 | 固定 6h cron 与 6h TTL 相位漂移导致 CelesTrak stale 9h；SpaceTrack 一次 GP 覆盖多组，超出 URL 上限走增量 CREATION_DATE；状态改为 IDLE/PREPARE/REPLACE、State 列全大写、satnogs_tle→satnogs_omm；测试 1473 |
+| 2026-12-13 | 预热改为**每小时检查、TTL 决定是否取数**；SpaceTrack 兜底覆盖 AMSAT/SatNOGS；SatNOGS 轨道改 OMM；Dataset 的 spacetrack 行随 WSS 心跳更新 | 固定 6h cron 与 6h TTL 相位漂移导致 CelesTrak stale 9h；SpaceTrack 一次 GP 覆盖多组，超出 URL 上限走增量 CREATION_DATE；状态改为 IDLE/PREPARE/REPLACE、State 列全大写、satnogs_tle→satnogs_omm；测试 1475 |
+| 2026-12-17 | 修复 CelesTrak 的 `ERROR/REPLACE` 卡死 | 替换成功后 `RefreshState` 写成 `replaced:true`，但缓存未过期时 warmup 不再取数，标记永远不刷新；现在记录 `replaced_until`（主源冷却期），窗口结束后缓存新鲜即回 `FRESH`；旧数据文件用当前冷却状态兼容判断；测试 1475 |

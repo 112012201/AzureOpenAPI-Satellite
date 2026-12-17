@@ -1765,9 +1765,16 @@ T::same('ERROR/STALE', \SatApi\Data\DatasetStatus::state('celestrak_weather', $d
     'upstream error with an old cache is ERROR/STALE');
 T::same('ERROR/MISSING', \SatApi\Data\DatasetStatus::state('celestrak_weather', array('exists' => false, 'fresh' => false), array())['state'],
     'upstream error without a cache is ERROR/MISSING');
-\SatApi\Data\RefreshState::record('weather', false, 'boom', true);
+\SatApi\Data\RefreshState::record('weather', false, 'boom', true, 'upstream', time() + 600);
 T::same('ERROR/REPLACE', \SatApi\Data\DatasetStatus::state('celestrak_weather', $dsEntry, array())['state'],
-    'upstream error covered by the fallback is ERROR/REPLACE');
+    'upstream error covered by the fallback is ERROR/REPLACE while the replacement window is open');
+\SatApi\Data\RefreshState::record('weather', false, 'boom', true, 'upstream', time() - 1);
+T::same('FRESH', \SatApi\Data\DatasetStatus::state('celestrak_weather', $dsEntry, array())['state'],
+    'when the replacement window ends a fresh cache is FRESH again (the stuck-state bug)');
+$staleEntry = $dsEntry;
+$staleEntry['fresh'] = false;
+T::same('ERROR/STALE', \SatApi\Data\DatasetStatus::state('celestrak_weather', $staleEntry, array())['state'],
+    'an ended replacement with an expired cache still reports the upstream error');
 \SatApi\Data\RefreshState::record('weather', false, 'internal', false, 'internal');
 T::same('ERROR', \SatApi\Data\DatasetStatus::state('celestrak_weather', $dsEntry, array())['state'],
     'an error that is neither cache nor upstream is ERROR');

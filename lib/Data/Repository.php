@@ -252,7 +252,18 @@ final class Repository
                                 'detail'   => $fb['detail'],
                             ));
                             SourceMerge::rememberCount($id, count($fb['records']));
-                            RefreshState::record($id, false, (string) $primaryError, true);
+                            // The replacement is a window, not a permanent label: it
+                            // lasts as long as the primary's cooldown. After that the
+                            // cache is still fresh, and keeping ERROR/REPLACE would
+                            // say the fallback is active when it no longer is.
+                            RefreshState::record(
+                                $id,
+                                false,
+                                (string) $primaryError,
+                                true,
+                                'upstream',
+                                time() + max(900, SourceMerge::remainingCooldown($id))
+                            );
 
                             return $fb['records'];
                         }

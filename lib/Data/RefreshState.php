@@ -14,7 +14,7 @@ use SatApi\Config;
  */
 final class RefreshState
 {
-    public static function record($source, $ok, $error = '', $replaced = false, $scope = 'upstream')
+    public static function record($source, $ok, $error = '', $replaced = false, $scope = 'upstream', $replacedUntil = 0)
     {
         $file = self::file($source);
         $dir = dirname($file);
@@ -25,8 +25,9 @@ final class RefreshState
             'at'       => time(),
             'ok'       => (bool) $ok,
             'error'    => substr((string) $error, 0, 200),
-            'replaced' => (bool) $replaced,
-            'scope'    => (string) $scope,
+            'replaced'       => (bool) $replaced,
+            'replaced_until' => (int) $replacedUntil,
+            'scope'          => (string) $scope,
         ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         if ($payload === false) {
             return;
@@ -47,7 +48,7 @@ final class RefreshState
         }
     }
 
-    /** @return array{at:int,ok:bool,error:string,replaced:bool,scope:string}|null */
+    /** @return array{at:int,ok:bool,error:string,replaced:bool,replaced_until:int,scope:string}|null */
     public static function get($source)
     {
         $file = self::file($source);
@@ -63,8 +64,9 @@ final class RefreshState
             'at'       => (int) $data['at'],
             'ok'       => !empty($data['ok']),
             'error'    => isset($data['error']) ? (string) $data['error'] : '',
-            'replaced' => !empty($data['replaced']),
-            'scope'    => isset($data['scope']) ? (string) $data['scope'] : 'upstream',
+            'replaced'       => !empty($data['replaced']),
+            'replaced_until' => isset($data['replaced_until']) ? (int) $data['replaced_until'] : 0,
+            'scope'          => isset($data['scope']) ? (string) $data['scope'] : 'upstream',
         );
     }
 
