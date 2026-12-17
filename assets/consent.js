@@ -822,9 +822,9 @@
   }
 
   /**
-   * Run every task concurrently and advance on each completion, as the reference does. A
-   * task that rejects still counts: the screen must never stall on a failure, because the
-   * page it is covering has already been sent.
+   * Run every task concurrently and advance on each success. A rejected task stops the
+   * screen where it is: for the proof-of-work task that is the required behaviour -- a
+   * visitor who has not passed verification must be offered a retry, not the page.
    */
   function runBootTasks() {
     bootStartedAt = Date.now();
@@ -851,8 +851,10 @@
       var next = bootTasks[index + 1];
       Promise.resolve()
         .then(function () { return task.run(); })
-        .catch(function () { /* counted anyway, see above */ })
-        .then(function () { advance(next); });
+        .then(function () { advance(next); }, function () {
+          /* A rejected task (verification) leaves the overlay up; it has already
+             shown its error and the retry control. Never advance or finish here. */
+        });
     });
   }
 
@@ -901,6 +903,13 @@
       // attribute to know the name, and the value to read afterwards -- relying only on
       // a `solve` event produced no challenge request at all in testing, so the input is
       // the contract we drive.
+      // A retry creates a new widget; leaving the failed one attached would let
+      // token() read the old, rejected token from it.
+      var stale = host.querySelectorAll('cap-widget');
+      for (var si = 0; si < stale.length; si++) {
+        if (stale[si].parentNode) { stale[si].parentNode.removeChild(stale[si]); }
+      }
+
       var fieldName = 'cap-token';
       var widget = document.createElement('cap-widget');
       // The site key is a PATH PREFIX, not a body field. Cap's challenge endpoint is
@@ -1050,8 +1059,38 @@
         .catch(function (error) {
           var message = (document.querySelector('[data-boot-fail]') || {}).textContent || 'unavailable';
           showOverlayError(message + ' (' + (error && error.message ? error.message : 'error') + ')');
+          // Reject so runBootTasks does not count this task as done and never
+          // calls finishBoot(). The retry button below restarts just this check.
+          throw error;
         });
     };
+  }
+
+  var bootRetrying = false;
+
+  /**
+   * Retry only the proof-of-work step after a failure. The other boot tasks have
+   * already completed; once this check passes the overlay is allowed to finish.
+   */
+  function retryBootVerification() {
+    if (bootRetrying || bootLeaving) { return; }
+    if (!(boot.pow && boot.pow.enabled)) { finishBoot(); return; }
+    bootRetrying = true;
+    var box = document.querySelector('[data-boot-error]');
+    if (box) { box.setAttribute('hidden', 'hidden'); }
+    var fail = document.querySelector('[data-boot-fail]');
+    if (fail) { fail.setAttribute('hidden', 'hidden'); }
+    var capHost = document.querySelector('[data-cap-host]');
+    if (capHost) { capHost.setAttribute('data-cap-state', 'working'); }
+    setCaption(bootText('boot.verifying', 'Verifying…'));
+    powTask()().then(function () {
+      bootRetrying = false;
+      setCaption(bootText('boot.entering', 'Entering'));
+      finishBoot();
+    }, function () {
+      bootRetrying = false;
+      // powTask() has re-shown the error box and left the overlay in place.
+    });
   }
 
   /* ---------------------------------------------------------------- init */
@@ -1086,6 +1125,9 @@
       if (!pow.enabled) { setCaption(bootText('boot.ready', 'Ready')); }
       return Promise.resolve();
     });
+
+    var retryButton = document.querySelector('[data-boot-retry]');
+    if (retryButton) { retryButton.addEventListener('click', retryBootVerification); }
 
     runBootTasks();
   }

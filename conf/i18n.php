@@ -100,7 +100,7 @@ return array(
         'pow.failed'         => 'Verification did not complete.',
         'pow.retry'          => 'Try again',
         'pow.skip'           => 'Continue without verifying',
-        'pow.unavailable'    => 'Verification is unavailable right now, so the page has been served without it.',
+        'pow.unavailable'    => 'Verification could not be completed. Please try again.',
         'pow.done'           => 'Verified.',
 
         'loading.title'      => 'Preparing your session',
@@ -310,7 +310,7 @@ return array(
         'pow.failed'         => '验证未通过。',
         'pow.retry'          => '重试',
         'pow.skip'           => '跳过验证并继续',
-        'pow.unavailable'    => '验证服务当前不可用，页面已在未验证的情况下提供。',
+        'pow.unavailable'    => '验证未能完成，请重试。',
         'pow.done'           => '验证通过。',
 
         'loading.title'      => '正在准备会话',
@@ -502,7 +502,7 @@ return array(
         'pow.failed'         => '驗證未通過。',
         'pow.retry'          => '重試',
         'pow.skip'           => '跳過驗證並繼續',
-        'pow.unavailable'    => '驗證服務目前無法使用，頁面已在未驗證的情況下提供。',
+        'pow.unavailable'    => '驗證未能完成，請重試。',
         'pow.done'           => '驗證通過。',
 
         'loading.title'      => '正在準備工作階段',

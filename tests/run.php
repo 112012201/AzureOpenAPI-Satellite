@@ -849,9 +849,11 @@ T::group('Configuration');
 $semverPattern = '/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)'
     . '(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?'
     . '(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/';
+$serviceVersion = (string) Config::get('service.version');
+$alphaPattern = '/^[0-9]+\.[0-9]+\.[0-9]+_Alpha_[0-9A-Za-z]+$/';
 T::truthy(
-    (bool) preg_match($semverPattern, (string) Config::get('service.version')),
-    'service version is SemVer 2.0.0 (' . Config::get('service.version') . ')'
+    (bool) preg_match($semverPattern, $serviceVersion) || (bool) preg_match($alphaPattern, $serviceVersion),
+    'service version is SemVer 2.0.0 or the Alpha channel (' . $serviceVersion . ')'
 );
 // Config::sources() must return ONLY data sources. The `sources` configuration block
 // also carries provider credentials (sources.spacetrack.identity/password); when the
@@ -928,10 +930,37 @@ T::same(90, Config::get('metrics.mysql.retention_days'), 'MySQL retention expres
 // up as a single failure here instead of as a silent public-contract mismatch.
 T::same('AzureOpenAPI for Satellite', Config::get('service.name'), 'service name is the agreed public name');
 T::same('azureopenapi-for-satellite', Config::get('service.slug'), 'service slug is the agreed slug');
-T::same('5.2.1+hotfix1', Config::get('service.version'), 'service version matches the release');
+T::same('5.2.2_Alpha_01ca', Config::get('service.version'), 'service version matches the release');
+T::group('Alpha open test');
+$alphaZh = (string) @file_get_contents(Config::path('content/announcements/2026-12-17-alpha-5-2-2.zh.md'));
+$alphaEn = (string) @file_get_contents(Config::path('content/announcements/2026-12-17-alpha-5-2-2.en.md'));
+T::truthy(strpos($alphaZh, '5.2.2_Alpha_01ca') !== false, 'the Alpha announcement names the build');
+T::truthy(strpos($alphaZh, 'refusable: true') !== false && strpos($alphaZh, 'ack: agree') !== false,
+    'the Alpha notice requires agreement');
+T::truthy(strpos($alphaZh, '风险') !== false && strpos($alphaEn, 'Risks') !== false, 'the notice states the risks');
+T::truthy(strpos($alphaZh, '联系') === false && strpos($alphaEn, 'Contact:') === false,
+    'the Alpha notice publishes no contact details');
+$oldAnnouncements = array_merge(glob(Config::path('content/announcements/*.md')) ?: array());
+$contactHits = 0;
+foreach ($oldAnnouncements as $annPath) {
+    $annText = (string) @file_get_contents($annPath);
+    if (preg_match('/^(?:Contact:|联系渠道：)/m', $annText)) { $contactHits++; }
+}
+T::same(0, $contactHits, 'historical announcements carry no contact-details lines');
+$shellForNotice = (string) @file_get_contents(Config::path('partials/shell.php'));
+T::truthy(strpos($shellForNotice, "if (!\$bootAnm['refusable'])") !== false, 'refusable notices hide the Later escape');
+T::truthy(strpos($shellForNotice, 'data-boot-skip') === false, 'the loading overlay has no skip-verification button');
+$consentBoot = (string) @file_get_contents(Config::path('assets/consent.js'));
+T::truthy(strpos($consentBoot, 'retryBootVerification') !== false, 'the boot overlay retries verification on demand');
+T::truthy(strpos($consentBoot, 'throw error;') !== false && strpos($consentBoot, 'Never advance or finish here') !== false,
+    'a failed verification rejects the boot task instead of advancing');
+$announceGate = (string) @file_get_contents(Config::path('assets/announce.js'));
+T::truthy(strpos($announceGate, 'isRefusable(current)') !== false, 'Escape cannot bypass a consent notice');
+$verifyForGate = (string) @file_get_contents(Config::path('lib/VerifyPage.php'));
+T::truthy(strpos($verifyForGate, 'verify.skip') === false, 'the verify page has no continue-without-verifying link');
 T::same('v1', Config::get('service.api_version'), 'api_version stays v1 (service version is separate)');
 T::truthy(
-    strpos((string) Config::get('http.user_agent'), '5.2.1+hotfix1') !== false,
+    strpos((string) Config::get('http.user_agent'), '5.2.2_Alpha_01ca') !== false,
     'upstream User-Agent carries the release version'
 );
 T::truthy(
@@ -1091,7 +1120,7 @@ foreach ($summaries as $case => $summary) {
 if (method_exists('SatApi\\Api\\Endpoints\\Base', 'dataOnlyEnvelope')) {
     $dummyMeta = array(
         'service'   => 'AzureOpenAPI for Satellite',
-        'version'   => '5.2.1+hotfix1',
+        'version'   => '5.2.2_Alpha_01ca',
         'generated' => gmdate('Y-m-d\TH:i:s\Z'),
         'count'     => 2,
         'total'     => 2,
@@ -2197,7 +2226,7 @@ T::same('azureopenapi-for-satellite', (string) Config::get('service.slug'), 'ser
 // A release, not a pre-release: the part before any build metadata must carry no
 // `-suffix`, because under SemVer `3.3.0-anything` sorts BELOW `3.3.0`. The old
 // `3.2.12-RA` line asserted exactly the opposite rule and had to be replaced.
-T::truthy((bool) preg_match('/^5\.\d+\.\d+(?:\+[0-9A-Za-z.-]+)?$/', (string) Config::get('service.version')), 'version is a 5.x release, not a pre-release');
+T::truthy((bool) preg_match('/^5\.\d+\.\d+(?:_Alpha_[0-9A-Za-z]+|\+[0-9A-Za-z.-]+)?$/', (string) Config::get('service.version')), 'version is a 5.x release or the Alpha channel, not a SemVer pre-release');
 T::truthy(strpos((string) Config::get('http.user_agent'), 'AzureOpenAPI-for-Satellite') !== false, 'the outbound User-Agent carries the new identity');
 
 // --- paired contracts: every cookie the code sets is documented and vice versa

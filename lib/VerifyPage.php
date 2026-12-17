@@ -152,7 +152,6 @@ final class VerifyPage
             . '<p class="verify-page__status" data-verify-status>' . $block('verify.waiting', 'Waiting for the check to start…') . '</p>'
             . '<p class="verify-page__actions">'
             . '<button class="btn btn--primary" type="button" data-verify-retry>' . $block('verify.retry', 'Start the check') . '</button>'
-            . '<a class="btn btn--ghost" href="' . $esc($target) . '">' . $block('verify.skip', 'Continue without verifying') . '</a>'
             . '</p>'
             . '</div>'
             . '<p class="verify-page__note muted">' . $block('verify.note', 'The check only proves a browser is present. Nothing about you is stored or sent anywhere else.') . '</p>'

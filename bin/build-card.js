@@ -26,6 +26,12 @@ const outDir = path.join(brand, 'cards');
 const check = process.argv.includes('--check');
 const htmlOnly = process.argv.includes('--html-only');
 
+/* The version has one source of truth: lib/Config.php. Reading it here keeps the
+ * card from advertising a release the service is not answering for. */
+const configSource = fs.readFileSync(path.join(root, 'lib', 'Config.php'), 'utf8');
+const versionMatch = configSource.match(/'version'\s*=>\s*'([^']+)'/);
+const serviceVersion = versionMatch ? versionMatch[1] : '0.0.0';
+
 /* ---------------------------------------------------------------------------
  * Copy. One card says three things: what it is called, what it does, where it
  * lives. The version is the fourth line because an API card that does not say
@@ -40,8 +46,8 @@ const CARDS = {
     name: 'AzureOpenAPI for Satellite',
     tagline: ['把 CelesTrak、AMSAT 与 SatNOGS 三源合并去重，', '按 OMM、TLE 或 CSV 输出轨道数据，', '卫星、发射机与运行状态一并提供。'],
     url: 'satellite.api.authskin.xyz',
-    version: 'v5.2.1+hotfix1',
-    note: '卫星轨道与元数据接口',
+    version: 'v' + serviceVersion,
+    note: '卫星轨道与元数据接口 · Alpha 开放测试',
     /* What one can actually call, which is the question a card handed to another
      * engineer should answer without a follow-up message. Paths are verified
      * against the router; the note says what the path returns. */
@@ -61,8 +67,8 @@ const CARDS = {
     name: 'AzureOpenAPI for Satellite',
     tagline: ['One orbit feed from CelesTrak, AMSAT and SatNOGS,', 'de-duplicated and served as OMM, TLE or CSV;', 'satellites, transmitters and health alongside.'],
     url: 'satellite.api.authskin.xyz',
-    version: 'v5.2.1+hotfix1',
-    note: 'Satellite orbit and metadata API',
+    version: 'v' + serviceVersion,
+    note: 'Satellite orbit and metadata API · Alpha open test',
     spec: [
       ['Orbit feed', '/v1/soi', 'OMM / TLE / CSV'],
       ['Satellites', '/v1/satellites', 'catalogue'],

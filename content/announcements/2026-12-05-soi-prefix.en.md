@@ -41,5 +41,3 @@ The migration is effective immediately; `/v1/tle*` is retired on 30 June 2027.
 API contract: https://satellite.api.authskin.xyz/openapi.yaml
 
 Service status: https://satellite.api.authskin.xyz/v1/status
-
-Contact: [to be supplied]

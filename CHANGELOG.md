@@ -5,7 +5,45 @@ All notable changes to this project are recorded here. The format follows
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 The suffix after `+` is build metadata (`3.4.0+ra` is release `3.4.0`); anything
-after `-` would be a pre-release.
+after `-` would be a pre-release. `_Alpha_<build>` marks the separate Alpha open-test
+channel and is not compared as a SemVer release.
+
+## [5.2.2_Alpha_01ca] — 2026-12-17
+
+**Alpha open test.** This build is published for open testing and may contain
+defects, incomplete behaviour, data errors or breaking changes without notice. The
+site now shows this risk notice and requires explicit agreement before entering the
+protected pages.
+
+### Added
+
+- Alpha risk announcement (ZH/EN) with a required **Agree** action; refusing keeps
+  the page behind the existing gate.
+- Tencent Cloud standard CDN endpoint `satellite.cdn.authskin.xyz` (Zone D,
+  `X-Cache-Lookup`), with cache rules following the origin `Cache-Control`.
+- `RefreshState`/`DatasetStatus`: last refresh outcome persisted so failed pulls are
+  visible as `ERROR/STALE`, `ERROR/MISSING`, `ERROR/REPLACE` or `ERROR`.
+
+### Changed
+
+- Service version is `5.2.2_Alpha_01ca`; cards, OpenAPI, README, deploy examples and
+  tests follow the single source in `lib/Config.php`.
+- Dataset list names follow the upstream (`celestrak_*`, `amsat_tle`, `satnogs_omm`,
+  `oif_merged`); State values are upper case.
+- SatNOGS orbit elements come from the OMM endpoint.
+- Announcements no longer publish contact details; historical entries had their
+  placeholder contact lines removed.
+
+### Fixed
+
+- **Loading overlay no longer completes when verification fails.** A failed
+  proof-of-work check now stops the progress screen, shows the error and waits for
+  the visitor to retry; the page is revealed only after verification succeeds. The
+  "continue without verifying" controls were removed from the overlay and `/verify`.
+- `ERROR/REPLACE` expires with the replacement window (CelesTrak cooldown) instead
+  of sticking after the cache is fresh again.
+- Warmup checks hourly and only fetches sources whose TTL expired; the panel wrapper
+  propagates the real exit status.
 
 ## [5.2.1+hotfix1] — 2026-12-11
 

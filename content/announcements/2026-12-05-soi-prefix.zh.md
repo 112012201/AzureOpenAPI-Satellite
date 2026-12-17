@@ -41,5 +41,3 @@ expires: 2027-06-30
 接口契约：https://satellite.api.authskin.xyz/openapi.yaml
 
 服务状态：https://satellite.api.authskin.xyz/v1/status
-
-联系渠道：【待补充】

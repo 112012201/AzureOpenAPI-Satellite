@@ -64,5 +64,3 @@ YYYY-MM-DD。
 服务状态：https://satellite.api.authskin.xyz/v1/status
 
 接口契约：https://satellite.api.authskin.xyz/openapi.yaml
-
-联系渠道：【待补充】

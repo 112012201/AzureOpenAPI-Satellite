@@ -424,7 +424,9 @@ $bootConnMuted = static function ($value) use ($bootBlock) {
         <span class="anm__hint"><?php echo $bootBlock('anm.decline_hint'); ?></span>
       </span>
 <?php endif; ?>
+<?php if (!$bootAnm['refusable']): ?>
       <button class="btn btn--ghost" type="button" data-anm-later><?php echo $bootBlock('anm.later'); ?></button>
+<?php endif; ?>
       <button class="btn btn--primary" type="button" data-anm-ack><?php echo $bootBlock($bootAnm['ack'] === 'agree' ? 'anm.ack.agree' : 'anm.ack.read'); ?></button>
     </footer>
   </article>
@@ -541,7 +543,6 @@ $bootConnMuted = static function ($value) use ($bootBlock) {
     <span data-boot-fail hidden><?php echo $bootBlock('pow.unavailable'); ?></span>
     <?php echo $bootBlock('pow.failed'); ?>
     <button class="btn btn--sm btn--ghost" type="button" data-boot-retry><?php echo $bootBlock('pow.retry'); ?></button>
-    <button class="btn btn--sm btn--ghost" type="button" data-boot-skip><?php echo $bootBlock('pow.skip'); ?></button>
   </p>
 </div>
 <?php endif; ?>

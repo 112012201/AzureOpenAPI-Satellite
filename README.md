@@ -11,12 +11,12 @@ cached at the edge.
 
 | | |
 |---|---|
-| **Version** | `5.2.1+hotfix1` ([SemVer 2.0.0](https://semver.org/)) |
+| **Version** | `5.2.2_Alpha_01ca` (Alpha open test channel — not a SemVer tag; see Versioning) |
 | **API version** | `v1` |
 | **Live** | <https://satellite.authskin.xyz> · CDN <https://satellite.db.authskin.xyz> |
 | **Docs** | <https://satellite.authskin.xyz/docs> · [OpenAPI 3.1](openapi.yaml) |
 | **Runtime** | PHP 7.4 – 8.4 (developed and tested on 8.4), no Composer dependencies |
-| **Tests** | `php tests/run.php` — 1138 assertions |
+| **Tests** | `php tests/run.php` — 1488 assertions |
 | **License** | MIT (code) · upstream data belongs to its sources |
 
 ---
@@ -167,20 +167,19 @@ code itself is read per request).
 
 ## Versioning
 
-[Semantic Versioning 2.0.0](https://semver.org/). Versions are `MAJOR.MINOR.PATCH`, and a
-release is tagged `vX.Y.Z`.
+[Semantic Versioning 2.0.0](https://semver.org/). Stable releases are `MAJOR.MINOR.PATCH`
+(or carry `+build` metadata) and are tagged `vX.Y.Z`.
 
-The current version is **`5.2.1+hotfix1`**:
+The current version is **`5.2.2_Alpha_01ca`**: the `_Alpha_<build>` suffix marks an
+**Alpha open test** channel, not a SemVer pre-release. It is deliberately kept out of
+SemVer comparison, is expected to change without notice, may contain breaking or
+incomplete behaviour, and must not be treated as a production release; users are asked
+to read and agree to the risk notice before entering the site.
 
-- `3.3.0` — features were added and the `/v1` contract did not change. (New endpoints,
-  caching, SEO plumbing, media encryption: all additive.)
-- `+ra` — **build metadata**, not a pre-release. Under SemVer it is ignored when comparing
-  versions, so `5.2.1+hotfix1` and `3.3.0` are the same release number; the suffix is kept because this
-  deployment has always carried it. Compare with tags, not with the string.
-
-Earlier releases used a suffix that read like a pre-release: `3.2.12-RA`, where `-RA` means
-"pre-release of 3.2.12" to every SemVer tool. That is exactly the drift this policy exists to
-stop — **anything after `-` is a pre-release, anything after `+` is metadata.**
+Earlier stable releases used `MAJOR.MINOR.PATCH` tags and optional `+ra` build metadata
+(`+` is metadata, `-` would be a pre-release). `3.2.12-RA` was the old, confusing form;
+it is not used for the Alpha channel because every SemVer tool would read it as a
+pre-release of 3.2.12.
 
 What bumps what:
 

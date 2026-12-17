@@ -267,6 +267,9 @@
   }
 
   function later() {
+    // A refusable notice is asking for consent, not offering a deferral: the only
+    // exits are Agree or Decline (the latter leaves the page gate up).
+    if (current && isRefusable(current)) { return; }
     hideOverlay();
     unlock();
     announceClosed();
@@ -318,6 +321,7 @@
       if (!current) { return; }
       if (event.key === 'Escape' || event.keyCode === 27) {
         event.preventDefault();
+        if (isRefusable(current)) { return; }
         later();
       }
     });

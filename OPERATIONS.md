@@ -1951,3 +1951,4 @@ blur:  8px → 0px，约 39 个中间值（连续去焦，不是跳变）
 | 2026-12-13 | 预热改为**每小时检查、TTL 决定是否取数**；SpaceTrack 兜底覆盖 AMSAT/SatNOGS；SatNOGS 轨道改 OMM；Dataset 的 spacetrack 行随 WSS 心跳更新 | 固定 6h cron 与 6h TTL 相位漂移导致 CelesTrak stale 9h；SpaceTrack 一次 GP 覆盖多组，超出 URL 上限走增量 CREATION_DATE；状态改为 IDLE/PREPARE/REPLACE、State 列全大写、satnogs_tle→satnogs_omm；测试 1477 |
 | 2026-12-17 | 修复 CelesTrak 的 `ERROR/REPLACE` 卡死 | 替换成功后 `RefreshState` 写成 `replaced:true`，但缓存未过期时 warmup 不再取数，标记永远不刷新；现在记录 `replaced_until`（主源冷却期），窗口结束后缓存新鲜即回 `FRESH`；旧数据文件用当前冷却状态兼容判断；测试 1477 |
 | 2026-12-17 | 接入腾讯云标准 CDN（境外/亚太）`satellite.cdn.authskin.xyz` | 域名已存在（Area=overseas，源站 154.64.249.233）；把默认 30 天缓存改为遵循源站 Cache-Control，并对 health/status/consent/admin/cap 显式不缓存；应用新增 Zone D / Tencent CDN 与 `x-cache-lookup`；实测 MISS→HIT、no-store 路径恒 MISS；测试 1477 |
+| 2026-12-17 | 发布 `5.2.2_Alpha_01ca`（Alpha 开放测试）；修复验证未通过时加载遮罩仍继续进入页面 | 公告要求同意（refusable；无“稍后”/Esc 绕过，拒绝即遮蔽）；验证失败停止进度并显示重试，重试通过后才移除遮罩；移除遮罩与 /verify 的“跳过验证”入口；名片、版本、文档同步；测试 1488 |
