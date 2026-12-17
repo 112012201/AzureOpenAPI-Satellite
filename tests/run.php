@@ -1640,6 +1640,7 @@ $zoneCases = array(
     'satellite.authskin.xyz'     => 'A',
     'satellite.api.authskin.xyz' => 'B',
     'satellite.db.authskin.xyz'  => 'C',
+    'satellite.cdn.authskin.xyz' => 'D',
 );
 foreach ($zoneCases as $zoneHost => $zoneCode) {
     $zoneFacts = \SatApi\Support\ConnectionFacts::zone(Request::fromParts('/', array(), array('host' => $zoneHost)));
@@ -1651,6 +1652,7 @@ $edgeFacts = \SatApi\Support\ConnectionFacts::describe(Request::fromParts('/', a
 T::same(false, $directFacts['tls']['origin_leg'], 'the direct address reports the browser leg as its own');
 T::same(true, $edgeFacts['tls']['origin_leg'], 'an edge address marks its TLS reading as the edge-to-origin leg');
 T::same('AnyCDN', \SatApi\Support\ConnectionFacts::zone(Request::fromParts('/', array(), array('host' => 'satellite.db.authskin.xyz')))['name'], 'the third address is labelled AnyCDN');
+T::same('Tencent CDN', \SatApi\Support\ConnectionFacts::zone(Request::fromParts('/', array(), array('host' => 'satellite.cdn.authskin.xyz')))['name'], 'the Tencent CDN address is labelled Tencent CDN');
 
 $shellPhp = (string) @file_get_contents(Config::path('partials/shell.php'));
 T::truthy(strpos($shellPhp, 'data-enote') !== false, 'the connection strip renders a disclosure control');

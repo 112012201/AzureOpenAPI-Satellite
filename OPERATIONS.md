@@ -1632,6 +1632,39 @@ consent.required = false  → 宽松模式：不阻断，只在响应里标注
 3. **免费版内嵌 IF 只有 3 条，已经用满**（§8.2 第 3 条）。想让 `/assets/film/*` 单独用 30 天，
    要么把现有 `/assets/*` 那条整体调长（会连带 css/js），要么升级套餐再加一条。
 
+### 8.7 腾讯云标准 CDN（境外/亚太）
+
+**域名**：`satellite.cdn.authskin.xyz`（已接入，Area=`overseas`，即境外/亚太加速）；
+CNAME `satellite.cdn.authskin.xyz.cdn.dnsv1.com`；源站 `154.64.249.233`
+（`OriginType=ip`，`OriginPullProtocol=follow`，`ServerName` 同名，nginx `server_name` 已含该主机）；
+HTTPS 证书 TrustAsia，到期 2027-03-17；HTTP/2 + OCSP 开启。
+控制台/API 域名 ID 可在 `DescribeDomains` 里查（AppId 1302818797，ResourceId `cdn-j8qp1ldn`）。
+
+**缓存规则（`UpdateDomainConfig.Cache.RuleCache`，2026-12-17 应用并回读验证）**：
+1. `all *` → **遵循源站**（FollowOrigin，启发式缓存关闭）。源站 `Cache-Control` 是唯一事实：
+   `no-store` 不缓存；`s-maxage` 决定边缘 TTL；`STALE` 时源站给 `s-maxage=30`，边缘 30 秒过期。
+2. 目录不缓存：`/v1/health` `/v1/consent` `/v1/admin` `/cap`。
+3. 全路径不缓存：`/v1/status` `/v1/maintenance` `/v1/amsat/status` `/health` `/status`
+   `/docs` `/docs.html` `/legal` `/privacy` `/terms`。
+4. 缓存键保持 `FullUrlCache=on` + `QueryString.Switch=off`（查询串全部参与键）：
+   实测 `/v1/tle/weather?format=json` 与 `?format=tle` 各自 MISS→HIT，Content-Type 不串。
+
+**实测（2026-12-17，改规则并 PurgePathCache `/` 后）**：
+- `/v1/meta`：`Cache Miss` → 2 秒后 `Cache Hit`（Age 递增），`Cache-Control: public, max-age=300, s-maxage=600`。
+- `/v1/soi`、`/v1/tle/weather`：MISS → HIT，TTL 跟源站剩余 s-maxage；`X-Cache-Lookup` 是腾讯云边缘判定。
+- `/v1/status` `/v1/health` `/v1/health/live` `/v1/consent/status` `/v1/amsat/status` `/`：
+  连续两次都是 `Cache Miss`、`Age: 0`，保持 `no-store`。
+- `/robots.txt`、`/assets/app.js`：MISS → HIT，分别跟源站 1 天 / 7 天。
+- DNS：`satellite.cdn.authskin.xyz` 的 CNAME 已指向 `satellite.cdn.authskin.xyz.cdn.dnsv1.com`；HTTPS 证书有效。
+
+**应用里的身份**：`lib/Config.php` 的 `endpoints.registry` 新增 `tencent` 条目
+（`cdn=tencent`，`cdn_header=x-cache-lookup`）；`ConnectionFacts` 归为 **Zone D / Tencent CDN**，
+`Endpoint::via()` 识别 `tencent`；前端从 `data-edge-header` 读取对应边缘头。
+`/v1/meta` 与首页连接条已显示 “Tencent Cloud CDN accelerated / 境外/亚太节点”。
+
+> API 密钥只在本次配置时使用，**不写入仓库、服务器或文档**。以后改规则请用独立的
+> 控制台子账号或临时环境变量，不要回显。
+
 ---
 
 ## 9. 已知问题与限制（**未修复项一律诚实列出**）
@@ -1915,5 +1948,6 @@ blur:  8px → 0px，约 39 个中间值（连续去焦，不是跳变）
 | **宽松模式** | 同意未被强制：不阻断，只在响应里标注 |
 | **Stat-Led** | 页面首屏以实时服务数字开场，而非口号 |
 | **零外联** | 访客浏览器不访问任何第三方域名 |
-| 2026-12-13 | 预热改为**每小时检查、TTL 决定是否取数**；SpaceTrack 兜底覆盖 AMSAT/SatNOGS；SatNOGS 轨道改 OMM；Dataset 的 spacetrack 行随 WSS 心跳更新 | 固定 6h cron 与 6h TTL 相位漂移导致 CelesTrak stale 9h；SpaceTrack 一次 GP 覆盖多组，超出 URL 上限走增量 CREATION_DATE；状态改为 IDLE/PREPARE/REPLACE、State 列全大写、satnogs_tle→satnogs_omm；测试 1475 |
-| 2026-12-17 | 修复 CelesTrak 的 `ERROR/REPLACE` 卡死 | 替换成功后 `RefreshState` 写成 `replaced:true`，但缓存未过期时 warmup 不再取数，标记永远不刷新；现在记录 `replaced_until`（主源冷却期），窗口结束后缓存新鲜即回 `FRESH`；旧数据文件用当前冷却状态兼容判断；测试 1475 |
+| 2026-12-13 | 预热改为**每小时检查、TTL 决定是否取数**；SpaceTrack 兜底覆盖 AMSAT/SatNOGS；SatNOGS 轨道改 OMM；Dataset 的 spacetrack 行随 WSS 心跳更新 | 固定 6h cron 与 6h TTL 相位漂移导致 CelesTrak stale 9h；SpaceTrack 一次 GP 覆盖多组，超出 URL 上限走增量 CREATION_DATE；状态改为 IDLE/PREPARE/REPLACE、State 列全大写、satnogs_tle→satnogs_omm；测试 1477 |
+| 2026-12-17 | 修复 CelesTrak 的 `ERROR/REPLACE` 卡死 | 替换成功后 `RefreshState` 写成 `replaced:true`，但缓存未过期时 warmup 不再取数，标记永远不刷新；现在记录 `replaced_until`（主源冷却期），窗口结束后缓存新鲜即回 `FRESH`；旧数据文件用当前冷却状态兼容判断；测试 1477 |
+| 2026-12-17 | 接入腾讯云标准 CDN（境外/亚太）`satellite.cdn.authskin.xyz` | 域名已存在（Area=overseas，源站 154.64.249.233）；把默认 30 天缓存改为遵循源站 Cache-Control，并对 health/status/consent/admin/cap 显式不缓存；应用新增 Zone D / Tencent CDN 与 `x-cache-lookup`；实测 MISS→HIT、no-store 路径恒 MISS；测试 1477 |

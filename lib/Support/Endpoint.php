@@ -115,13 +115,13 @@ final class Endpoint
      * the hostname, which IS authoritative because it is what routes the traffic,
      * and the generic answer for a hostname outside the registry is 'proxy'.
      *
-     * @return string 'edgeone' | 'scdn' | 'proxy' | 'direct'
+     * @return string 'edgeone' | 'scdn' | 'tencent' | 'proxy' | 'direct'
      */
     public static function via(Request $request)
     {
         $entry = self::current($request);
         $cdn = strtolower((string) $entry['cdn']);
-        if ($cdn === 'edgeone' || $cdn === 'scdn') {
+        if ($cdn === 'edgeone' || $cdn === 'scdn' || $cdn === 'tencent') {
             return $cdn;
         }
 

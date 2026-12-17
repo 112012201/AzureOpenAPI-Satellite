@@ -615,11 +615,15 @@
         headers: { Accept: 'application/json' }
       }).then(function (response) {
         var headers = response.headers;
-        var edgeValue = clean(headers.get('eo-cache-status') || '');
+        var edgeNode = document.querySelector('[data-edge-header]');
+        var edgeHeader = edgeNode ? (edgeNode.getAttribute('data-edge-header') || '') : '';
         var raw = clean(headers.get('x-cache-status') || '');
+        var edgeValue = edgeHeader ? clean(headers.get(edgeHeader) || '') : '';
 
-        /* EdgeOne names its verdict; SCDN reuses X-Cache-Status, so on SCDN the
-           same header is the EDGE answer and the origin's is on X-Origin-*. */
+        /* The hostname's registry entry names its edge header: EdgeOne uses
+           EO-Cache-Status, AnyCDN reuses X-Cache-Status (the origin's own verdict
+           travels as X-Origin-*), Tencent CDN uses X-Cache-Lookup. */
+        if (!edgeValue) { edgeValue = clean(headers.get('eo-cache-status') || ''); }
         if (!edgeValue) { edgeValue = raw; }
 
         var originValue = clean(headers.get('x-origin-cache-status') || '');

@@ -225,7 +225,7 @@ $bootConnMuted = static function ($value) use ($bootBlock) {
 };
 ?>
 <?php if ($bootConn !== null && !empty($bootEndpoint['notice'])): ?>
-<div class="enote" data-endpoint-note="<?php echo $bootEsc((string) $bootEndpoint['id']); ?>" data-level="<?php echo $bootEsc((string) (isset($bootEndpoint['notice_level']) ? $bootEndpoint['notice_level'] : 'info')); ?>" data-zone="<?php echo $bootEsc($bootConn['zone']['code']); ?>" role="note">
+<div class="enote" data-endpoint-note="<?php echo $bootEsc((string) $bootEndpoint['id']); ?>" data-level="<?php echo $bootEsc((string) (isset($bootEndpoint['notice_level']) ? $bootEndpoint['notice_level'] : 'info')); ?>" data-zone="<?php echo $bootEsc($bootConn['zone']['code']); ?>" data-edge-header="<?php echo $bootEsc(strtolower(trim((string) $bootEndpoint['cdn_header']))); ?>" role="note">
   <div class="enote__inner">
 <?php if (trim((string) $bootEndpoint['badge']) !== ''): ?>
     <span class="enote__badge"><?php echo $bootBlock((string) $bootEndpoint['badge']); ?></span>

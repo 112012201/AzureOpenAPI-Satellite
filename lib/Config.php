@@ -205,6 +205,23 @@ final class Config
                         'announcements' => true,
                     ),
 
+                    // Tencent Cloud standard CDN, overseas (Asia-Pacific) area.
+                    // Added 2026-12-17; origin is the same application and nginx
+                    // already lists the host in server_name.
+                    'tencent' => array(
+                        'host'          => 'satellite.cdn.authskin.xyz',
+                        'url'           => 'https://satellite.cdn.authskin.xyz',
+                        'cdn'           => 'tencent',
+                        'cdn_header'    => 'x-cache-lookup',
+                        'status'        => 'stable',
+                        'testing'       => false,
+                        'since'         => '2026-12-17',
+                        'badge'         => 'endpoint.badge.tencent',
+                        'notice'        => 'endpoint.notice.tencent',
+                        'notice_level'  => 'info',
+                        'announcements' => true,
+                    ),
+
                     // The third name in the vhost's server_name list. It used to fall
                     // through to `primary`, so a visitor on the un-mediated address was
                     // told they were on EdgeOne. It has no edge at all: `cdn` is 'none'

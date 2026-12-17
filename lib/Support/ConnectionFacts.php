@@ -32,6 +32,7 @@ final class ConnectionFacts
     const ZONE_A = 'A';
     const ZONE_B = 'B';
     const ZONE_C = 'C';
+    const ZONE_D = 'D';
 
     /**
      * @return array<string,mixed>
@@ -88,6 +89,9 @@ final class ConnectionFacts
         }
         if ($cdn === 'scdn') {
             return array('code' => self::ZONE_C, 'id' => 'scdn', 'name' => 'AnyCDN');
+        }
+        if ($cdn === 'tencent') {
+            return array('code' => self::ZONE_D, 'id' => 'tencent', 'name' => 'Tencent CDN');
         }
 
         return array('code' => self::ZONE_A, 'id' => 'origin', 'name' => 'DIR');
