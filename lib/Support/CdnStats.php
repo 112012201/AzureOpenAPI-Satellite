@@ -403,6 +403,13 @@ final class CdnStats
             'EndTime'   => $end->format('c'),
             'Interval'  => 'hour',
             'ZoneIds'   => array($zone),
+            // Restrict the zone aggregate to this site's hostname; the zone also
+            // carries docs.authskin.xyz and a preview host.
+            'Filters'   => array(array(
+                'Key'      => 'domain',
+                'Operator' => 'equals',
+                'Value'    => array($opts['edgeone_domain']),
+            )),
         );
         try {
             $l7 = TencentCloud::call('teo', 'DescribeTimingL7AnalysisData', '2022-09-01', $base + array(
@@ -483,12 +490,18 @@ final class CdnStats
 
         $edge = array('requests' => null, 'in_bytes' => null, 'out_bytes' => null, 'notes' => array());
         $tencent = array('requests' => null, 'in_bytes' => null, 'out_bytes' => null, 'notes' => array());
+        $any = array('requests' => null, 'in_bytes' => null, 'out_bytes' => null, 'notes' => array());
         if ($credOk) {
             $edge = self::fetchEdgeOne($start, $end);
             $tencent = self::fetchTencentCdn($start, $end);
             $notes = array_merge($notes, $edge['notes'], $tencent['notes']);
         } else {
             $notes[] = 'cdn-api: conf/cdn.php not configured';
+        }
+        $anyOk = AnyCdn::configured();
+        if ($anyOk) {
+            $any = AnyCdn::fetch($start, $end);
+            $notes = array_merge($notes, $any['notes']);
         }
         $statsById['primary'] = array(
             'requests' => $edge['requests'], 'in_bytes' => $edge['in_bytes'], 'out_bytes' => $edge['out_bytes'],
@@ -499,8 +512,8 @@ final class CdnStats
             'source' => $credOk ? 'tencentcloud' : 'unconfigured',
         );
         $statsById['scdn'] = array(
-            'requests' => null, 'in_bytes' => null, 'out_bytes' => null,
-            'source' => 'unconfigured',
+            'requests' => $any['requests'], 'in_bytes' => $any['in_bytes'], 'out_bytes' => $any['out_bytes'],
+            'source' => $anyOk ? 'anycdn' : 'unconfigured',
         );
         $statsById['origin'] = array(
             'requests' => $local['origin_log']['available'] ? (int) $local['origin_log']['requests'] : null,
@@ -574,7 +587,7 @@ final class CdnStats
             'total'        => array('in_bytes' => $inTotal, 'out_bytes' => $outTotal),
             'sources'      => array(
                 'cdn_api'      => $credOk,
-                'anycdn'       => 'unconfigured',
+                'anycdn'       => $anyOk ? 'configured' : 'unconfigured',
                 'origin_log'   => (bool) $local['origin_log']['available'],
                 'forwarding'   => is_array($ext) ? 'external' : 'default',
             ),

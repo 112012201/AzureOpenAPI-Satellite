@@ -8,6 +8,21 @@ The suffix after `+` is build metadata (`3.4.0+ra` is release `3.4.0`); anything
 after `-` would be a pre-release. `_Alpha_<build>` marks the separate Alpha open-test
 channel and is not compared as a SemVer release.
 
+## [5.2.2_Alpha_01ca] — 2026-12-19
+
+### Changed
+
+- Node latency tip motion tuned: 300ms slide-in from the right with a slight
+  scale/fade, 320ms colour wipe exit (content fades late so the sweep covers it,
+  matching the NVIDIA App notification).
+- EdgeOne statistics now query the real zone `zone-3olyyikvatea` and filter the
+  L7/origin-pull metrics by `satellite.api.authskin.xyz`; the placeholder
+  `zone-b` and unfiltered zone totals were the reason EdgeOne showed no data.
+- AnyCDN / scdn.io: added a CDNFly v1 adapter (`AnyCdn`). Authentication uses
+  the panel account API key (`api-key` / `api-secret`); metrics come from
+  `GET /v1/monitor/site/realtime` (`req`, `traffic`, `backend-traffic`). It stays
+  at `—` until `conf/cdn.php`'s `anycdn` block is filled.
+
 ## [5.2.2_Alpha_01ca] — 2026-12-18
 
 ### Added

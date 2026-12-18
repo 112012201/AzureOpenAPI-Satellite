@@ -2038,21 +2038,26 @@ body[data-floats='gated'] [data-cap-host][data-cap-state='failed'] {
   opacity: 0;
   pointer-events: none;
 }
-.node-tip--enter { animation: nodeTipIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.node-tip--enter {
+  animation: nodeTipIn 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: top right;
+  will-change: transform, opacity;
+}
 .node-tip--leaving { pointer-events: none; }
-.node-tip--leaving > * { animation: nodeTipContentOut 160ms ease forwards; }
+.node-tip--leaving > * { animation: nodeTipContentOut 180ms ease-out forwards; }
 .node-tip--leaving::after { animation: nodeTipWipe 320ms cubic-bezier(0.76, 0, 0.24, 1) forwards; }
 @keyframes nodeTipIn {
-  from { opacity: 0; transform: translateX(28px); }
-  to   { opacity: 1; transform: translateX(0); }
+  from { opacity: 0; transform: translateX(36px) translateY(-4px) scale(0.985); }
+  to   { opacity: 1; transform: translateX(0) translateY(0) scale(1); }
 }
 @keyframes nodeTipContentOut {
-  from { opacity: 1; }
-  to   { opacity: 0; }
+  0%   { opacity: 1; }
+  55%  { opacity: 1; }
+  100% { opacity: 0; }
 }
 @keyframes nodeTipWipe {
   0%   { transform: scaleX(0); opacity: 1; }
-  72%  { transform: scaleX(1); opacity: 1; }
+  78%  { transform: scaleX(1); opacity: 1; }
   100% { transform: scaleX(1); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {

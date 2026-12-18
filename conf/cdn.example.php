@@ -18,6 +18,12 @@ return array(
         'edgeone_domain'  => 'satellite.api.authskin.xyz',
         'cdn_domain'      => 'satellite.cdn.authskin.xyz',
     ),
-    // AnyCDN is not wired to an API yet; its row shows probe state and "—" traffic.
-    // 'anycdn' => array( ... ),
+    // AnyCDN / scdn.io (CDNFly panel). Enable the API key in 账户中心 -> API密钥
+    // and copy api_key / api_secret here (or SCDN_API_KEY / SCDN_API_SECRET env).
+    'anycdn' => array(
+        'endpoint'   => 'https://user.cdn1.vip',
+        'api_key'    => '',
+        'api_secret' => '',
+        'domain'     => 'satellite.db.authskin.xyz',
+    ),
 );

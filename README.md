@@ -16,7 +16,7 @@ cached at the edge.
 | **Live** | <https://satellite.authskin.xyz> · CDN <https://satellite.db.authskin.xyz> |
 | **Docs** | <https://satellite.authskin.xyz/docs> · [OpenAPI 3.1](openapi.yaml) |
 | **Runtime** | PHP 7.4 – 8.4 (developed and tested on 8.4), no Composer dependencies |
-| **Tests** | `php tests/run.php` — 1542 assertions |
+| **Tests** | `php tests/run.php` — 1549 assertions |
 | **License** | MIT (code) · upstream data belongs to its sources |
 
 ---

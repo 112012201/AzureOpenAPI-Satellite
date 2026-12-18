@@ -1667,10 +1667,19 @@ HTTPS 证书 TrustAsia，到期 2027-03-17；HTTP/2 + OCSP 开启。
 
 **2026-12-18 今日统计 / 节点状态接入**：
 - **凭据**：复制 `conf/cdn.example.php` 为 `conf/cdn.php`（权限 0600，已加入 `.gitignore`），
-  填写腾讯云 `secret_id` / `secret_key`、`edgeone_zone_id`（可填 `*`）、`edgeone_domain`、
-  `cdn_domain`。也可用环境变量 `TENCENTCLOUD_SECRET_ID` / `TENCENTCLOUD_SECRET_KEY`。
+  填写腾讯云 `secret_id` / `secret_key`、`edgeone_zone_id`（实际站点 ID 是
+  `zone-3olyyikvatea`，不是 `zone-b`）、`edgeone_domain`、`cdn_domain`。EdgeOne 查询必须带
+  `Filters: [{Key:"domain", Operator:"equals", Value:[domain]}]`（该 zone 还含 docs 与预览域名），
+  否则会混入其他站点流量；旧代码已补该过滤并修正配置。也可用环境变量 `TENCENTCLOUD_SECRET_ID` / `TENCENTCLOUD_SECRET_KEY`。
   凭据不落日志、不进快照；缺凭据时页面显示 `CDN API 未配置`，流量列显示 `—`。
-- **AnyCDN**：当前未配置统计 API，节点表仍显示健康探测状态与访客测得的延迟，流量显示 `—`。
+- **AnyCDN（scdn.io / CDNFly）**：官网无公开 API 文档，但控制台
+  `https://user.cdn1.vip` 是 CDNFly；其 v1 API 文档在 `doc.cdnfly.com` / 看云
+  `jason22/manual`。认证方式：在控制台「账户中心 → API密钥」开启后，请求同时携带
+  `api-key`、`api-secret` 头。实现调用 `GET /v1/monitor/site/realtime`，`type` 分别取
+  `req`（请求数）、`traffic`（出站流量）、`backend-traffic`（回源流量），`domain` 为
+  `satellite.db.authskin.xyz`。把 `api_key` / `api_secret` 写入 `conf/cdn.php` 的
+  `anycdn` 段（或 `SCDN_API_KEY` / `SCDN_API_SECRET` 环境变量）；未配置时节点行显示
+  在线状态与延迟、流量显示 `—`。
 - **刷新**：`php index.php cdnstats` 写入 `data/state/cdn-stats.json`；root crontab 每 5 分钟
   执行一次（`flock` 防重入）。页面只读快照，不在请求里调用 CDN API。
 - **口径**：访问次数 = CDN 边缘请求总数（EdgeOne `l7Flow_request` + 腾讯云 CDN `request`）
@@ -1997,3 +2006,4 @@ blur:  8px → 0px，约 39 个中间值（连续去焦，不是跳变）
 | 2026-12-18 | 修复 `.cdn` 域名 `/docs` 渲染失败；新增节点延迟切换提示 | nginx `valid_referers` 补 `satellite.cdn.authskin.xyz`（否则 Swagger 静态资源带 Referer 404）；面板 Lua 只在 OPTIONS 写 CORS，避免与 PHP 应用重复 ACAO 导致跨域探测失败；`assets/nodes.js` 探测各 CDN `/v1/soi/omm`、右上角提示切换（可取消）或最佳节点（7s 自动关闭），切换保留路径与查询串；测试 1497 |
 | 2026-12-18 | 页脚增加 IPv6 / 后量子加密 / 多域名负载与延迟均衡声明及萌ICP备20260750号 | 首页（`partials/page-home.php` + 静态 `index.html`）与 `/docs` 页脚；IPv6 为绿色描边徽章并跳转 `test-ipv6.com`；后量子加密徽章跳转 NIST PQC 项目页；三语文案加入 `conf/i18n-home.php`；链接均 `target=_blank` + `rel=noopener noreferrer`；注意 `.metro a` 优先级高于单类，徽章颜色用 `.site-footer .footer__chip--*` 覆盖；测试 1514 |
 | 2026-12-18 | 节点延迟提示入场/出场动画；页脚 SSL/TLS 声明；今日统计与节点转发表格 + 状态页节点章节 | 入场右侧滑入 280ms、出场主色/最佳色从左向右扫过 320ms（尊重 reduced-motion）；页脚 Let's Encrypt / TrustAsia 加框外链；`CdnStats` 接入 EdgeOne/腾讯云 CDN API（`conf/cdn.php` 0600，AnyCDN 暂未配置显示 —）、nginx `satapi-traffic.log`、cron 5min；主页实时框下方新增今日访问/缓存/PoW/出入站流量与四节点转发表，状态页新增 Nodes 表与浏览器延迟；测试 1542 |
+| 2026-12-19 | 节点延迟提示动画打磨；EdgeOne 真实 zone/域名过滤修复；AnyCDN 接入 CDNFly 通用接口 | 动画入场 300ms（右侧滑入+轻微缩放）、出场 320ms（主色/绿色横扫，内容后段淡出）；`conf/cdn.php` 已配置并实测 EdgeOne（`zone-3olyyikvatea` + domain filter）与腾讯云 CDN 返回真实流量；新增 `AnyCdn` 适配器（CDNFly `/v1/monitor/site/realtime`，api-key/api-secret，等待控制台 API 密钥）；测试 1549 |

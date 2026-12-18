@@ -238,7 +238,7 @@
         if (tip && tip.classList.contains('node-tip--enter') && !el.hidden) {
           el.classList.remove('node-tip--enter');
         }
-      }, 340);
+      }, 360);
     }
 
     if (autoClose) {

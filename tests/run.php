@@ -30,6 +30,7 @@ use SatApi\Http\Client;
 use SatApi\Http\Response;
 use SatApi\Support\Announcement;
 use SatApi\Support\AnnouncementBoard;
+use SatApi\Support\AnyCdn;
 use SatApi\Support\CdnStats;
 use SatApi\Support\Duration;
 use SatApi\Support\I18n;
@@ -1004,6 +1005,14 @@ T::truthy(strpos($cdnStatsSource, 'DescribeCdnData') !== false && strpos($cdnSta
 T::truthy(strpos($cdnStatsSource, 'Normal forwarding') !== false && strpos($cdnStatsSource, 'Downgrade forwarding') !== false && strpos($cdnStatsSource, 'Detach forwarding') !== false,
     'the three forwarding labels exist');
 T::truthy(strpos($cdnStatsSource, 'satapi-traffic.log') !== false, 'the origin node reads the extended nginx traffic log');
+$anyCdnSource = (string) @file_get_contents(Config::path('lib/Support/AnyCdn.php'));
+T::truthy($anyCdnSource !== '' && strpos($anyCdnSource, '/v1/monitor/site/realtime') !== false, 'AnyCDN uses the CDNFly realtime endpoint');
+T::truthy(strpos($anyCdnSource, 'api-key:') !== false && strpos($anyCdnSource, 'api-secret:') !== false, 'AnyCDN sends the CDNFly API key headers');
+T::truthy(strpos($anyCdnSource, 'backend-traffic') !== false, 'AnyCDN inbound uses the origin-pull traffic metric');
+T::same(25, AnyCdn::sumSeries(array(array(1000, 10), array(1060, 15))), 'AnyCDN realtime pairs are summed');
+T::same(7, AnyCdn::sumSeries(array(array('date' => '2026-12-19', 'value' => 3), array('date' => '2026-12-19', 'value' => 4))), 'AnyCDN daily objects are summed');
+T::truthy(strpos((string) @file_get_contents(Config::path('conf/cdn.example.php')), "user.cdn1.vip") !== false, 'the example config documents the SCDN panel endpoint');
+T::truthy(strpos($cdnStatsSource, "'Key'      => 'domain'") !== false || strpos($cdnStatsSource, "'Key' => 'domain'") !== false, 'EdgeOne requests are filtered to the site domain');
 
 $cdnTmp = $tmp . '/cdnstats';
 @mkdir($cdnTmp, 0777, true);
