@@ -958,6 +958,23 @@ $announceGate = (string) @file_get_contents(Config::path('assets/announce.js'));
 T::truthy(strpos($announceGate, 'isRefusable(current)') !== false, 'Escape cannot bypass a consent notice');
 $verifyForGate = (string) @file_get_contents(Config::path('lib/VerifyPage.php'));
 T::truthy(strpos($verifyForGate, 'verify.skip') === false, 'the verify page has no continue-without-verifying link');
+
+T::group('Node switch tip');
+$nodesJs = (string) @file_get_contents(Config::path('assets/nodes.js'));
+T::truthy($nodesJs !== '', 'the node latency tip script exists');
+T::truthy(strpos($nodesJs, '/v1/soi/omm?latency=') !== false, 'the probe is GET /v1/soi/omm with a cache-buster');
+T::truthy(strpos($nodesJs, '7000') !== false, 'the best-node card closes after 7 seconds');
+T::truthy(strpos($nodesJs, 'satapi-node-tip-cancelled') !== false, 'a cancelled suggestion stays dismissed for the session');
+T::truthy(strpos($nodesJs, 'node.faster.title') !== false && strpos($nodesJs, 'node.best.title') !== false,
+    'both the suggestion and best-node states use the translated strings');
+$shellNodes = (string) @file_get_contents(Config::path('partials/shell.php'));
+T::truthy(strpos($shellNodes, "'nodes'") !== false && strpos($shellNodes, 'nodes.js') !== false,
+    'the shell publishes the node registry and loads the tip script');
+T::truthy(strpos($shellNodes, "\$bootNodeCdn === 'none'") !== false, 'the direct origin is not offered as a CDN switch target');
+$cssNodes = (string) @file_get_contents(Config::path('assets/app.css'));
+T::truthy(strpos($cssNodes, '.node-tip') !== false, 'the node tip has its own top-right styles');
+$i18nNodes = (string) @file_get_contents(Config::path('conf/i18n.php'));
+T::truthy(substr_count($i18nNodes, "'node.best.title'") === 3, 'node tip copy exists in all three locales');
 T::same('v1', Config::get('service.api_version'), 'api_version stays v1 (service version is separate)');
 T::truthy(
     strpos((string) Config::get('http.user_agent'), '5.2.2_Alpha_01ca') !== false,

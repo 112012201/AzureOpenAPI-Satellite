@@ -1796,3 +1796,34 @@ body[data-floats='gated'] [data-cap-host][data-cap-state='failed'] {
     transform: none;
   }
 }
+
+/* --- node latency tip (top-right, dismissible) --------------------------- */
+.node-tip {
+  position: fixed;
+  top: 72px;
+  right: max(12px, var(--gutter));
+  z-index: 55;
+  width: min(360px, calc(100vw - 24px));
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  background: var(--bg-elev);
+  color: var(--fg);
+  font-size: 0.875rem;
+  box-shadow: 0 14px 36px rgba(8, 15, 24, 0.22);
+}
+.node-tip[hidden] { display: none; }
+.node-tip--best { border-left-color: var(--ok); }
+.node-tip__head { display: flex; align-items: center; gap: 8px; }
+.node-tip__dot {
+  width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%;
+  background: var(--accent);
+}
+.node-tip--best .node-tip__dot { background: var(--ok); }
+.node-tip__title { font-weight: 600; line-height: 1.35; }
+.node-tip__body { margin: 6px 0 12px; color: var(--fg-muted); line-height: 1.55; }
+.node-tip__actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .node-tip { top: 12px; right: 12px; left: 12px; width: auto; }
+}

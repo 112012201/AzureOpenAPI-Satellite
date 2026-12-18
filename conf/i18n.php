@@ -109,6 +109,13 @@ return array(
     'boot.verifying'     => 'Verifying…',
     'boot.entering'      => 'Entering',
     'boot.ready'         => 'Ready',
+    'node.best.title'    => 'Already on the lowest-latency node',
+    'node.best.body'     => 'Current node {host} has the lowest latency: {ms} ms.',
+    'node.faster.title'  => 'A faster node is available',
+    'node.faster.body'   => 'Current {current}: {current_ms} ms; {best}: {best_ms} ms',
+    'node.switch'        => 'Switch node',
+    'node.cancel'        => 'Cancel',
+    'node.close'         => 'Close',
 
     // ---- endpoint identity and cache mode -------------------------------
     // Shown on the landing page next to the address it is describing. `badge`
@@ -319,6 +326,13 @@ return array(
     'boot.verifying'     => '正在验证…',
     'boot.entering'      => '正在进入',
     'boot.ready'         => '就绪',
+    'node.best.title'    => '当前已在最佳延迟节点',
+    'node.best.body'     => '当前节点 {host} 延迟最低：{ms} ms。',
+    'node.faster.title'  => '发现更低延迟节点',
+    'node.faster.body'   => '当前 {current}：{current_ms} ms；{best}：{best_ms} ms',
+    'node.switch'        => '切换节点',
+    'node.cancel'        => '取消',
+    'node.close'         => '关闭',
 
     'endpoint.badge.regular' => '常态化加速地址',
     'endpoint.badge.new'    => '新地址 · 测试中',
@@ -511,6 +525,13 @@ return array(
     'boot.verifying'     => '正在驗證…',
     'boot.entering'      => '正在進入',
     'boot.ready'         => '就緒',
+    'node.best.title'    => '當前已在最佳延遲節點',
+    'node.best.body'     => '當前節點 {host} 延遲最低：{ms} ms。',
+    'node.faster.title'  => '發現更低延遲節點',
+    'node.faster.body'   => '當前 {current}：{current_ms} ms；{best}：{best_ms} ms',
+    'node.switch'        => '切換節點',
+    'node.cancel'        => '取消',
+    'node.close'         => '關閉',
 
     'endpoint.badge.regular' => '常態化加速位址',
     'endpoint.badge.new'    => '新位址 · 測試中',

@@ -8,6 +8,30 @@ The suffix after `+` is build metadata (`3.4.0+ra` is release `3.4.0`); anything
 after `-` would be a pre-release. `_Alpha_<build>` marks the separate Alpha open-test
 channel and is not compared as a SemVer release.
 
+## [5.2.2_Alpha_01ca] — 2026-12-18
+
+### Fixed
+
+- **Docs on `satellite.cdn.authskin.xyz`.** Nginx anti-hotlink `valid_referers`
+  did not list the Tencent CDN host, so browser requests carrying that Referer
+  got 404 for `swagger-ui-bundle.js` / `swagger-ui.css` and the page fell back
+  to "reference unavailable". The host is now whitelisted.
+- **Duplicate CORS header broken cross-node probes.** The panel's Lua
+  `access_control` added `Access-Control-Allow-Origin` on every request with an
+  Origin while the PHP app also emitted it; browsers reject duplicate ACAO, so
+  probing EdgeOne/Tencent from another node failed. Lua now handles only OPTIONS
+  preflight; the app's single ACAO covers normal responses.
+
+### Added
+
+- **Node latency tip.** Every shell page probes `GET /v1/soi/omm` on all CDN
+  endpoints plus the current host, measures time to response headers (body
+  cancelled), then shows a top-right card: if another CDN node is faster it
+  offers "Switch node" (preserving path/query/hash) with Cancel; if the current
+  node is fastest it says so and closes after 7 seconds. Cancel persists for the
+  browser session; the direct origin is measured when current but not offered
+  as a switch target. Hidden until boot/announcement/consent overlays clear.
+
 ## [5.2.2_Alpha_01ca] — 2026-12-17
 
 **Alpha open test.** This build is published for open testing and may contain

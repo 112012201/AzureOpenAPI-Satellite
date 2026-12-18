@@ -108,6 +108,26 @@ if (!$bootOwnOverlay) {
 $cookieStatus = Pow::cookieStatus($bootRequest);
 $bootEndpoint = Endpoint::current($bootRequest);
 
+/* Node-switch latency probe: every CDN endpoint in the registry, plus the current
+   host if it is not one of them. The direct origin is measured when it is the
+   current address, but it is not offered as a switch target: the point of the tip
+   is choosing between edges, not sending visitors straight at the origin. */
+$bootNodes = array();
+foreach (Config::endpoints() as $bootNodeId => $bootNodeEntry) {
+    $bootNodeHost = trim((string) (isset($bootNodeEntry['host']) ? $bootNodeEntry['host'] : ''));
+    $bootNodeUrl = trim((string) (isset($bootNodeEntry['url']) ? $bootNodeEntry['url'] : ''));
+    $bootNodeCdn = strtolower(trim((string) (isset($bootNodeEntry['cdn']) ? $bootNodeEntry['cdn'] : '')));
+    if ($bootNodeHost === '' || $bootNodeUrl === '' || $bootNodeCdn === 'none') {
+        continue;
+    }
+    $bootNodes[] = array(
+        'id'   => (string) $bootNodeId,
+        'host' => $bootNodeHost,
+        'url'  => rtrim($bootNodeUrl, '/'),
+        'cdn'  => $bootNodeCdn,
+    );
+}
+
 /*
  * The announcement board (the dialog), as opposed to $announcement above (the one
  * line bar driven by configuration).
@@ -588,6 +608,13 @@ window.__SATAPI_BOOT__ = <?php echo json_encode(array(
         'boot.verifying' => I18n::translate($bootCode, 'boot.verifying', 'Verifying…'),
         'boot.entering'  => I18n::translate($bootCode, 'boot.entering', 'Entering'),
         'boot.ready'     => I18n::translate($bootCode, 'boot.ready', 'Ready'),
+        'node.best.title'  => I18n::translate($bootCode, 'node.best.title', '当前已在最佳延迟节点'),
+        'node.best.body'   => I18n::translate($bootCode, 'node.best.body', '当前节点 {host} 延迟最低：{ms} ms。'),
+        'node.faster.title' => I18n::translate($bootCode, 'node.faster.title', '发现更低延迟节点'),
+        'node.faster.body' => I18n::translate($bootCode, 'node.faster.body', '当前 {current}：{current_ms} ms；{best}：{best_ms} ms'),
+        'node.switch'      => I18n::translate($bootCode, 'node.switch', '切换节点'),
+        'node.cancel'      => I18n::translate($bootCode, 'node.cancel', '取消'),
+        'node.close'       => I18n::translate($bootCode, 'node.close', '关闭'),
     ),
     /* THE COOKIE STATE IS NOT IN THIS PAYLOAD, AND THAT IS THE FIX FOR A REAL BUG.
        ---------------------------------------------------------------------------
@@ -639,6 +666,8 @@ window.__SATAPI_BOOT__ = <?php echo json_encode(array(
         'consentStatus' => '/v1/consent/status',
         'verifyPow'     => '/v1/consent/verify-pow',
     ),
+    'nodes'         => $bootNodes,
+    'currentNode'   => (string) $bootEndpoint['id'],
     // Null on purpose -- see the comment above the `cookies` key. The client derives
     // this from `document.cookie`; a server verdict here would reintroduce the
     // cached-foreign-visitor bug.
@@ -660,5 +689,6 @@ window.__SATAPI_BOOT__ = <?php echo json_encode(array(
        deployed page cannot end up with the video script but not the key. */ ?>
 <script src="/assets/media.js<?php echo \SatApi\HomePage::assetQueryFor('media.js'); ?>" defer></script>
 <script src="/assets/consent.js<?php echo \SatApi\HomePage::assetQueryFor('consent.js'); ?>" defer></script>
+<script src="/assets/nodes.js<?php echo \SatApi\HomePage::assetQueryFor('nodes.js'); ?>" defer></script>
 <script src="/assets/app.js<?php echo \SatApi\HomePage::assetQueryFor('app.js'); ?>" defer></script>
 <?php echo \SatApi\Support\Season::scripts(); ?>

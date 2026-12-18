@@ -1665,6 +1665,25 @@ HTTPS 证书 TrustAsia，到期 2027-03-17；HTTP/2 + OCSP 开启。
 > API 密钥只在本次配置时使用，**不写入仓库、服务器或文档**。以后改规则请用独立的
 > 控制台子账号或临时环境变量，不要回显。
 
+**2026-12-18 两个必须记住的坑**：
+- nginx 防盗链 `location ~ .*\.(jpg|...|js|css...)$` 的 `valid_referers` 必须包含
+  `satellite.cdn.authskin.xyz`。漏掉时浏览器带 Referer 请求 `swagger-ui-*.js/css`
+  被 `return 404`，`/docs` 的 Swagger UI 加载不到 bundle，显示“参考暂时不可用”；
+  curl 不带 Referer 却能 200，很容易误判。
+- 面板注入的 Lua 跨域脚本
+  `/www/server/panel/vhost/nginx/access_control/satellite.authskin.xyz.conf` 曾经
+  对所有带 `Origin` 的请求写 `Access-Control-Allow-Origin`，PHP 应用也写一份，
+  浏览器拿到两个 ACAO 会直接判定 CORS 失败（节点延迟探测到 EdgeOne/Tencent 返回
+  status 0）。该 Lua 现在只在 `OPTIONS` 预检时写头；普通响应由应用的
+  `Response::withCors` 单独负责，缓存填充（无 Origin）也能带上 ACAO。
+
+**节点延迟提示（`assets/nodes.js`）**：每个 shell 页面在 boot/公告/同意弹层结束后，
+并行 `GET /v1/soi/omm?latency=…` 探测注册表里的 CDN 节点与当前主机，用响应头到达
+时间做延迟（测完立即 `body.cancel()`，不下载 850 KB）；若其他 CDN 节点更快，右上角
+弹出可取消的“切换节点”卡片，切换保留当前 path/search/hash；当前就是最快则显示
+“当前已在最佳延迟节点”，7 秒后自动关闭。取消记录在本会话 `sessionStorage`；
+直连源站只作为当前主机参与测量，不作为切换目标。
+
 ---
 
 ## 9. 已知问题与限制（**未修复项一律诚实列出**）
@@ -1952,3 +1971,4 @@ blur:  8px → 0px，约 39 个中间值（连续去焦，不是跳变）
 | 2026-12-17 | 修复 CelesTrak 的 `ERROR/REPLACE` 卡死 | 替换成功后 `RefreshState` 写成 `replaced:true`，但缓存未过期时 warmup 不再取数，标记永远不刷新；现在记录 `replaced_until`（主源冷却期），窗口结束后缓存新鲜即回 `FRESH`；旧数据文件用当前冷却状态兼容判断；测试 1477 |
 | 2026-12-17 | 接入腾讯云标准 CDN（境外/亚太）`satellite.cdn.authskin.xyz` | 域名已存在（Area=overseas，源站 154.64.249.233）；把默认 30 天缓存改为遵循源站 Cache-Control，并对 health/status/consent/admin/cap 显式不缓存；应用新增 Zone D / Tencent CDN 与 `x-cache-lookup`；实测 MISS→HIT、no-store 路径恒 MISS；测试 1477 |
 | 2026-12-17 | 发布 `5.2.2_Alpha_01ca`（Alpha 开放测试）；修复验证未通过时加载遮罩仍继续进入页面 | 公告要求同意（refusable；无“稍后”/Esc 绕过，拒绝即遮蔽）；验证失败停止进度并显示重试，重试通过后才移除遮罩；移除遮罩与 /verify 的“跳过验证”入口；名片、版本、文档同步；测试 1488 |
+| 2026-12-18 | 修复 `.cdn` 域名 `/docs` 渲染失败；新增节点延迟切换提示 | nginx `valid_referers` 补 `satellite.cdn.authskin.xyz`（否则 Swagger 静态资源带 Referer 404）；面板 Lua 只在 OPTIONS 写 CORS，避免与 PHP 应用重复 ACAO 导致跨域探测失败；`assets/nodes.js` 探测各 CDN `/v1/soi/omm`、右上角提示切换（可取消）或最佳节点（7s 自动关闭），切换保留路径与查询串；测试 1497 |
