@@ -20,8 +20,13 @@ channel and is not compared as a SemVer release.
   `zone-b` and unfiltered zone totals were the reason EdgeOne showed no data.
 - AnyCDN / scdn.io: added a CDNFly v1 adapter (`AnyCdn`). Authentication uses
   the panel account API key (`api-key` / `api-secret`); metrics come from
-  `GET /v1/monitor/site/realtime` (`req`, `traffic`, `backend-traffic`). It stays
-  at `—` until `conf/cdn.php`'s `anycdn` block is filled.
+  `GET /v1/monitor/site/realtime` (`req`, `traffic`, `backend-traffic`). Now
+  live with the account API key in `conf/cdn.php`'s `anycdn` block.
+- Homepage layout: the `今日概览` + node panel moved out of the hero's right
+  column to a full-width panel directly below the hero grid (still below the
+  `/v1/health` box). The previously empty lower-left hero area is gone; the five
+  daily metrics flow into a single row on desktop and wrap to two columns below
+  900px.
 
 ## [5.2.2_Alpha_01ca] — 2026-12-18
 

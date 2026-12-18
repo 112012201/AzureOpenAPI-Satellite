@@ -228,7 +228,6 @@
           </p>
         </div>
 
-        <div class="hero__side">
         <aside class="hero__panel" aria-labelledby="hero-status-title">
           <h2 id="hero-status-title"><?php echo $homeBlock('home.health.title'); ?> /v1/health</h2>
           <dl class="kv">
@@ -247,66 +246,65 @@
             <?php echo $homeBlock('home.health.note'); ?> <code>/v1/health</code> <?php echo $homeBlock('home.health.note.end'); ?>
           </p>
         </aside>
-        <section class="hero__panel ops-panel" aria-labelledby="ops-title" data-ops-panel>
-          <h2 id="ops-title"><?php echo $homeBlock('home.ops.title'); ?> <span class="ops-panel__source"><?php echo $homeBlock('home.ops.note'); ?></span></h2>
-          <dl class="ops-stats">
-            <div><dt><?php echo $homeBlock('home.ops.visits'); ?></dt><dd data-ops-field="visits"><?php echo $homeOpsNum(isset($homeOpsToday['visits']) ? $homeOpsToday['visits'] : null); ?></dd></div>
-            <div><dt><?php echo $homeBlock('home.ops.cached'); ?></dt><dd data-ops-field="cached_bytes"><?php echo $homeOpsBytes(isset($homeOpsToday['cached_bytes']) ? $homeOpsToday['cached_bytes'] : null); ?></dd></div>
-            <div><dt><?php echo $homeBlock('home.ops.pow'); ?></dt><dd data-ops-field="pow"><?php echo $homeOpsNum(isset($homeOpsToday['pow']) ? $homeOpsToday['pow'] : null); ?></dd></div>
-            <div><dt><?php echo $homeBlock('home.ops.in'); ?></dt><dd data-ops-field="in_bytes"><?php echo $homeOpsBytes(isset($homeOpsToday['in_bytes']) ? $homeOpsToday['in_bytes'] : null); ?></dd></div>
-            <div><dt><?php echo $homeBlock('home.ops.out'); ?></dt><dd data-ops-field="out_bytes"><?php echo $homeOpsBytes(isset($homeOpsToday['out_bytes']) ? $homeOpsToday['out_bytes'] : null); ?></dd></div>
-          </dl>
-          <div class="ops-fwd" data-mode="<?php echo htmlspecialchars($homeOpsFwdMode, ENT_QUOTES, 'UTF-8'); ?>">
-            <span class="ops-fwd__label"><?php echo $homeBlock('home.ops.forwarding'); ?></span>
-            <span class="ops-fwd__state" data-forwarding-mode><?php echo htmlspecialchars($homeOpsFwdLabel, ENT_QUOTES, 'UTF-8'); ?></span>
-            <?php if (!empty($homeOpsFwd['down_nodes']) && is_array($homeOpsFwd['down_nodes'])): ?>
-              <span class="ops-fwd__down"><?php echo htmlspecialchars(implode(', ', $homeOpsFwd['down_nodes']), ENT_QUOTES, 'UTF-8'); ?></span>
-            <?php endif; ?>
-          </div>
-          <table class="ops-table">
-            <thead>
-              <tr>
-                <th><?php echo $homeBlock('home.ops.node'); ?></th>
-                <th><?php echo $homeBlock('home.ops.state'); ?></th>
-                <th><?php echo $homeBlock('home.ops.latency'); ?></th>
-                <th><?php echo $homeBlock('home.ops.in_short'); ?></th>
-                <th><?php echo $homeBlock('home.ops.out_short'); ?></th>
-              </tr>
-            </thead>
-            <tbody>
-            <?php foreach ($homeOpsNodes as $homeOpsNode): ?>
-              <?php
-              $homeOpsNodeId = isset($homeOpsNode['id']) ? (string) $homeOpsNode['id'] : '';
-              $homeOpsOnline = array_key_exists('online', $homeOpsNode) ? $homeOpsNode['online'] : null;
-              $homeOpsStateClass = $homeOpsOnline === true ? 'on' : ($homeOpsOnline === false ? 'off' : 'unknown');
-              $homeOpsStateKey = $homeOpsOnline === true ? 'home.ops.online' : ($homeOpsOnline === false ? 'home.ops.offline' : 'home.ops.unknown');
-              ?>
-              <tr data-node-row="<?php echo htmlspecialchars($homeOpsNodeId, ENT_QUOTES, 'UTF-8'); ?>">
-                <td><span class="ops-table__name"><?php echo htmlspecialchars((string) (isset($homeOpsNode['name']) ? $homeOpsNode['name'] : $homeOpsNodeId), ENT_QUOTES, 'UTF-8'); ?></span><span class="ops-table__host"><?php echo htmlspecialchars((string) (isset($homeOpsNode['host']) ? $homeOpsNode['host'] : ''), ENT_QUOTES, 'UTF-8'); ?></span></td>
-                <td><span class="ops-dot ops-dot--<?php echo $homeOpsStateClass; ?>"></span><?php echo $homeBlock($homeOpsStateKey); ?></td>
-                <td data-node-latency="<?php echo htmlspecialchars($homeOpsNodeId, ENT_QUOTES, 'UTF-8'); ?>">—</td>
-                <td><?php echo $homeOpsBytes(isset($homeOpsNode['in_bytes']) ? $homeOpsNode['in_bytes'] : null); ?></td>
-                <td><?php echo $homeOpsBytes(isset($homeOpsNode['out_bytes']) ? $homeOpsNode['out_bytes'] : null); ?></td>
-              </tr>
-            <?php endforeach; ?>
-            </tbody>
-            <tfoot>
-              <tr>
-                <td colspan="3"><?php echo $homeBlock('home.ops.total'); ?></td>
-                <td><?php echo $homeOpsBytes(isset($homeOpsTotal['in_bytes']) ? $homeOpsTotal['in_bytes'] : null); ?></td>
-                <td><?php echo $homeOpsBytes(isset($homeOpsTotal['out_bytes']) ? $homeOpsTotal['out_bytes'] : null); ?></td>
-              </tr>
-            </tfoot>
-          </table>
-          <p class="ops-panel__meta">
-            <?php echo $homeBlock('home.ops.updated'); ?> <?php echo htmlspecialchars($homeOpsUpdated, ENT_QUOTES, 'UTF-8'); ?>
-            <?php if (empty($homeOpsSources['cdn_api'])): ?> · <?php echo $homeBlock('home.ops.api_missing'); ?><?php endif; ?>
-            <?php if (isset($homeOpsSources['anycdn']) && $homeOpsSources['anycdn'] === 'unconfigured'): ?> · <?php echo $homeBlock('home.ops.anycdn_missing'); ?><?php endif; ?>
-          </p>
-        </section>
-        </div>
-
       </div>
+
+      <section class="hero__panel ops-panel" aria-labelledby="ops-title" data-ops-panel>
+        <h2 id="ops-title"><?php echo $homeBlock('home.ops.title'); ?> <span class="ops-panel__source"><?php echo $homeBlock('home.ops.note'); ?></span></h2>
+        <dl class="ops-stats">
+          <div><dt><?php echo $homeBlock('home.ops.visits'); ?></dt><dd data-ops-field="visits"><?php echo $homeOpsNum(isset($homeOpsToday['visits']) ? $homeOpsToday['visits'] : null); ?></dd></div>
+          <div><dt><?php echo $homeBlock('home.ops.cached'); ?></dt><dd data-ops-field="cached_bytes"><?php echo $homeOpsBytes(isset($homeOpsToday['cached_bytes']) ? $homeOpsToday['cached_bytes'] : null); ?></dd></div>
+          <div><dt><?php echo $homeBlock('home.ops.pow'); ?></dt><dd data-ops-field="pow"><?php echo $homeOpsNum(isset($homeOpsToday['pow']) ? $homeOpsToday['pow'] : null); ?></dd></div>
+          <div><dt><?php echo $homeBlock('home.ops.in'); ?></dt><dd data-ops-field="in_bytes"><?php echo $homeOpsBytes(isset($homeOpsToday['in_bytes']) ? $homeOpsToday['in_bytes'] : null); ?></dd></div>
+          <div><dt><?php echo $homeBlock('home.ops.out'); ?></dt><dd data-ops-field="out_bytes"><?php echo $homeOpsBytes(isset($homeOpsToday['out_bytes']) ? $homeOpsToday['out_bytes'] : null); ?></dd></div>
+        </dl>
+        <div class="ops-fwd" data-mode="<?php echo htmlspecialchars($homeOpsFwdMode, ENT_QUOTES, 'UTF-8'); ?>">
+          <span class="ops-fwd__label"><?php echo $homeBlock('home.ops.forwarding'); ?></span>
+          <span class="ops-fwd__state" data-forwarding-mode><?php echo htmlspecialchars($homeOpsFwdLabel, ENT_QUOTES, 'UTF-8'); ?></span>
+          <?php if (!empty($homeOpsFwd['down_nodes']) && is_array($homeOpsFwd['down_nodes'])): ?>
+            <span class="ops-fwd__down"><?php echo htmlspecialchars(implode(', ', $homeOpsFwd['down_nodes']), ENT_QUOTES, 'UTF-8'); ?></span>
+          <?php endif; ?>
+        </div>
+        <table class="ops-table">
+          <thead>
+            <tr>
+              <th><?php echo $homeBlock('home.ops.node'); ?></th>
+              <th><?php echo $homeBlock('home.ops.state'); ?></th>
+              <th><?php echo $homeBlock('home.ops.latency'); ?></th>
+              <th><?php echo $homeBlock('home.ops.in_short'); ?></th>
+              <th><?php echo $homeBlock('home.ops.out_short'); ?></th>
+            </tr>
+          </thead>
+          <tbody>
+          <?php foreach ($homeOpsNodes as $homeOpsNode): ?>
+            <?php
+            $homeOpsNodeId = isset($homeOpsNode['id']) ? (string) $homeOpsNode['id'] : '';
+            $homeOpsOnline = array_key_exists('online', $homeOpsNode) ? $homeOpsNode['online'] : null;
+            $homeOpsStateClass = $homeOpsOnline === true ? 'on' : ($homeOpsOnline === false ? 'off' : 'unknown');
+            $homeOpsStateKey = $homeOpsOnline === true ? 'home.ops.online' : ($homeOpsOnline === false ? 'home.ops.offline' : 'home.ops.unknown');
+            ?>
+            <tr data-node-row="<?php echo htmlspecialchars($homeOpsNodeId, ENT_QUOTES, 'UTF-8'); ?>">
+              <td><span class="ops-table__name"><?php echo htmlspecialchars((string) (isset($homeOpsNode['name']) ? $homeOpsNode['name'] : $homeOpsNodeId), ENT_QUOTES, 'UTF-8'); ?></span><span class="ops-table__host"><?php echo htmlspecialchars((string) (isset($homeOpsNode['host']) ? $homeOpsNode['host'] : ''), ENT_QUOTES, 'UTF-8'); ?></span></td>
+              <td><span class="ops-dot ops-dot--<?php echo $homeOpsStateClass; ?>"></span><?php echo $homeBlock($homeOpsStateKey); ?></td>
+              <td data-node-latency="<?php echo htmlspecialchars($homeOpsNodeId, ENT_QUOTES, 'UTF-8'); ?>">—</td>
+              <td><?php echo $homeOpsBytes(isset($homeOpsNode['in_bytes']) ? $homeOpsNode['in_bytes'] : null); ?></td>
+              <td><?php echo $homeOpsBytes(isset($homeOpsNode['out_bytes']) ? $homeOpsNode['out_bytes'] : null); ?></td>
+            </tr>
+          <?php endforeach; ?>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="3"><?php echo $homeBlock('home.ops.total'); ?></td>
+              <td><?php echo $homeOpsBytes(isset($homeOpsTotal['in_bytes']) ? $homeOpsTotal['in_bytes'] : null); ?></td>
+              <td><?php echo $homeOpsBytes(isset($homeOpsTotal['out_bytes']) ? $homeOpsTotal['out_bytes'] : null); ?></td>
+            </tr>
+          </tfoot>
+        </table>
+        <p class="ops-panel__meta">
+          <?php echo $homeBlock('home.ops.updated'); ?> <?php echo htmlspecialchars($homeOpsUpdated, ENT_QUOTES, 'UTF-8'); ?>
+          <?php if (empty($homeOpsSources['cdn_api'])): ?> · <?php echo $homeBlock('home.ops.api_missing'); ?><?php endif; ?>
+          <?php if (isset($homeOpsSources['anycdn']) && $homeOpsSources['anycdn'] === 'unconfigured'): ?> · <?php echo $homeBlock('home.ops.anycdn_missing'); ?><?php endif; ?>
+        </p>
+      </section>
 
       <ul class="stats">
         <li>

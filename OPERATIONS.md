@@ -1678,8 +1678,7 @@ HTTPS 证书 TrustAsia，到期 2027-03-17；HTTP/2 + OCSP 开启。
   `api-key`、`api-secret` 头。实现调用 `GET /v1/monitor/site/realtime`，`type` 分别取
   `req`（请求数）、`traffic`（出站流量）、`backend-traffic`（回源流量），`domain` 为
   `satellite.db.authskin.xyz`。把 `api_key` / `api_secret` 写入 `conf/cdn.php` 的
-  `anycdn` 段（或 `SCDN_API_KEY` / `SCDN_API_SECRET` 环境变量）；未配置时节点行显示
-  在线状态与延迟、流量显示 `—`。
+  `anycdn` 段（或 `SCDN_API_KEY` / `SCDN_API_SECRET` 环境变量）；当前 `conf/cdn.php` 的 `anycdn` 段已配置并返回真实数据（未配置时节点行显示在线状态与延迟、流量显示 `—`）。
 - **刷新**：`php index.php cdnstats` 写入 `data/state/cdn-stats.json`；root crontab 每 5 分钟
   执行一次（`flock` 防重入）。页面只读快照，不在请求里调用 CDN API。
 - **口径**：访问次数 = CDN 边缘请求总数（EdgeOne `l7Flow_request` + 腾讯云 CDN `request`）
@@ -2007,3 +2006,4 @@ blur:  8px → 0px，约 39 个中间值（连续去焦，不是跳变）
 | 2026-12-18 | 页脚增加 IPv6 / 后量子加密 / 多域名负载与延迟均衡声明及萌ICP备20260750号 | 首页（`partials/page-home.php` + 静态 `index.html`）与 `/docs` 页脚；IPv6 为绿色描边徽章并跳转 `test-ipv6.com`；后量子加密徽章跳转 NIST PQC 项目页；三语文案加入 `conf/i18n-home.php`；链接均 `target=_blank` + `rel=noopener noreferrer`；注意 `.metro a` 优先级高于单类，徽章颜色用 `.site-footer .footer__chip--*` 覆盖；测试 1514 |
 | 2026-12-18 | 节点延迟提示入场/出场动画；页脚 SSL/TLS 声明；今日统计与节点转发表格 + 状态页节点章节 | 入场右侧滑入 280ms、出场主色/最佳色从左向右扫过 320ms（尊重 reduced-motion）；页脚 Let's Encrypt / TrustAsia 加框外链；`CdnStats` 接入 EdgeOne/腾讯云 CDN API（`conf/cdn.php` 0600，AnyCDN 暂未配置显示 —）、nginx `satapi-traffic.log`、cron 5min；主页实时框下方新增今日访问/缓存/PoW/出入站流量与四节点转发表，状态页新增 Nodes 表与浏览器延迟；测试 1542 |
 | 2026-12-19 | 节点延迟提示动画打磨；EdgeOne 真实 zone/域名过滤修复；AnyCDN 接入 CDNFly 通用接口 | 动画入场 300ms（右侧滑入+轻微缩放）、出场 320ms（主色/绿色横扫，内容后段淡出）；`conf/cdn.php` 已配置并实测 EdgeOne（`zone-3olyyikvatea` + domain filter）与腾讯云 CDN 返回真实流量；新增 `AnyCdn` 适配器（CDNFly `/v1/monitor/site/realtime`，api-key/api-secret，等待控制台 API 密钥）；测试 1549 |
+| 2026-12-19 | 首页布局消除左下大片空白 | `今日概览/节点` 面板从 hero 右栏移出，放到 hero grid 下方通栏（仍在 `/v1/health` 实时框下方）；五项今日指标桌面一行五列、≤900px 折两列；AnyCDN 凭据已配置并实测 `req/traffic/backend-traffic` 返回（如 85 请求、12.4 MB 入/11.9 MB 出）；测试 1549 |
