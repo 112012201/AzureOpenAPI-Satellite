@@ -218,6 +218,10 @@ return array(
         'home.footer.sources'        => '数据来源：',
         'home.footer.service'        => '服务',
         'home.footer.fallback'       => '（/v1/meta 响应前的静态回退）',
+        'home.footer.ipv6.before'    => '本站部分节点已支持',
+        'home.footer.pq.before'      => '部分节点已启用',
+        'home.footer.pq.link'        => '后量子加密',
+        'home.footer.balance'        => '本站已启用多域名负载与延迟均衡',
     ),
 
     'zh-Hant' => array(
@@ -410,6 +414,10 @@ return array(
         'home.footer.sources'        => '資料來源：',
         'home.footer.service'        => '服務',
         'home.footer.fallback'       => '（/v1/meta 回應前的靜態備援）',
+        'home.footer.ipv6.before'    => '本站部分節點已支援',
+        'home.footer.pq.before'      => '部分節點已啟用',
+        'home.footer.pq.link'        => '後量子加密',
+        'home.footer.balance'        => '本站已啟用多網域負載與延遲均衡',
     ),
 
     'en' => array(
@@ -602,5 +610,9 @@ return array(
         'home.footer.sources'        => 'sources:',
         'home.footer.service'        => 'service',
         'home.footer.fallback'       => '(static fallback until /v1/meta responds)',
+        'home.footer.ipv6.before'    => 'Some nodes on this site support',
+        'home.footer.pq.before'      => 'Some nodes have enabled',
+        'home.footer.pq.link'        => 'post-quantum encryption',
+        'home.footer.balance'        => 'This site balances load and latency across multiple domains.',
     ),
 );

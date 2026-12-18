@@ -959,6 +959,29 @@ T::truthy(strpos($announceGate, 'isRefusable(current)') !== false, 'Escape canno
 $verifyForGate = (string) @file_get_contents(Config::path('lib/VerifyPage.php'));
 T::truthy(strpos($verifyForGate, 'verify.skip') === false, 'the verify page has no continue-without-verifying link');
 
+T::group('Footer claims');
+$footerHome = (string) @file_get_contents(Config::path('partials/page-home.php'));
+$footerDocs = (string) @file_get_contents(Config::path('docs.html'));
+$footerStatic = (string) @file_get_contents(Config::path('index.html'));
+foreach (array('home' => $footerHome, 'docs' => $footerDocs, 'static' => $footerStatic) as $footerName => $footerSource) {
+    T::truthy(strpos($footerSource, 'https://test-ipv6.com/') !== false && strpos($footerSource, 'footer__chip--ipv6') !== false,
+        $footerName . ' footer links the IPv6 badge to the IPv6 test');
+    T::truthy(strpos($footerSource, 'https://csrc.nist.gov/projects/post-quantum-cryptography') !== false && strpos($footerSource, 'footer__chip--pq') !== false,
+        $footerName . ' footer links the post-quantum badge to NIST');
+    T::truthy(strpos($footerSource, 'https://icp.gov.moe/20260750.html') !== false && strpos($footerSource, '萌ICP备20260750号') !== false,
+        $footerName . ' footer carries the virtual ICP filing');
+    T::truthy(strpos($footerSource, 'target="_blank"') !== false && strpos($footerSource, 'rel="noopener noreferrer"') !== false,
+        $footerName . ' footer links open safely in a new tab');
+}
+T::truthy(strpos($footerHome, "home.footer.balance") !== false, 'home footer states multi-domain load/latency balancing');
+T::truthy(strpos($footerDocs, "home.footer.balance") !== false, 'docs footer states multi-domain load/latency balancing');
+$footerI18n = (string) @file_get_contents(Config::path('conf/i18n-home.php'));
+T::same(3, substr_count($footerI18n, "'home.footer.balance'"), 'footer claim copy exists in all three locales');
+$footerCss = (string) @file_get_contents(Config::path('assets/app.css'));
+T::truthy(strpos($footerCss, '.site-footer .footer__chip--ipv6') !== false && strpos($footerCss, 'var(--ok)') !== false,
+    'the IPv6 badge is styled with a green border');
+T::truthy(strpos($footerCss, '.site-footer .footer__chip--pq') !== false, 'the post-quantum badge is boxed');
+
 T::group('Node switch tip');
 $nodesJs = (string) @file_get_contents(Config::path('assets/nodes.js'));
 T::truthy($nodesJs !== '', 'the node latency tip script exists');

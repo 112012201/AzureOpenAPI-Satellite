@@ -24,6 +24,13 @@ channel and is not compared as a SemVer release.
 
 ### Added
 
+- **Footer claims and virtual ICP.** The home, static-home and docs footers now
+  state that some nodes support IPv6, some have post-quantum encryption enabled,
+  and the site balances load and latency across domains. `IPv6` is a green
+  outlined badge linking to an IPv6 test; `后量子加密` is an outlined badge
+  linking to the NIST PQC project page; the virtual ICP filing
+  `萌ICP备20260750号` links to icp.gov.moe. Copy is provided in zh-Hans, zh-Hant
+  and en; all links open in a new tab with `noopener noreferrer`.
 - **Node latency tip.** Every shell page probes `GET /v1/soi/omm` on all CDN
   endpoints plus the current host, measures time to response headers (body
   cancelled), then shows a top-right card: if another CDN node is faster it

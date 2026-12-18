@@ -877,5 +877,15 @@ echo $iss['object_name'], ' ', $iss['norad_cat_id'], PHP_EOL;</code></pre>
         <span class="sr-only"><?php echo $homeBlock('home.footer.fallback'); ?></span>
       </p>
     </div>
+    <div class="footer__claims">
+      <span class="footer__claim"><?php echo $homeBlock('home.footer.ipv6.before'); ?>
+        <a class="footer__chip footer__chip--ipv6" href="https://test-ipv6.com/" target="_blank" rel="noopener noreferrer">IPv6</a>
+      </span>
+      <span class="footer__claim"><?php echo $homeBlock('home.footer.pq.before'); ?>
+        <a class="footer__chip footer__chip--pq" href="https://csrc.nist.gov/projects/post-quantum-cryptography" target="_blank" rel="noopener noreferrer"><?php echo $homeBlock('home.footer.pq.link'); ?></a>
+      </span>
+      <span class="footer__claim"><?php echo $homeBlock('home.footer.balance'); ?></span>
+      <a class="footer__icp" href="https://icp.gov.moe/20260750.html" target="_blank" rel="noopener noreferrer">萌ICP备20260750号</a>
+    </div>
   </div>
 </footer>
