@@ -69,6 +69,9 @@ final class Consent extends Base
             return;
         }
 
+        // Count today's successful verifications for the landing-page panel.
+        \SatApi\Support\CdnStats::recordPow();
+
         $headers = array('Cache-Control' => 'no-store');
         $cookie = Pow::sessionCookie($result['session']);
         if ($cookie !== '') {

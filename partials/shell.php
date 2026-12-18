@@ -108,25 +108,10 @@ if (!$bootOwnOverlay) {
 $cookieStatus = Pow::cookieStatus($bootRequest);
 $bootEndpoint = Endpoint::current($bootRequest);
 
-/* Node-switch latency probe: every CDN endpoint in the registry, plus the current
-   host if it is not one of them. The direct origin is measured when it is the
-   current address, but it is not offered as a switch target: the point of the tip
-   is choosing between edges, not sending visitors straight at the origin. */
-$bootNodes = array();
-foreach (Config::endpoints() as $bootNodeId => $bootNodeEntry) {
-    $bootNodeHost = trim((string) (isset($bootNodeEntry['host']) ? $bootNodeEntry['host'] : ''));
-    $bootNodeUrl = trim((string) (isset($bootNodeEntry['url']) ? $bootNodeEntry['url'] : ''));
-    $bootNodeCdn = strtolower(trim((string) (isset($bootNodeEntry['cdn']) ? $bootNodeEntry['cdn'] : '')));
-    if ($bootNodeHost === '' || $bootNodeUrl === '' || $bootNodeCdn === 'none') {
-        continue;
-    }
-    $bootNodes[] = array(
-        'id'   => (string) $bootNodeId,
-        'host' => $bootNodeHost,
-        'url'  => rtrim($bootNodeUrl, '/'),
-        'cdn'  => $bootNodeCdn,
-    );
-}
+/* Node registry for the latency probe, the tip and the status board. Includes
+   the direct origin (it is displayed and measured) while assets/nodes.js never
+   offers it as a switch target. */
+$bootNodes = \SatApi\Support\CdnStats::bootNodes();
 
 /*
  * The announcement board (the dialog), as opposed to $announcement above (the one

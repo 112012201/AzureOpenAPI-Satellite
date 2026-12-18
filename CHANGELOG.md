@@ -10,6 +10,32 @@ channel and is not compared as a SemVer release.
 
 ## [5.2.2_Alpha_01ca] — 2026-12-18
 
+### Added
+
+- **Node latency card motion.** The top-right node tip now slides in from the
+  right on entry and leaves with a left-to-right accent wipe (green wipe for the
+  best-node state), mirroring the NVIDIA App notification; `prefers-reduced-motion`
+  disables the motion.
+- **SSL/TLS footer claim.** The home, static-home and docs footers box `SSL/TLS`,
+  `Let's Encrypt` (letsencrypt.org) and `TrustAsia` (trustasia.com), with the
+  provider names highlighted and linked in a new tab.
+- **Today's stats panel** below the live `/v1/health` box: accepted visits,
+  cached dataset bytes, PoW verifications, total inbound/outbound traffic,
+  forwarding state, per-node inbound/outbound traffic and the total. The status
+  board gains a matching **Nodes** section with state, live browser latency,
+  requests and traffic.
+- **CDN statistics backend** (`CdnStats`, `TencentCloud`): EdgeOne
+  `DescribeTimingL7AnalysisData` / `DescribeTimingL7OriginPullData` and Tencent
+  Cloud CDN `DescribeCdnData` / `DescribeOriginData`, cached in
+  `data/state/cdn-stats.json` by `php index.php cdnstats` (cron every 5 minutes).
+  Credentials go in `conf/cdn.php` (0600, gitignored) or `TENCENTCLOUD_*` env;
+  missing credentials/AnyCDN API show "not configured/—" instead of invented
+  numbers. Forwarding state is computed from server health probes; an external
+  monitor can mark the origin down in `data/state/forwarding.json`.
+- **Extended nginx traffic log** for the origin node (`satapi-traffic.log`,
+  `time_iso8601|host|method|uri|status|request_length|bytes_sent`); PoW
+  successes and today's cached dataset bytes are counted locally.
+
 ### Fixed
 
 - **Docs on `satellite.cdn.authskin.xyz`.** Nginx anti-hotlink `valid_referers`

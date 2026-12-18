@@ -1665,6 +1665,29 @@ HTTPS 证书 TrustAsia，到期 2027-03-17；HTTP/2 + OCSP 开启。
 > API 密钥只在本次配置时使用，**不写入仓库、服务器或文档**。以后改规则请用独立的
 > 控制台子账号或临时环境变量，不要回显。
 
+**2026-12-18 今日统计 / 节点状态接入**：
+- **凭据**：复制 `conf/cdn.example.php` 为 `conf/cdn.php`（权限 0600，已加入 `.gitignore`），
+  填写腾讯云 `secret_id` / `secret_key`、`edgeone_zone_id`（可填 `*`）、`edgeone_domain`、
+  `cdn_domain`。也可用环境变量 `TENCENTCLOUD_SECRET_ID` / `TENCENTCLOUD_SECRET_KEY`。
+  凭据不落日志、不进快照；缺凭据时页面显示 `CDN API 未配置`，流量列显示 `—`。
+- **AnyCDN**：当前未配置统计 API，节点表仍显示健康探测状态与访客测得的延迟，流量显示 `—`。
+- **刷新**：`php index.php cdnstats` 写入 `data/state/cdn-stats.json`；root crontab 每 5 分钟
+  执行一次（`flock` 防重入）。页面只读快照，不在请求里调用 CDN API。
+- **口径**：访问次数 = CDN 边缘请求总数（EdgeOne `l7Flow_request` + 腾讯云 CDN `request`）
+  + 源站直连请求；入站 = 回源流量（EdgeOne `l7Flow_inFlux_hy` / 腾讯云 CDN 回源 `flux`），
+  出站 = 边缘响应流量（EdgeOne `l7Flow_outFlux` / 腾讯云 CDN `flux`）；源站节点用扩展
+  nginx 日志 `satapi-traffic.log` 的 `request_length` / `bytes_sent`。缓存量 = 今日
+  `data/cache/*.cache` 与 `data/state/spacetrack.gp.json` 的字节数；PoW = 今日成功
+  `/v1/consent/verify-pow` 次数（`data/state/site-today.json`）。
+- **转发状态**：服务端每 5 分钟探测各 CDN `/v1/health/live`；全部在线 = `Normal forwarding`，
+  非源站 CDN 掉线 = `Downgrade forwarding`，源站掉线 = `Detach forwarding`。源站掉线需要外部
+  监控写 `data/state/forwarding.json`（`{"origin":"down","checked_at":<unix>}`，15 分钟内有效），
+  否则默认按源站在线；页面由源站渲染，源站完全不可用时页面本身无法打开。
+- **nginx**：vhost 顶层新增 `log_format satapi_stats`，server 内新增
+  `access_log /www/wwwlogs/satapi-traffic.log satapi_stats;`（原 combined 日志保留）。
+- **节点延迟**：`assets/nodes.js` 探测四个节点（含源站）并填充 `[data-node-latency]`；
+  延迟切换只建议 CDN 节点，源站仅展示；状态页禁用切换提示（`nodeTipEnabled:false`）。
+
 **2026-12-18 两个必须记住的坑**：
 - nginx 防盗链 `location ~ .*\.(jpg|...|js|css...)$` 的 `valid_referers` 必须包含
   `satellite.cdn.authskin.xyz`。漏掉时浏览器带 Referer 请求 `swagger-ui-*.js/css`
@@ -1973,3 +1996,4 @@ blur:  8px → 0px，约 39 个中间值（连续去焦，不是跳变）
 | 2026-12-17 | 发布 `5.2.2_Alpha_01ca`（Alpha 开放测试）；修复验证未通过时加载遮罩仍继续进入页面 | 公告要求同意（refusable；无“稍后”/Esc 绕过，拒绝即遮蔽）；验证失败停止进度并显示重试，重试通过后才移除遮罩；移除遮罩与 /verify 的“跳过验证”入口；名片、版本、文档同步；测试 1488 |
 | 2026-12-18 | 修复 `.cdn` 域名 `/docs` 渲染失败；新增节点延迟切换提示 | nginx `valid_referers` 补 `satellite.cdn.authskin.xyz`（否则 Swagger 静态资源带 Referer 404）；面板 Lua 只在 OPTIONS 写 CORS，避免与 PHP 应用重复 ACAO 导致跨域探测失败；`assets/nodes.js` 探测各 CDN `/v1/soi/omm`、右上角提示切换（可取消）或最佳节点（7s 自动关闭），切换保留路径与查询串；测试 1497 |
 | 2026-12-18 | 页脚增加 IPv6 / 后量子加密 / 多域名负载与延迟均衡声明及萌ICP备20260750号 | 首页（`partials/page-home.php` + 静态 `index.html`）与 `/docs` 页脚；IPv6 为绿色描边徽章并跳转 `test-ipv6.com`；后量子加密徽章跳转 NIST PQC 项目页；三语文案加入 `conf/i18n-home.php`；链接均 `target=_blank` + `rel=noopener noreferrer`；注意 `.metro a` 优先级高于单类，徽章颜色用 `.site-footer .footer__chip--*` 覆盖；测试 1514 |
+| 2026-12-18 | 节点延迟提示入场/出场动画；页脚 SSL/TLS 声明；今日统计与节点转发表格 + 状态页节点章节 | 入场右侧滑入 280ms、出场主色/最佳色从左向右扫过 320ms（尊重 reduced-motion）；页脚 Let's Encrypt / TrustAsia 加框外链；`CdnStats` 接入 EdgeOne/腾讯云 CDN API（`conf/cdn.php` 0600，AnyCDN 暂未配置显示 —）、nginx `satapi-traffic.log`、cron 5min；主页实时框下方新增今日访问/缓存/PoW/出入站流量与四节点转发表，状态页新增 Nodes 表与浏览器延迟；测试 1542 |

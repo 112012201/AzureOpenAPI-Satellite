@@ -1,16 +1,15 @@
 /* ==========================================================================
-   Node latency tip.
+   Node latency probe, switch tip, and per-node latency display.
 
-   On every page that renders the shell, measure the time to the first byte of
-   GET /v1/soi/omm on every CDN endpoint (EdgeOne, AnyCDN, Tencent) and on the
-   current host. If another node is faster, offer to switch in a dismissible
-   card in the top-right corner; if the current one is already fastest, say so
-   and close the card after 7 seconds.
+   On every page that renders the shell (and on the status board) this measures
+   the time to the first byte of GET /v1/soi/omm on every configured node, fills
+   [data-node-latency] cells, and — when the tip is enabled — offers the fastest
+   CDN node (or says the current one is already fastest) in the top-right card.
+   The card enters from the right and leaves with a colour wipe, mirroring the
+   NVIDIA App notification motion.
 
-   Why GET with a unique query: the endpoint is what the visitor's browser
-   actually talks to, and the cache-buster forces a real round trip instead of
-   reading a CDN hit. We measure the response headers (the fetch resolves there)
-   and cancel the body, so the probe does not download 850 KB per node.
+   The probe is a unique-query GET so the cache cannot hide the round trip; the
+   body is cancelled once headers arrive, so it does not download 850 KB per node.
    ========================================================================== */
 (function (window, document) {
   'use strict';
@@ -39,21 +38,12 @@
   function sessionSet(key, value) {
     try { window.sessionStorage.setItem(key, value); } catch (e) { /* private mode */ }
   }
-  if (sessionGet('satapi-node-tip-cancelled') === '1') { return; }
 
+  var reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   var hostname = String(window.location.hostname || '').toLowerCase();
-  var candidates = nodes.filter(function (n) {
-    return n && n.host && n.url && n.cdn && n.cdn !== 'none';
-  });
-  if (candidates.length === 0) { return; }
-
-  var probeNodes = candidates.slice();
   var current = null;
-  for (var i = 0; i < probeNodes.length; i++) {
-    if (String(probeNodes[i].host).toLowerCase() === hostname) {
-      current = probeNodes[i];
-      break;
-    }
+  for (var i = 0; i < nodes.length; i++) {
+    if (String(nodes[i].host).toLowerCase() === hostname) { current = nodes[i]; break; }
   }
   if (!current) {
     current = {
@@ -62,9 +52,15 @@
       url: window.location.protocol + '//' + window.location.host,
       cdn: 'current'
     };
-    probeNodes.push(current);
+    nodes.push(current);
   }
-  var currentIndex = probeNodes.indexOf(current);
+  var currentIndex = nodes.indexOf(current);
+  var candidates = nodes.filter(function (n) {
+    return n && n.host && n.url && n.cdn && n.cdn !== 'none';
+  });
+  var tipEnabled = boot.nodeTipEnabled !== false
+    && candidates.length > 0
+    && sessionGet('satapi-node-tip-cancelled') !== '1';
 
   function readyToShow() {
     if (document.querySelector('[data-boot]')) { return false; }
@@ -75,14 +71,14 @@
     return true;
   }
 
-  function startWhenReady() {
+  function whenReady(callback) {
     var tries = 0;
-    if (readyToShow()) { run(); return; }
+    if (readyToShow()) { callback(); return; }
     var timer = window.setInterval(function () {
       tries++;
       if (readyToShow()) {
         window.clearInterval(timer);
-        run();
+        callback();
       } else if (tries >= 90) {
         window.clearInterval(timer);
       }
@@ -125,8 +121,26 @@
     });
   }
 
+  var latencyReading = {};
+  function updateLatency(results) {
+    latencyReading = {};
+    for (var i = 0; i < nodes.length; i++) {
+      var r = results[i] || { ok: false, ms: Infinity };
+      latencyReading[nodes[i].id] = r.ok ? r.ms : null;
+      var cells = document.querySelectorAll('[data-node-latency="' + nodes[i].id + '"]');
+      for (var j = 0; j < cells.length; j++) {
+        cells[j].textContent = r.ok ? (r.ms + ' ms') : '—';
+      }
+    }
+    window.__SATAPI_NODE_LATENCY__ = latencyReading;
+    try {
+      window.dispatchEvent(new CustomEvent('satapi:node-latency', { detail: latencyReading }));
+    } catch (e) { /* old browsers: the DOM cells were still updated */ }
+  }
+
   var tip = null;
   var closeTimer = null;
+  var leaveTimer = null;
 
   function ensureTip() {
     if (tip) { return tip; }
@@ -147,14 +161,46 @@
     return tip;
   }
 
-  function hideTip() {
+  function finishHide(after) {
+    if (tip) {
+      tip.hidden = true;
+      tip.classList.remove('node-tip--enter', 'node-tip--leaving');
+      tip.style.pointerEvents = '';
+    }
+    if (after) { after(); }
+  }
+
+  function hideTip(after) {
     if (closeTimer !== null) { window.clearTimeout(closeTimer); closeTimer = null; }
-    if (tip) { tip.hidden = true; }
+    if (!tip || tip.hidden) {
+      if (leaveTimer !== null) { window.clearTimeout(leaveTimer); leaveTimer = null; }
+      if (after) { after(); }
+      return;
+    }
+    if (after) { tip.__afterHide = after; }
+    if (reducedMotion) {
+      var pending = tip.__afterHide;
+      tip.__afterHide = null;
+      finishHide(pending);
+      return;
+    }
+    if (leaveTimer !== null) { window.clearTimeout(leaveTimer); }
+    tip.classList.remove('node-tip--enter');
+    tip.style.pointerEvents = 'none';
+    tip.classList.add('node-tip--leaving');
+    leaveTimer = window.setTimeout(function () {
+      leaveTimer = null;
+      var cb = tip ? tip.__afterHide : null;
+      if (tip) { tip.__afterHide = null; }
+      finishHide(cb);
+    }, 320);
   }
 
   function showTip(title, body, target, autoClose) {
     var el = ensureTip();
     if (closeTimer !== null) { window.clearTimeout(closeTimer); closeTimer = null; }
+    if (leaveTimer !== null) { window.clearTimeout(leaveTimer); leaveTimer = null; }
+    el.__afterHide = null;
     el.className = 'node-tip' + (target ? '' : ' node-tip--best');
     el.querySelector('[data-node-title]').textContent = title;
     el.querySelector('[data-node-body]').textContent = body;
@@ -165,9 +211,10 @@
       switchButton.hidden = false;
       switchButton.textContent = text('node.switch', '切换节点');
       switchButton.onclick = function () {
-        hideTip();
-        window.location.href = String(target.url).replace(/\/$/, '') +
-          window.location.pathname + window.location.search + window.location.hash;
+        hideTip(function () {
+          window.location.href = String(target.url).replace(/\/$/, '') +
+            window.location.pathname + window.location.search + window.location.hash;
+        });
       };
       cancelButton.textContent = text('node.cancel', '取消');
       cancelButton.onclick = function () {
@@ -180,60 +227,82 @@
       cancelButton.textContent = text('node.close', '关闭');
       cancelButton.onclick = function () { hideTip(); };
     }
+
     el.hidden = false;
+    el.style.pointerEvents = '';
+    if (!reducedMotion) {
+      el.classList.remove('node-tip--enter');
+      void el.offsetWidth;
+      el.classList.add('node-tip--enter');
+      window.setTimeout(function () {
+        if (tip && tip.classList.contains('node-tip--enter') && !el.hidden) {
+          el.classList.remove('node-tip--enter');
+        }
+      }, 340);
+    }
 
     if (autoClose) {
-      closeTimer = window.setTimeout(hideTip, 7000);
+      closeTimer = window.setTimeout(function () {
+        closeTimer = null;
+        hideTip();
+      }, 7000);
     }
   }
 
-  function run() {
-    Promise.all(probeNodes.map(probe)).then(function (results) {
-      var currentResult = results[currentIndex] || { ok: false, ms: Infinity };
-      var bestIndex = -1;
-      var bestMs = Infinity;
-      for (var i = 0; i < candidates.length; i++) {
-        var idx = probeNodes.indexOf(candidates[i]);
-        if (idx === -1) { continue; }
-        var r = results[idx];
-        if (r && r.ok && r.ms < bestMs) {
-          bestMs = r.ms;
-          bestIndex = idx;
-        }
+  function decideTip(results) {
+    if (!tipEnabled) { return; }
+    var currentResult = results[currentIndex] || { ok: false, ms: Infinity };
+    var bestIndex = -1;
+    var bestMs = Infinity;
+    for (var i = 0; i < candidates.length; i++) {
+      var idx = nodes.indexOf(candidates[i]);
+      if (idx === -1) { continue; }
+      var r = results[idx];
+      if (r && r.ok && r.ms < bestMs) {
+        bestMs = r.ms;
+        bestIndex = idx;
       }
-      if (bestIndex === -1) { return; }
-      var bestNode = probeNodes[bestIndex];
+    }
+    if (bestIndex === -1) { return; }
+    var bestNode = nodes[bestIndex];
 
-      if (currentResult.ok && (bestIndex === currentIndex || bestMs >= currentResult.ms)) {
-        showTip(
-          text('node.best.title', '当前已在最佳延迟节点'),
-          format(text('node.best.body', '当前节点 {host} 延迟最低：{ms} ms。'), {
-            host: current.host,
-            ms: currentResult.ms
-          }),
-          null,
-          true
-        );
-        return;
-      }
-
+    if (currentResult.ok && (bestIndex === currentIndex || bestMs >= currentResult.ms)) {
       showTip(
-        text('node.faster.title', '发现更低延迟节点'),
-        format(text('node.faster.body', '当前 {current}：{current_ms} ms；{best}：{best_ms} ms'), {
-          current: current.host,
-          current_ms: currentResult.ok ? currentResult.ms : '—',
-          best: bestNode.host,
-          best_ms: bestMs
+        text('node.best.title', '当前已在最佳延迟节点'),
+        format(text('node.best.body', '当前节点 {host} 延迟最低：{ms} ms。'), {
+          host: current.host,
+          ms: currentResult.ms
         }),
-        bestNode,
-        false
+        null,
+        true
       );
+      return;
+    }
+
+    showTip(
+      text('node.faster.title', '发现更低延迟节点'),
+      format(text('node.faster.body', '当前 {current}：{current_ms} ms；{best}：{best_ms} ms'), {
+        current: current.host,
+        current_ms: currentResult.ok ? currentResult.ms : '—',
+        best: bestNode.host,
+        best_ms: bestMs
+      }),
+      bestNode,
+      false
+    );
+  }
+
+  function probeAndDisplay(showTip) {
+    Promise.all(nodes.map(probe)).then(function (results) {
+      updateLatency(results);
+      if (showTip) { decideTip(results); }
     });
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', startWhenReady);
-  } else {
-    startWhenReady();
-  }
+  whenReady(function () {
+    probeAndDisplay(true);
+    if (document.querySelector('[data-node-latency]')) {
+      window.setInterval(function () { probeAndDisplay(false); }, 30000);
+    }
+  });
 })(window, document);

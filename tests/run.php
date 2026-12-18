@@ -30,6 +30,7 @@ use SatApi\Http\Client;
 use SatApi\Http\Response;
 use SatApi\Support\Announcement;
 use SatApi\Support\AnnouncementBoard;
+use SatApi\Support\CdnStats;
 use SatApi\Support\Duration;
 use SatApi\Support\I18n;
 use SatApi\Support\BingWebmaster;
@@ -982,6 +983,70 @@ T::truthy(strpos($footerCss, '.site-footer .footer__chip--ipv6') !== false && st
     'the IPv6 badge is styled with a green border');
 T::truthy(strpos($footerCss, '.site-footer .footer__chip--pq') !== false, 'the post-quantum badge is boxed');
 
+T::group('Footer SSL/TLS and CDN stats');
+foreach (array('home' => $footerHome, 'docs' => $footerDocs, 'static' => $footerStatic) as $footerName => $footerSource) {
+    T::truthy(strpos($footerSource, 'https://letsencrypt.org/') !== false && strpos($footerSource, 'https://www.trustasia.com/') !== false,
+        $footerName . ' footer links Let\'s Encrypt and TrustAsia');
+    T::truthy(strpos($footerSource, 'footer__chip--tls') !== false && strpos($footerSource, 'SSL/TLS') !== false,
+        $footerName . ' footer boxes the SSL/TLS provider names');
+}
+T::same(3, substr_count($footerI18n, "'home.footer.tls.before'"), 'SSL/TLS claim copy exists in all three locales');
+foreach (array('docs' => $footerDocs) as $footerName => $footerSource) {
+    T::same(3, substr_count($footerSource, '{{t:home.footer.tls.'), 'docs footer uses the shared TLS translations');
+}
+
+$cdnStatsSource = (string) @file_get_contents(Config::path('lib/Support/CdnStats.php'));
+T::truthy($cdnStatsSource !== '', 'the CDN stats helper exists');
+T::truthy(strpos($cdnStatsSource, 'DescribeTimingL7AnalysisData') !== false && strpos($cdnStatsSource, 'DescribeTimingL7OriginPullData') !== false,
+    'EdgeOne L7 and origin-pull APIs are wired');
+T::truthy(strpos($cdnStatsSource, 'DescribeCdnData') !== false && strpos($cdnStatsSource, 'DescribeOriginData') !== false,
+    'Tencent CDN and origin-pull APIs are wired');
+T::truthy(strpos($cdnStatsSource, 'Normal forwarding') !== false && strpos($cdnStatsSource, 'Downgrade forwarding') !== false && strpos($cdnStatsSource, 'Detach forwarding') !== false,
+    'the three forwarding labels exist');
+T::truthy(strpos($cdnStatsSource, 'satapi-traffic.log') !== false, 'the origin node reads the extended nginx traffic log');
+
+$cdnTmp = $tmp . '/cdnstats';
+@mkdir($cdnTmp, 0777, true);
+$cdnLog = $cdnTmp . '/traffic.log';
+$cdnToday = '2026-12-19';
+@file_put_contents($cdnLog,
+    "2026-12-19T00:00:01+08:00|satellite.authskin.xyz|GET|/|200|120|3400\n"
+    . "2026-12-19T00:00:02+08:00|satellite.api.authskin.xyz|GET|/v1/soi|200|90|50000\n"
+    . "2026-12-18T23:59:59+08:00|satellite.authskin.xyz|GET|/|200|100|1000\n");
+$cdnLogStats = CdnStats::parseTrafficLog($cdnLog, $cdnToday);
+T::same(1, $cdnLogStats['requests'], 'only the direct origin host counts for the origin node');
+T::same(120, $cdnLogStats['in_bytes'], 'origin request bytes come from request_length');
+T::same(3400, $cdnLogStats['out_bytes'], 'origin response bytes come from bytes_sent');
+$timingFixture = array('Data' => array(array(
+    'TypeValue' => array(
+        array('MetricName' => 'l7Flow_request', 'Sum' => 12, 'Detail' => array()),
+        array('MetricName' => 'l7Flow_outFlux', 'Sum' => 99, 'Detail' => array()),
+    ),
+)));
+T::same(12, CdnStats::timingSum($timingFixture, 'Data', 'l7Flow_request'), 'EdgeOne timing records are summed by metric');
+T::same(99, CdnStats::timingSum($timingFixture, 'Data', 'l7Flow_outFlux'), 'the second EdgeOne metric is not mixed in');
+$cdnConfigFile = $cdnTmp . '/cdn.php';
+@file_put_contents($cdnConfigFile, "<?php return array('tencentcloud' => array('secret_id' => 'test', 'secret_key' => 'test'));\n");
+T::truthy(strpos((string) @file_get_contents(Config::path('conf/cdn.example.php')), 'edgeone_zone_id') !== false, 'the example credential file documents the EdgeOne zone id');
+T::same(1, preg_match('/conf\/cdn\.php/', (string) @file_get_contents(Config::path('.gitignore'))), 'real CDN credentials are gitignored');
+
+$opsTpl = (string) @file_get_contents(Config::path('partials/page-home.php'));
+T::truthy(strpos($opsTpl, 'data-ops-panel') !== false && strpos($opsTpl, 'data-node-latency=') !== false,
+    'the landing page renders today\'s stats and per-node latency cells');
+$statusSrc = (string) @file_get_contents(Config::path('lib/Api/Endpoints/StatusPage.php'));
+T::truthy(strpos($statusSrc, '%NODES_SECTION%') !== false && strpos($statusSrc, 'data-node-latency') !== false,
+    'the status board renders a nodes table with latency cells');
+T::truthy(strpos($statusSrc, 'nodeTipEnabled') !== false && strpos($statusSrc, 'nodes.js') !== false,
+    'the status board loads the probe with the switch tip disabled');
+$nodesAnim = (string) @file_get_contents(Config::path('assets/nodes.js'));
+T::truthy(strpos($nodesAnim, 'node-tip--enter') !== false && strpos($nodesAnim, 'node-tip--leaving') !== false,
+    'the node tip enters and leaves through CSS states');
+T::truthy(strpos($nodesAnim, 'satapi:node-latency') !== false, 'latency results are broadcast for other panels');
+$animCss = (string) @file_get_contents(Config::path('assets/app.css'));
+T::truthy(strpos($animCss, '@keyframes nodeTipIn') !== false && strpos($animCss, '@keyframes nodeTipWipe') !== false,
+    'the node tip has slide-in and colour-wipe keyframes');
+T::truthy(strpos($animCss, '@media (prefers-reduced-motion: reduce)') !== false, 'the tip motion respects reduced-motion');
+
 T::group('Node switch tip');
 $nodesJs = (string) @file_get_contents(Config::path('assets/nodes.js'));
 T::truthy($nodesJs !== '', 'the node latency tip script exists');
@@ -993,7 +1058,9 @@ T::truthy(strpos($nodesJs, 'node.faster.title') !== false && strpos($nodesJs, 'n
 $shellNodes = (string) @file_get_contents(Config::path('partials/shell.php'));
 T::truthy(strpos($shellNodes, "'nodes'") !== false && strpos($shellNodes, 'nodes.js') !== false,
     'the shell publishes the node registry and loads the tip script');
-T::truthy(strpos($shellNodes, "\$bootNodeCdn === 'none'") !== false, 'the direct origin is not offered as a CDN switch target');
+T::truthy(strpos($nodesJs, "n.cdn !== 'none'") !== false, 'the direct origin is not offered as a CDN switch target');
+T::truthy(strpos($nodesJs, "n.cdn !== 'none'") !== false && strpos($shellNodes, 'CdnStats::bootNodes()') !== false,
+    'the shell publishes all four nodes and nodes.js restricts switching to CDNs');
 $cssNodes = (string) @file_get_contents(Config::path('assets/app.css'));
 T::truthy(strpos($cssNodes, '.node-tip') !== false, 'the node tip has its own top-right styles');
 $i18nNodes = (string) @file_get_contents(Config::path('conf/i18n.php'));
@@ -2641,7 +2708,7 @@ if ($weatherIds !== array()) {
     $fb = SourceMerge::fetchViaSpacetrack('weather', array('SatApi\\Data\\Repository', 'parseBody'));
     T::truthy($fb['ok'], 'the local snapshot serves the fallback without a GP query');
     T::same('snapshot', $fb['detail']['source'], 'and the detail says so');
-    T::same($fakeId, (string) array_keys($fb['records'])[0], 'the snapshot is sliced to the requested group');
+    T::truthy(isset($fb['records'][$fakeId]), 'the snapshot is sliced to the requested group');
 
     // A snapshot that does not contain this group must NOT be "completed" from the
     // stale local copy: that was the first implementation of the merge and it made

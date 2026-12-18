@@ -6,6 +6,7 @@ use SatApi\Cache\Store;
 use SatApi\Config;
 use SatApi\Data\DatasetStatus;
 use SatApi\Data\SpacetrackStatus;
+use SatApi\Support\CdnStats;
 
 /**
  * Live status board.
@@ -104,6 +105,55 @@ final class StatusPage
             . '<td class="num" data-col="ttl">' . ($stFresh ? $stTtl . 's' : '—') . '</td>'
             . '<td class="muted small" data-col="vendor">' . htmlspecialchars($stReplaceText, ENT_QUOTES, 'UTF-8') . '</td>'
             . '</tr>';
+
+        $cdnSnapshot = CdnStats::snapshot();
+        $cdnNodes = (isset($cdnSnapshot['nodes']) && is_array($cdnSnapshot['nodes'])) ? $cdnSnapshot['nodes'] : array();
+        $cdnFwd = (isset($cdnSnapshot['forwarding']) && is_array($cdnSnapshot['forwarding'])) ? $cdnSnapshot['forwarding'] : array();
+        $cdnTotal = (isset($cdnSnapshot['total']) && is_array($cdnSnapshot['total'])) ? $cdnSnapshot['total'] : array();
+        $cdnFwdMode = isset($cdnFwd['mode']) ? (string) $cdnFwd['mode'] : 'unknown';
+        $cdnFwdLabel = isset($cdnFwd['label']) ? (string) $cdnFwd['label'] : '—';
+        $cdnFwdDown = (!empty($cdnFwd['down_nodes']) && is_array($cdnFwd['down_nodes']))
+            ? htmlspecialchars(implode(', ', $cdnFwd['down_nodes']), ENT_QUOTES, 'UTF-8')
+            : '';
+
+        $nodeBytes = static function ($value) {
+            return $value === null ? '—' : self::bytes((int) $value);
+        };
+        $nodeRows = '';
+        foreach ($cdnNodes as $node) {
+            $nid = isset($node['id']) ? (string) $node['id'] : '';
+            $online = array_key_exists('online', $node) ? $node['online'] : null;
+            $stateClass = $online === true ? 'on' : ($online === false ? 'off' : 'unknown');
+            $stateText = $online === true ? 'ONLINE' : ($online === false ? 'OFFLINE' : 'UNKNOWN');
+            $source = isset($node['source']) ? (string) $node['source'] : '';
+            $nodeRows .= '<tr data-node-row="' . htmlspecialchars($nid, ENT_QUOTES, 'UTF-8') . '">'
+                . '<td class="row__name"><span class="node-state node-state--' . $stateClass . '"></span>'
+                . htmlspecialchars((string) (isset($node['name']) ? $node['name'] : $nid), ENT_QUOTES, 'UTF-8')
+                . '<span class="node-host">' . htmlspecialchars((string) (isset($node['host']) ? $node['host'] : ''), ENT_QUOTES, 'UTF-8') . '</span></td>'
+                . '<td>' . $stateText . '</td>'
+                . '<td class="num" data-node-latency="' . htmlspecialchars($nid, ENT_QUOTES, 'UTF-8') . '">—</td>'
+                . '<td class="num">' . ($node['requests'] === null ? '—' : number_format((int) $node['requests'])) . '</td>'
+                . '<td class="num">' . $nodeBytes(isset($node['in_bytes']) ? $node['in_bytes'] : null) . '</td>'
+                . '<td class="num">' . $nodeBytes(isset($node['out_bytes']) ? $node['out_bytes'] : null) . '</td>'
+                . '<td class="muted small">' . htmlspecialchars($source, ENT_QUOTES, 'UTF-8') . '</td>'
+                . '</tr>';
+        }
+        if ($nodeRows === '') {
+            $nodeRows = '<tr><td colspan="7" class="muted">No nodes are registered.</td></tr>';
+        }
+        $nodeRows .= '<tr class="node-total" data-node-total><td class="row__name">Total</td><td></td><td></td><td></td>'
+            . '<td class="num">' . $nodeBytes(isset($cdnTotal['in_bytes']) ? $cdnTotal['in_bytes'] : null) . '</td>'
+            . '<td class="num">' . $nodeBytes(isset($cdnTotal['out_bytes']) ? $cdnTotal['out_bytes'] : null) . '</td>'
+            . '<td></td></tr>';
+
+        $nodesSection = '<section class="section" id="nodes">'
+            . '<div class="section__head"><h2>Nodes</h2><span>forwarding state, latency, in/out traffic</span></div>'
+            . '<div class="fwdline" data-mode="' . htmlspecialchars($cdnFwdMode, ENT_QUOTES, 'UTF-8') . '">'
+            . '<span class="muted">Forwarding</span> <strong data-forwarding-mode>' . htmlspecialchars($cdnFwdLabel, ENT_QUOTES, 'UTF-8') . '</strong>'
+            . ($cdnFwdDown !== '' ? ' <span class="fwdline__down">down: ' . $cdnFwdDown . '</span>' : '')
+            . '</div>'
+            . '<table class="node-table"><thead><tr><th>Node</th><th>State</th><th>Latency</th><th>Requests</th><th>Inbound</th><th>Outbound</th><th>Source</th></tr></thead>'
+            . '<tbody>' . $nodeRows . '</tbody></table></section>';
 
         $maintenanceRows = '';
         foreach ($health['checks']['maintenance'] as $id => $state) {
@@ -259,6 +309,28 @@ body[data-page="status"] .foot a { color: var(--primary); }
   .count { padding-left: 0; }
 }
 
+/* Node forwarding table */
+.fwdline {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px;
+  margin: 0 0 10px; padding: 8px 10px;
+  border-left: 3px solid var(--ok); background: var(--bg-sunken);
+  font-size: 0.82rem;
+}
+.fwdline[data-mode="downgrade"] { border-left-color: var(--warn); }
+.fwdline[data-mode="detach"] { border-left-color: var(--bad); }
+.fwdline[data-mode="unknown"] { border-left-color: var(--fg-muted); }
+.fwdline__down { color: var(--bad); }
+.node-state {
+  display: inline-block; width: 8px; height: 8px; margin-right: 6px;
+  background: var(--fg-muted); vertical-align: 0.05em;
+}
+.node-state--on { background: var(--ok); }
+.node-state--off { background: var(--bad); }
+.node-host { display: block; color: var(--fg-muted); font-family: var(--font-mono); font-size: 0.72rem; }
+.node-table td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.node-table td[data-node-latency] { font-family: var(--font-mono); min-width: 60px; }
+.node-table tr.node-total td { font-weight: 600; border-top: 1px solid var(--line); }
+
 /* Six columns do not compress into a phone; give them a floor and let the section
    scroll instead of breaking names and timestamps mid-word. */
 @media (max-width: 720px) {
@@ -306,6 +378,8 @@ body[data-page="status"] .foot a { color: var(--primary); }
     </div>
   </section>
 
+  %NODES_SECTION%
+
   <svg class="pulse" viewBox="0 0 240 46" preserveAspectRatio="none" aria-hidden="true">
     <line x1="0" y1="45" x2="240" y2="45"></line>
     <polyline data-live="pulse" points=""></polyline>
@@ -349,6 +423,8 @@ body[data-page="status"] .foot a { color: var(--primary); }
   </footer>
 </main>
 
+<script>window.__SATAPI_BOOT__ = %NODE_BOOT%;</script>
+<script src="/assets/nodes.js%NODES_JS_Q%"></script>
 <script>
 (function () {
   var body = document.body;
@@ -612,6 +688,13 @@ HTML;
             '%UPSTREAM_ROWS%' => $upstreamRows,
             '%MAINT_ROWS%'    => $maintenanceRows,
             '%SEED_TOTAL%'    => (string) max(0, (int) $totals['requests']),
+            '%NODES_SECTION%' => $nodesSection,
+            '%NODE_BOOT%'     => json_encode(array(
+                'nodes'          => CdnStats::bootNodes(),
+                'nodeTipEnabled' => false,
+                'strings'        => array(),
+            ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT),
+            '%NODES_JS_Q%'    => \SatApi\HomePage::assetQueryFor('nodes.js'),
         ));
     }
 

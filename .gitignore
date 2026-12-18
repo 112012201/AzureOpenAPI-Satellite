@@ -34,6 +34,7 @@ conf/indexnow.php
 
 # Bing Webmaster API credential (a real secret, mode 0600 on the server)
 conf/bing.php
+conf/cdn.php
 
 # Media: the source clips and the music are NOT source code.
 #

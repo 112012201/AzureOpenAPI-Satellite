@@ -7,6 +7,7 @@ use SatApi\Data\CatalogAlias;
 use SatApi\Data\Repository;
 use SatApi\Data\TleAlias;
 use SatApi\Support\AnnouncementBoard;
+use SatApi\Support\CdnStats;
 use SatApi\Support\Duration;
 use SatApi\Support\Maintenance;
 use SatApi\Support\Metrics;
@@ -59,6 +60,10 @@ final class Cli
             case 'announcement':
             case 'announce':
                 return self::announcements($options);
+            case 'cdnstats':
+            case 'cdn-stats':
+            case 'stats':
+                return self::cdnStats($options);
             case 'alias':
             case 'aliases':
             case 'alias-refresh':
@@ -590,6 +595,32 @@ final class Cli
      * two files with ONE id, and an operator looking at this report needs to see that
      * both variants made it in.
      */
+    /**
+     * Refresh the daily CDN/node snapshot used by the landing page and status board.
+     */
+    private static function cdnStats(array $options)
+    {
+        $snapshot = CdnStats::refresh();
+        if (!empty($options['json'])) {
+            echo json_encode($snapshot, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+            return 0;
+        }
+        echo 'cdnstats: day=' . $snapshot['day']
+            . ' visits=' . (isset($snapshot['today']['visits']) && $snapshot['today']['visits'] !== null ? $snapshot['today']['visits'] : '-')
+            . ' cached=' . (int) $snapshot['today']['cached_bytes']
+            . ' pow=' . (int) $snapshot['today']['pow']
+            . ' forwarding=' . $snapshot['forwarding']['label']
+            . "\n";
+        foreach ($snapshot['nodes'] as $node) {
+            echo '  ' . $node['name'] . ' online=' . ($node['online'] === null ? '?' : ($node['online'] ? 'yes' : 'no'))
+                . ' requests=' . ($node['requests'] === null ? '-' : $node['requests'])
+                . ' in=' . ($node['in_bytes'] === null ? '-' : $node['in_bytes'])
+                . ' out=' . ($node['out_bytes'] === null ? '-' : $node['out_bytes'])
+                . ' source=' . $node['source'] . "\n";
+        }
+        return 0;
+    }
+
     private static function announcements(array $options)
     {
         $check = !empty($options['check']);

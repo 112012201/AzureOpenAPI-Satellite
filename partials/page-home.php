@@ -169,6 +169,30 @@
        ==================================================================== -->
   <section class="hero" id="overview" aria-labelledby="overview-title">
     <div class="wrap">
+      <?php
+      $homeOps = \SatApi\Support\CdnStats::snapshot();
+      $homeOpsToday = (isset($homeOps['today']) && is_array($homeOps['today'])) ? $homeOps['today'] : array();
+      $homeOpsFwd = (isset($homeOps['forwarding']) && is_array($homeOps['forwarding'])) ? $homeOps['forwarding'] : array();
+      $homeOpsNodes = (isset($homeOps['nodes']) && is_array($homeOps['nodes'])) ? $homeOps['nodes'] : array();
+      $homeOpsTotal = (isset($homeOps['total']) && is_array($homeOps['total'])) ? $homeOps['total'] : array();
+      $homeOpsSources = (isset($homeOps['sources']) && is_array($homeOps['sources'])) ? $homeOps['sources'] : array();
+      $homeOpsBytes = static function ($value) {
+          if ($value === null) { return '—'; }
+          $value = max(0, (int) $value);
+          if ($value < 1024) { return $value . ' B'; }
+          if ($value < 1048576) { return number_format($value / 1024, 1) . ' KB'; }
+          if ($value < 1073741824) { return number_format($value / 1048576, 1) . ' MB'; }
+          return number_format($value / 1073741824, 2) . ' GB';
+      };
+      $homeOpsNum = static function ($value) {
+          return $value === null ? '—' : number_format((int) $value);
+      };
+      $homeOpsFwdMode = isset($homeOpsFwd['mode']) ? (string) $homeOpsFwd['mode'] : 'unknown';
+      $homeOpsFwdLabel = isset($homeOpsFwd['label']) ? (string) $homeOpsFwd['label'] : '—';
+      $homeOpsUpdated = isset($homeOps['generated_at'])
+          ? (new \DateTimeImmutable('@' . (int) $homeOps['generated_at']))->setTimezone(new \DateTimeZone('Asia/Shanghai'))->format('H:i')
+          : '—';
+      ?>
       <div class="hero__grid">
         <div>
           <span class="eyebrow"><?php echo $homeBlock('home.hero.eyebrow'); ?></span>
@@ -204,6 +228,7 @@
           </p>
         </div>
 
+        <div class="hero__side">
         <aside class="hero__panel" aria-labelledby="hero-status-title">
           <h2 id="hero-status-title"><?php echo $homeBlock('home.health.title'); ?> /v1/health</h2>
           <dl class="kv">
@@ -222,6 +247,65 @@
             <?php echo $homeBlock('home.health.note'); ?> <code>/v1/health</code> <?php echo $homeBlock('home.health.note.end'); ?>
           </p>
         </aside>
+        <section class="hero__panel ops-panel" aria-labelledby="ops-title" data-ops-panel>
+          <h2 id="ops-title"><?php echo $homeBlock('home.ops.title'); ?> <span class="ops-panel__source"><?php echo $homeBlock('home.ops.note'); ?></span></h2>
+          <dl class="ops-stats">
+            <div><dt><?php echo $homeBlock('home.ops.visits'); ?></dt><dd data-ops-field="visits"><?php echo $homeOpsNum(isset($homeOpsToday['visits']) ? $homeOpsToday['visits'] : null); ?></dd></div>
+            <div><dt><?php echo $homeBlock('home.ops.cached'); ?></dt><dd data-ops-field="cached_bytes"><?php echo $homeOpsBytes(isset($homeOpsToday['cached_bytes']) ? $homeOpsToday['cached_bytes'] : null); ?></dd></div>
+            <div><dt><?php echo $homeBlock('home.ops.pow'); ?></dt><dd data-ops-field="pow"><?php echo $homeOpsNum(isset($homeOpsToday['pow']) ? $homeOpsToday['pow'] : null); ?></dd></div>
+            <div><dt><?php echo $homeBlock('home.ops.in'); ?></dt><dd data-ops-field="in_bytes"><?php echo $homeOpsBytes(isset($homeOpsToday['in_bytes']) ? $homeOpsToday['in_bytes'] : null); ?></dd></div>
+            <div><dt><?php echo $homeBlock('home.ops.out'); ?></dt><dd data-ops-field="out_bytes"><?php echo $homeOpsBytes(isset($homeOpsToday['out_bytes']) ? $homeOpsToday['out_bytes'] : null); ?></dd></div>
+          </dl>
+          <div class="ops-fwd" data-mode="<?php echo htmlspecialchars($homeOpsFwdMode, ENT_QUOTES, 'UTF-8'); ?>">
+            <span class="ops-fwd__label"><?php echo $homeBlock('home.ops.forwarding'); ?></span>
+            <span class="ops-fwd__state" data-forwarding-mode><?php echo htmlspecialchars($homeOpsFwdLabel, ENT_QUOTES, 'UTF-8'); ?></span>
+            <?php if (!empty($homeOpsFwd['down_nodes']) && is_array($homeOpsFwd['down_nodes'])): ?>
+              <span class="ops-fwd__down"><?php echo htmlspecialchars(implode(', ', $homeOpsFwd['down_nodes']), ENT_QUOTES, 'UTF-8'); ?></span>
+            <?php endif; ?>
+          </div>
+          <table class="ops-table">
+            <thead>
+              <tr>
+                <th><?php echo $homeBlock('home.ops.node'); ?></th>
+                <th><?php echo $homeBlock('home.ops.state'); ?></th>
+                <th><?php echo $homeBlock('home.ops.latency'); ?></th>
+                <th><?php echo $homeBlock('home.ops.in_short'); ?></th>
+                <th><?php echo $homeBlock('home.ops.out_short'); ?></th>
+              </tr>
+            </thead>
+            <tbody>
+            <?php foreach ($homeOpsNodes as $homeOpsNode): ?>
+              <?php
+              $homeOpsNodeId = isset($homeOpsNode['id']) ? (string) $homeOpsNode['id'] : '';
+              $homeOpsOnline = array_key_exists('online', $homeOpsNode) ? $homeOpsNode['online'] : null;
+              $homeOpsStateClass = $homeOpsOnline === true ? 'on' : ($homeOpsOnline === false ? 'off' : 'unknown');
+              $homeOpsStateKey = $homeOpsOnline === true ? 'home.ops.online' : ($homeOpsOnline === false ? 'home.ops.offline' : 'home.ops.unknown');
+              ?>
+              <tr data-node-row="<?php echo htmlspecialchars($homeOpsNodeId, ENT_QUOTES, 'UTF-8'); ?>">
+                <td><span class="ops-table__name"><?php echo htmlspecialchars((string) (isset($homeOpsNode['name']) ? $homeOpsNode['name'] : $homeOpsNodeId), ENT_QUOTES, 'UTF-8'); ?></span><span class="ops-table__host"><?php echo htmlspecialchars((string) (isset($homeOpsNode['host']) ? $homeOpsNode['host'] : ''), ENT_QUOTES, 'UTF-8'); ?></span></td>
+                <td><span class="ops-dot ops-dot--<?php echo $homeOpsStateClass; ?>"></span><?php echo $homeBlock($homeOpsStateKey); ?></td>
+                <td data-node-latency="<?php echo htmlspecialchars($homeOpsNodeId, ENT_QUOTES, 'UTF-8'); ?>">—</td>
+                <td><?php echo $homeOpsBytes(isset($homeOpsNode['in_bytes']) ? $homeOpsNode['in_bytes'] : null); ?></td>
+                <td><?php echo $homeOpsBytes(isset($homeOpsNode['out_bytes']) ? $homeOpsNode['out_bytes'] : null); ?></td>
+              </tr>
+            <?php endforeach; ?>
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="3"><?php echo $homeBlock('home.ops.total'); ?></td>
+                <td><?php echo $homeOpsBytes(isset($homeOpsTotal['in_bytes']) ? $homeOpsTotal['in_bytes'] : null); ?></td>
+                <td><?php echo $homeOpsBytes(isset($homeOpsTotal['out_bytes']) ? $homeOpsTotal['out_bytes'] : null); ?></td>
+              </tr>
+            </tfoot>
+          </table>
+          <p class="ops-panel__meta">
+            <?php echo $homeBlock('home.ops.updated'); ?> <?php echo htmlspecialchars($homeOpsUpdated, ENT_QUOTES, 'UTF-8'); ?>
+            <?php if (empty($homeOpsSources['cdn_api'])): ?> · <?php echo $homeBlock('home.ops.api_missing'); ?><?php endif; ?>
+            <?php if (isset($homeOpsSources['anycdn']) && $homeOpsSources['anycdn'] === 'unconfigured'): ?> · <?php echo $homeBlock('home.ops.anycdn_missing'); ?><?php endif; ?>
+          </p>
+        </section>
+        </div>
+
       </div>
 
       <ul class="stats">
@@ -885,6 +969,14 @@ echo $iss['object_name'], ' ', $iss['norad_cat_id'], PHP_EOL;</code></pre>
         <a class="footer__chip footer__chip--pq" href="https://csrc.nist.gov/projects/post-quantum-cryptography" target="_blank" rel="noopener noreferrer"><?php echo $homeBlock('home.footer.pq.link'); ?></a>
       </span>
       <span class="footer__claim"><?php echo $homeBlock('home.footer.balance'); ?></span>
+      <span class="footer__claim">
+        <span class="footer__chip footer__chip--tls-plain">SSL/TLS</span>
+        <?php echo $homeBlock('home.footer.tls.before'); ?>
+        <a class="footer__chip footer__chip--tls" href="https://letsencrypt.org/" target="_blank" rel="noopener noreferrer">Let's Encrypt</a>
+        <?php echo $homeBlock('home.footer.tls.and'); ?>
+        <a class="footer__chip footer__chip--tls" href="https://www.trustasia.com/" target="_blank" rel="noopener noreferrer">TrustAsia</a>
+        <?php echo $homeBlock('home.footer.tls.after'); ?>
+      </span>
       <a class="footer__icp" href="https://icp.gov.moe/20260750.html" target="_blank" rel="noopener noreferrer">萌ICP备20260750号</a>
     </div>
   </div>
