@@ -1052,8 +1052,15 @@ T::truthy(strpos($nodesAnim, 'node-tip--enter') !== false && strpos($nodesAnim, 
     'the node tip enters and leaves through CSS states');
 T::truthy(strpos($nodesAnim, 'satapi:node-latency') !== false, 'latency results are broadcast for other panels');
 $animCss = (string) @file_get_contents(Config::path('assets/app.css'));
-T::truthy(strpos($animCss, '@keyframes nodeTipIn') !== false && strpos($animCss, '@keyframes nodeTipWipe') !== false,
-    'the node tip has slide-in and colour-wipe keyframes');
+T::truthy(strpos($animCss, '@keyframes nodeTipFade') !== false && strpos($animCss, '@keyframes nodeTipWipe') !== false,
+    'the node tip has fade and colour-wipe keyframes');
+T::truthy((bool) preg_match('/\.node-tip--enter::after\s*\{[^}]*nodeTipWipe[^}]*reverse/s', $animCss)
+    && (bool) preg_match('/\.node-tip--leaving\s*\{[^}]*nodeTipFade[^}]*300ms reverse/s', $animCss),
+    'the node tip entrance replays the exit wipe and fade in reverse');
+T::truthy(strpos($animCss, 'nodeTipContentOut') === false,
+    'the node tip no longer fades its content out under the wipe');
+T::truthy(strpos($nodesAnim, 'var TIP_ANIMATION_MS = 400') !== false && substr_count($nodesAnim, 'TIP_ANIMATION_MS') >= 3,
+    'the node tip JS waits for the 400ms fade + sweep before hiding');
 T::truthy(strpos($animCss, '@media (prefers-reduced-motion: reduce)') !== false, 'the tip motion respects reduced-motion');
 
 T::group('Node switch tip');

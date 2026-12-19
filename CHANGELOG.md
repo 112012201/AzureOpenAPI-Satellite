@@ -12,9 +12,11 @@ channel and is not compared as a SemVer release.
 
 ### Changed
 
-- Node latency tip motion tuned: 300ms slide-in from the right with a slight
-  scale/fade, 320ms colour wipe exit (content fades late so the sweep covers it,
-  matching the NVIDIA App notification).
+- Node latency tip motion refined: entry is now the exact reverse of exit over
+  400ms — the primary-colour card fades in fast (100ms), then the colour sweeps
+  right to left (300ms) to reveal the content. Exit sweeps the colour left to
+  right over the content (300ms), then quickly fades out the whole card (100ms).
+  This removes the old blank-card flash after the wipe filled.
 - EdgeOne statistics now query the real zone `zone-3olyyikvatea` and filter the
   L7/origin-pull metrics by `satellite.api.authskin.xyz`; the placeholder
   `zone-b` and unfiltered zone totals were the reason EdgeOne showed no data.

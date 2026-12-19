@@ -5,8 +5,9 @@
    the time to the first byte of GET /v1/soi/omm on every configured node, fills
    [data-node-latency] cells, and — when the tip is enabled — offers the fastest
    CDN node (or says the current one is already fastest) in the top-right card.
-   The card enters from the right and leaves with a colour wipe, mirroring the
-   NVIDIA App notification motion.
+   Its 400ms motion is symmetric: the primary-colour card fades in, the colour
+   sweeps right to left to reveal the content, and exit replays that in reverse
+   (colour sweeps across, then the whole card fades out).
 
    The probe is a unique-query GET so the cache cannot hide the round trip; the
    body is cancelled once headers arrive, so it does not download 850 KB per node.
@@ -138,6 +139,7 @@
     } catch (e) { /* old browsers: the DOM cells were still updated */ }
   }
 
+  var TIP_ANIMATION_MS = 400; // 100ms fade + 300ms colour sweep in app.css
   var tip = null;
   var closeTimer = null;
   var leaveTimer = null;
@@ -193,7 +195,7 @@
       var cb = tip ? tip.__afterHide : null;
       if (tip) { tip.__afterHide = null; }
       finishHide(cb);
-    }, 320);
+    }, TIP_ANIMATION_MS);
   }
 
   function showTip(title, body, target, autoClose) {
@@ -238,7 +240,7 @@
         if (tip && tip.classList.contains('node-tip--enter') && !el.hidden) {
           el.classList.remove('node-tip--enter');
         }
-      }, 360);
+      }, TIP_ANIMATION_MS);
     }
 
     if (autoClose) {
