@@ -35,6 +35,13 @@ channel and is not compared as a SemVer release.
   fade/sink). Oversized content is split into viewport-fitting pages with
   vertical page-turn animation; dialogs use `100dvh` and safe-area padding so
   they stay inside mobile browser viewports.
+- Fixed the announcement pager display and false trigger: its `aria-label` uses
+  plain translated text (not multi-locale `<span>` markup, which leaked as
+  `弹窗分页">`), announcement click handlers bind only to real buttons rather
+  than the panel's `data-anm-ack` attribute (so “下一页” no longer bubbles into
+  `acknowledge()` and starts the exit wipe after the page text changes), and
+  heading blocks stay grouped with the following content so no page ends on an
+  orphaned heading.
 - Added `WorkerFlow` (`.github/workflows/workerflow.yml`) and
   `bin/security-scan.py` — scans every tracked file for credentials/secrets,
   forbidden local config files, plaintext media/archives and unsafe workflow

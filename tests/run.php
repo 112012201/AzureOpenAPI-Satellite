@@ -1094,6 +1094,14 @@ T::truthy(strpos($consentDialogJs, 'finishDialog') !== false && strpos($consentD
 $dialogI18n = (string) @file_get_contents(Config::path('conf/i18n.php'));
 T::truthy(substr_count($dialogI18n, "'pager.prev'") === 3 && substr_count($dialogI18n, "'pager.next'") === 3,
     'pager labels exist in all three locales');
+T::truthy(substr_count($dialogShell, "\$bootBlock('pager.label')") === 0 && substr_count($dialogShell, "\$bootT('pager.label')") === 2,
+    'pager aria-labels use plain translated text instead of multi-locale HTML spans');
+T::truthy(strpos($announceDialogJs, "querySelectorAll('button[data-anm-ack]')") !== false
+    && strpos($announceDialogJs, "querySelector('button[data-anm-ack]')") !== false
+    && strpos($announceDialogJs, "querySelectorAll('[data-anm-ack]')") === false,
+    'announcement click handlers bind only to the ack button, not the whole panel attribute');
+T::truthy(strpos($dialogPagerJs, 'function isHeading') !== false && strpos($dialogPagerJs, 'page.childNodes.length > groupNodes.length') !== false,
+    'pagination keeps headings with the following content block');
 
 T::group('Node switch tip');
 $nodesJs = (string) @file_get_contents(Config::path('assets/nodes.js'));

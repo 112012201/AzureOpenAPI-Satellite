@@ -369,7 +369,7 @@ $bootConnMuted = static function ($value) use ($bootBlock) {
       </p>
       <p class="consent__note" data-consent-note hidden></p>
     </div>
-    <nav class="modal-pager" data-pager hidden aria-label="<?php echo $bootBlock('pager.label'); ?>">
+    <nav class="modal-pager" data-pager hidden aria-label="<?php echo htmlspecialchars((string) $bootT('pager.label'), ENT_QUOTES, 'UTF-8'); ?>">
       <button class="btn btn--ghost btn--sm modal-pager__btn" type="button" data-pager-prev><?php echo $bootBlock('pager.prev'); ?></button>
       <span class="modal-pager__status" data-pager-status aria-live="polite"></span>
       <button class="btn btn--ghost btn--sm modal-pager__btn" type="button" data-pager-next><?php echo $bootBlock('pager.next'); ?></button>
@@ -429,7 +429,7 @@ $bootConnMuted = static function ($value) use ($bootBlock) {
       </p>
     </header>
     <div class="anm__body" data-modal-content><?php echo $bootAnm['html']; ?></div>
-    <nav class="modal-pager" data-pager hidden aria-label="<?php echo $bootBlock('pager.label'); ?>">
+    <nav class="modal-pager" data-pager hidden aria-label="<?php echo htmlspecialchars((string) $bootT('pager.label'), ENT_QUOTES, 'UTF-8'); ?>">
       <button class="btn btn--ghost btn--sm modal-pager__btn" type="button" data-pager-prev><?php echo $bootBlock('pager.prev'); ?></button>
       <span class="modal-pager__status" data-pager-status aria-live="polite"></span>
       <button class="btn btn--ghost btn--sm modal-pager__btn" type="button" data-pager-next><?php echo $bootBlock('pager.next'); ?></button>

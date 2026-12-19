@@ -246,7 +246,7 @@
 
     // Focus the affirmative control: the dialog is asking a question, and the
     // keyboard path should land on the answer rather than on the page behind it.
-    var primary = panel.querySelector('[data-anm-ack]');
+    var primary = panel.querySelector('button[data-anm-ack]');
     if (primary && primary.focus) {
       try { primary.focus(); } catch (e) { }
     }
@@ -365,15 +365,15 @@
   function bind() {
     var host = overlay();
     if (host) {
-      var ack = host.querySelectorAll('[data-anm-ack]');
+      var ack = host.querySelectorAll('button[data-anm-ack]');
       for (var i = 0; i < ack.length; i++) {
         ack[i].addEventListener('click', acknowledge);
       }
-      var defer = host.querySelectorAll('[data-anm-later]');
+      var defer = host.querySelectorAll('button[data-anm-later]');
       for (var j = 0; j < defer.length; j++) {
         defer[j].addEventListener('click', later);
       }
-      var refuse = host.querySelectorAll('[data-anm-decline]');
+      var refuse = host.querySelectorAll('button[data-anm-decline]');
       for (var k = 0; k < refuse.length; k++) {
         refuse[k].addEventListener('click', decline);
       }
