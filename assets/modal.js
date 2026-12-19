@@ -24,6 +24,10 @@
     return out;
   }
 
+  function isHeading(node) {
+    return !!(node && node.nodeType === 1 && /^H[1-6]$/.test(node.tagName));
+  }
+
   function Pager(root) {
     var content = root ? root.querySelector('[data-modal-content]') : null;
     var nav = root ? root.querySelector('[data-pager]') : null;
@@ -90,18 +94,39 @@
       content.style.height = available + 'px';
     }
 
+    // Keep headings with the block that follows, so a page never ends on an
+    // orphaned heading such as '二、风险提示'.
+    var groups = [];
+    for (i = 0; i < this.blocks.length; i++) {
+      var block = this.blocks[i];
+      if (isHeading(block)) {
+        var group = [block];
+        while (i + 1 < this.blocks.length && isHeading(this.blocks[i + 1])) {
+          i++;
+          group.push(this.blocks[i]);
+        }
+        if (i + 1 < this.blocks.length) {
+          i++;
+          group.push(this.blocks[i]);
+        }
+        groups.push(group);
+      } else {
+        groups.push([block]);
+      }
+    }
     var page = document.createElement('div');
     page.className = 'modal-page';
     host.appendChild(page);
-    for (i = 0; i < this.blocks.length; i++) {
-      var block = this.blocks[i];
-      page.appendChild(block);
-      if (overflow && page.children.length > 1 && page.scrollHeight > page.clientHeight + 1) {
-        page.removeChild(block);
+    for (i = 0; i < groups.length; i++) {
+      var groupNodes = groups[i];
+      var g;
+      for (g = 0; g < groupNodes.length; g++) { page.appendChild(groupNodes[g]); }
+      if (overflow && page.childNodes.length > groupNodes.length && page.scrollHeight > page.clientHeight + 1) {
+        for (g = 0; g < groupNodes.length; g++) { page.removeChild(groupNodes[g]); }
         page = document.createElement('div');
         page.className = 'modal-page';
         host.appendChild(page);
-        page.appendChild(block);
+        for (g = 0; g < groupNodes.length; g++) { page.appendChild(groupNodes[g]); }
       }
     }
     this.pages = toArray(host.querySelectorAll('.modal-page'));
