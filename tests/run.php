@@ -1063,6 +1063,38 @@ T::truthy(strpos($nodesAnim, 'var TIP_ANIMATION_MS = 400') !== false && substr_c
     'the node tip JS waits for the 400ms fade + sweep before hiding');
 T::truthy(strpos($animCss, '@media (prefers-reduced-motion: reduce)') !== false, 'the tip motion respects reduced-motion');
 
+T::group('Dialog motion, mobile fit and paging');
+$dialogShell = (string) @file_get_contents(Config::path('partials/shell.php'));
+T::truthy(strpos($dialogShell, 'assets/modal.js') !== false && strpos($dialogShell, 'data-modal-content') !== false && strpos($dialogShell, 'data-pager') !== false,
+    'both dialogs load the shared motion/pager script and carry pager markup');
+T::truthy(strpos($dialogShell, 'data-anm-lang') !== false && substr_count($dialogShell, 'data-pager-prev') >= 2 && substr_count($dialogShell, 'data-pager-next') >= 2,
+    'announcement and cookie dialogs expose pager controls');
+$dialogCss = (string) @file_get_contents(Config::path('assets/app.css'));
+T::truthy(strpos($dialogCss, '@keyframes modalPanelIn') !== false && strpos($dialogCss, '@keyframes modalWipe') !== false
+    && strpos($dialogCss, 'translateY(18px)') !== false,
+    'the dialogs fade upward and wipe vertically');
+T::truthy((bool) preg_match('/\.anm--leaving \.anm__panel::after[^}]*modalWipe[^}]*forwards/s', $dialogCss)
+    && (bool) preg_match('/\.anm--enter \.anm__panel::after[^}]*modalWipe[^}]*reverse/s', $dialogCss),
+    'the dialog exit replays the entrance wipe in reverse');
+T::truthy(strpos($dialogCss, 'height: 100dvh') !== false && strpos($dialogCss, 'env(safe-area-inset-bottom)') !== false,
+    'the dialogs fit the dynamic mobile viewport and safe areas');
+T::truthy(strpos($dialogCss, '@keyframes modalPageIn') !== false && strpos($dialogCss, '@keyframes modalPageOut') !== false,
+    'paged dialog content turns with vertical motion');
+$dialogPagerJs = (string) @file_get_contents(Config::path('assets/modal.js'));
+T::truthy(strpos($dialogPagerJs, 'SatApiPager') !== false && strpos($dialogPagerJs, 'page.scrollHeight > page.clientHeight + 1') !== false,
+    'oversized dialog content is split into viewport-sized pages');
+$announceDialogJs = (string) @file_get_contents(Config::path('assets/announce.js'));
+T::truthy(strpos($announceDialogJs, 'closeOverlay') !== false && strpos($announceDialogJs, 'anm--leaving') !== false
+    && strpos($announceDialogJs, 'pager.layout()') !== false,
+    'announcement closing waits for the exit animation and lays out pages');
+$consentDialogJs = (string) @file_get_contents(Config::path('assets/consent.js'));
+T::truthy(strpos($consentDialogJs, 'finishDialog') !== false && strpos($consentDialogJs, 'consent--leaving') !== false
+    && strpos($consentDialogJs, 'pager.layout()') !== false,
+    'cookie dialog closing waits for the exit animation and lays out pages');
+$dialogI18n = (string) @file_get_contents(Config::path('conf/i18n.php'));
+T::truthy(substr_count($dialogI18n, "'pager.prev'") === 3 && substr_count($dialogI18n, "'pager.next'") === 3,
+    'pager labels exist in all three locales');
+
 T::group('Node switch tip');
 $nodesJs = (string) @file_get_contents(Config::path('assets/nodes.js'));
 T::truthy($nodesJs !== '', 'the node latency tip script exists');

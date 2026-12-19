@@ -321,10 +321,12 @@ $bootConnMuted = static function ($value) use ($bootBlock) {
 <?php if ($bootOwnConsent): ?>
 <div class="consent" data-consent hidden role="dialog" aria-modal="true" aria-labelledby="consent-title">
   <div class="consent__panel">
-    <h2 class="consent__title" id="consent-title"><?php echo $bootBlock('consent.title'); ?></h2>
-    <p class="consent__intro"><?php echo $bootBlock('consent.intro'); ?></p>
-    <ul class="consent__cats">
-      <li class="consent__cat">
+    <header class="consent__head">
+      <h2 class="consent__title" id="consent-title"><?php echo $bootBlock('consent.title'); ?></h2>
+      <p class="consent__intro"><?php echo $bootBlock('consent.intro'); ?></p>
+    </header>
+    <div class="consent__body" data-modal-content>
+      <section class="consent__cat">
         <div class="consent__cat-head">
           <strong><?php echo $bootBlock('consent.cat.essential.title'); ?></strong>
           <span class="chip chip--ok"><?php echo $bootBlock('consent.cat.essential.title'); ?></span>
@@ -335,8 +337,8 @@ $bootConnMuted = static function ($value) use ($bootBlock) {
             <li><code><?php echo htmlspecialchars((string) $name, ENT_QUOTES, 'UTF-8'); ?></code> &mdash; <?php echo htmlspecialchars((string) $why, ENT_QUOTES, 'UTF-8'); ?></li>
           <?php endforeach; ?>
         </ul>
-      </li>
-      <li class="consent__cat">
+      </section>
+      <section class="consent__cat">
         <div class="consent__cat-head">
           <strong><?php echo $bootBlock('consent.cat.preferences.title'); ?></strong>
         </div>
@@ -346,9 +348,9 @@ $bootConnMuted = static function ($value) use ($bootBlock) {
             <li><code><?php echo htmlspecialchars((string) $name, ENT_QUOTES, 'UTF-8'); ?></code> &mdash; <?php echo htmlspecialchars((string) $why, ENT_QUOTES, 'UTF-8'); ?></li>
           <?php endforeach; ?>
         </ul>
-      </li>
+      </section>
       <?php if ((array) Config::get('cookies.analytics', array()) !== array()): ?>
-      <li class="consent__cat">
+      <section class="consent__cat">
         <div class="consent__cat-head">
           <strong><?php echo $bootBlock('consent.cat.analytics.title'); ?></strong>
         </div>
@@ -358,20 +360,25 @@ $bootConnMuted = static function ($value) use ($bootBlock) {
             <li><code><?php echo htmlspecialchars((string) $name, ENT_QUOTES, 'UTF-8'); ?></code> &mdash; <?php echo htmlspecialchars((string) $why, ENT_QUOTES, 'UTF-8'); ?></li>
           <?php endforeach; ?>
         </ul>
-      </li>
+      </section>
       <?php endif; ?>
-    </ul>
-    <p class="consent__links">
-      <a href="<?php echo htmlspecialchars((string) Config::get('consent.docs.privacy', '/legal/privacy'), ENT_QUOTES, 'UTF-8'); ?>"><?php echo $bootBlock('consent.policy_link'); ?></a>
-      <span aria-hidden="true">&middot;</span>
-      <a href="<?php echo htmlspecialchars((string) Config::get('consent.docs.terms', '/legal/terms'), ENT_QUOTES, 'UTF-8'); ?>"><?php echo $bootBlock('consent.terms_link'); ?></a>
-    </p>
+      <p class="consent__links">
+        <a href="<?php echo htmlspecialchars((string) Config::get('consent.docs.privacy', '/legal/privacy'), ENT_QUOTES, 'UTF-8'); ?>"><?php echo $bootBlock('consent.policy_link'); ?></a>
+        <span aria-hidden="true">&middot;</span>
+        <a href="<?php echo htmlspecialchars((string) Config::get('consent.docs.terms', '/legal/terms'), ENT_QUOTES, 'UTF-8'); ?>"><?php echo $bootBlock('consent.terms_link'); ?></a>
+      </p>
+      <p class="consent__note" data-consent-note hidden></p>
+    </div>
+    <nav class="modal-pager" data-pager hidden aria-label="<?php echo $bootBlock('pager.label'); ?>">
+      <button class="btn btn--ghost btn--sm modal-pager__btn" type="button" data-pager-prev><?php echo $bootBlock('pager.prev'); ?></button>
+      <span class="modal-pager__status" data-pager-status aria-live="polite"></span>
+      <button class="btn btn--ghost btn--sm modal-pager__btn" type="button" data-pager-next><?php echo $bootBlock('pager.next'); ?></button>
+    </nav>
     <div class="consent__actions">
       <button class="btn btn--ghost" type="button" data-consent-choice="reject_all"><?php echo $bootBlock('consent.reject_all'); ?></button>
       <button class="btn btn--ghost" type="button" data-consent-choice="essential_only"><?php echo $bootBlock('consent.essential_only'); ?></button>
       <button class="btn btn--primary" type="button" data-consent-choice="accept_all"><?php echo $bootBlock('consent.accept_all'); ?></button>
     </div>
-    <p class="consent__note" data-consent-note hidden></p>
   </div>
 </div>
 <?php endif; ?>
@@ -421,7 +428,12 @@ $bootConnMuted = static function ($value) use ($bootBlock) {
         <span><span class="anm__meta-key"><?php echo $bootBlock('anm.meta.author'); ?></span> <b><?php echo htmlspecialchars((string) $bootAnm['author'], ENT_QUOTES, 'UTF-8'); ?></b></span>
       </p>
     </header>
-    <div class="anm__body"><?php echo $bootAnm['html']; ?></div>
+    <div class="anm__body" data-modal-content><?php echo $bootAnm['html']; ?></div>
+    <nav class="modal-pager" data-pager hidden aria-label="<?php echo $bootBlock('pager.label'); ?>">
+      <button class="btn btn--ghost btn--sm modal-pager__btn" type="button" data-pager-prev><?php echo $bootBlock('pager.prev'); ?></button>
+      <span class="modal-pager__status" data-pager-status aria-live="polite"></span>
+      <button class="btn btn--ghost btn--sm modal-pager__btn" type="button" data-pager-next><?php echo $bootBlock('pager.next'); ?></button>
+    </nav>
     <footer class="anm__actions">
 <?php if ($bootAnm['refusable']): ?>
       <span class="anm__decline-wrap">
@@ -666,6 +678,7 @@ window.__SATAPI_BOOT__ = <?php echo json_encode(array(
        It is only requested when this address renders a board: the API address has
        none (see the endpoint registry), and a script that can only return early is
        a request nobody needs. */ ?>
+<script src="/assets/modal.js<?php echo \SatApi\HomePage::assetQueryFor('modal.js'); ?>" defer></script>
 <?php if ($bootBoard !== array()): ?>
 <script src="/assets/announce.js<?php echo \SatApi\HomePage::assetQueryFor('announce.js'); ?>" defer></script>
 <?php endif; ?>

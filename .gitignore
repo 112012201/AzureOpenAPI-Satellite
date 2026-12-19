@@ -76,3 +76,9 @@ SECURITY-AUDIT-*.md
 
 # Offline IP geolocation table (11 MB, replaced independently of the source).
 data/*.xdb
+
+# Local tooling state and Python bytecode (not source).
+.local/
+.dsh-ops/
+__pycache__/
+*.pyc

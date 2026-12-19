@@ -94,6 +94,36 @@
 
   var panels = [];
   var current = null;
+  var ANM_MOTION_MS = (window.SatApiModal && window.SatApiModal.motionMs) || 420;
+  var leaving = false;
+  var enterTimer = null;
+  var leaveTimer = null;
+  var resizeTimer = null;
+  var lastWidth = window.innerWidth || 0;
+
+  function reducedMotion() {
+    if (window.SatApiModal) { return !!window.SatApiModal.reducedMotion; }
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  function pagerFor(panel) {
+    if (!panel || !window.SatApiPager) { return null; }
+    if (!panel.__satapiPager) { panel.__satapiPager = window.SatApiPager.create(panel); }
+    return panel.__satapiPager;
+  }
+
+  function onResize() {
+    if (typeof window.innerWidth === 'number' && window.innerWidth === lastWidth) { return; }
+    lastWidth = window.innerWidth;
+    if (resizeTimer !== null) { window.clearTimeout(resizeTimer); }
+    resizeTimer = window.setTimeout(function () {
+      resizeTimer = null;
+      if (current && !leaving) {
+        var pager = pagerFor(current);
+        if (pager) { pager.layout(); }
+      }
+    }, 150);
+  }
 
   /* Which language this reader is on.
      The document carries every locale's text and assets/consent.js keeps <html lang>
@@ -188,6 +218,9 @@
   function showPanel(panel) {
     var host = overlay();
     if (!host) { return; }
+    if (enterTimer !== null) { window.clearTimeout(enterTimer); enterTimer = null; }
+    if (leaveTimer !== null) { window.clearTimeout(leaveTimer); leaveTimer = null; }
+    leaving = false;
     var all = host.querySelectorAll('[data-anm-item]');
     for (var i = 0; i < all.length; i++) {
       if (all[i] === panel) {
@@ -196,9 +229,20 @@
         all[i].setAttribute('hidden', 'hidden');
       }
     }
+    host.classList.remove('anm--leaving', 'anm--enter');
     host.removeAttribute('hidden');
+    void host.offsetWidth;
+    if (!reducedMotion()) {
+      host.classList.add('anm--enter');
+      enterTimer = window.setTimeout(function () {
+        enterTimer = null;
+        if (host.classList.contains('anm--enter')) { host.classList.remove('anm--enter'); }
+      }, ANM_MOTION_MS);
+    }
     current = panel;
     lock();
+    var pager = pagerFor(panel);
+    if (pager) { pager.layout(); }
 
     // Focus the affirmative control: the dialog is asking a question, and the
     // keyboard path should land on the answer rather than on the page behind it.
@@ -212,8 +256,30 @@
     var host = overlay();
     var all = host ? host.querySelectorAll('[data-anm-item]') : [];
     for (var i = 0; i < all.length; i++) { all[i].setAttribute('hidden', 'hidden'); }
-    if (host) { host.setAttribute('hidden', 'hidden'); }
+    if (host) {
+      host.setAttribute('hidden', 'hidden');
+      host.classList.remove('anm--enter', 'anm--leaving');
+    }
     current = null;
+  }
+
+  /** Play the exit sweep, then hide and hand the screen to the next state. */
+  function closeOverlay(after) {
+    if (!current) { if (after) { after(); } return; }
+    if (leaving) { return; }
+    var host = overlay();
+    if (!host) { hideOverlay(); if (after) { after(); } return; }
+    if (enterTimer !== null) { window.clearTimeout(enterTimer); enterTimer = null; }
+    if (reducedMotion()) { hideOverlay(); if (after) { after(); } return; }
+    leaving = true;
+    host.classList.remove('anm--enter');
+    host.classList.add('anm--leaving');
+    leaveTimer = window.setTimeout(function () {
+      leaveTimer = null;
+      leaving = false;
+      hideOverlay();
+      if (after) { after(); }
+    }, ANM_MOTION_MS);
   }
 
   function showGate(panel) {
@@ -254,33 +320,37 @@
   }
 
   function acknowledge() {
-    if (!current) { return; }
+    if (!current || leaving) { return; }
     addId(READ_COOKIE, current.getAttribute('data-anm-id'));
     // Agreeing also cancels a previous refusal of the same notice, so a visitor who
     // reloaded from the gate cannot end up both read and declined.
     removeId(DECLINED_COOKIE, current.getAttribute('data-anm-id'));
-    hideOverlay();
-    if (!nextUnread()) {
-      unlock();
-      announceClosed();
-    }
+    closeOverlay(function () {
+      if (!nextUnread()) {
+        unlock();
+        announceClosed();
+      }
+    });
   }
 
   function later() {
     // A refusable notice is asking for consent, not offering a deferral: the only
     // exits are Agree or Decline (the latter leaves the page gate up).
+    if (leaving) { return; }
     if (current && isRefusable(current)) { return; }
-    hideOverlay();
-    unlock();
-    announceClosed();
+    closeOverlay(function () {
+      unlock();
+      announceClosed();
+    });
   }
 
   function decline() {
-    if (!current) { return; }
+    if (!current || leaving) { return; }
     var panel = current;
     addId(DECLINED_COOKIE, panel.getAttribute('data-anm-id'));
-    hideOverlay();
-    showGate(panel);
+    closeOverlay(function () {
+      showGate(panel);
+    });
   }
 
   function reloadWithoutRefusal() {
@@ -315,10 +385,12 @@
       if (reload) { reload.addEventListener('click', reloadWithoutRefusal); }
     }
 
+    if (window.addEventListener) { window.addEventListener('resize', onResize); }
+
     // Escape is "later": the dialog is not a trap, and a visitor who does not want
     // to decide yet must be able to get out of it without answering.
     document.addEventListener('keydown', function (event) {
-      if (!current) { return; }
+      if (!current || leaving) { return; }
       if (event.key === 'Escape' || event.keyCode === 27) {
         event.preventDefault();
         if (isRefusable(current)) { return; }

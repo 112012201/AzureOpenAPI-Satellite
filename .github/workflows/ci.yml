@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -29,6 +33,12 @@ jobs:
         # 干净检出：conf/config.php、conf/tle-groups.php、加密的影视/音乐都不在仓库里
         # （不是秘密就是体积），用到它们的断言会 SKIP 而不是 FAIL。
         run: mkdir -p data logs && php tests/run.php
+
+      - name: Check browser script syntax
+        run: |
+          for file in assets/modal.js assets/announce.js assets/consent.js assets/nodes.js assets/app.js assets/media.js; do
+            node --check "$file"
+          done
 
       - name: OpenAPI contract
         run: python3 bin/check-openapi-strict.py openapi.yaml
