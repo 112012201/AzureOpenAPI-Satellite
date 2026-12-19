@@ -1,0 +1,28 @@
+name: WorkerFlow
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workerflow-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security:
+    name: WorkerFlow Security
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Scan tracked content for secrets and security hazards
+        run: |
+          python3 bin/security-scan.py --self-test
+          python3 bin/security-scan.py

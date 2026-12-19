@@ -221,10 +221,54 @@
     // Ask again when the notice itself changed, because the previous answer covered
     // a different set of cookies.
     var needsDecision = !choice || (recordedVersion && recordedVersion !== currentVersion);
+    var CONSENT_MOTION_MS = (window.SatApiModal && window.SatApiModal.motionMs) || 420;
+    var leaving = false;
+    var enterTimer = null;
+    var leaveTimer = null;
+    var resizeTimer = null;
+    var lastWidth = window.innerWidth || 0;
+
+    function reducedMotion() {
+      if (window.SatApiModal) { return !!window.SatApiModal.reducedMotion; }
+      return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    }
+
+    function dialogPager() {
+      if (!window.SatApiPager) { return null; }
+      if (!dialog.__satapiPager) { dialog.__satapiPager = window.SatApiPager.create(dialog); }
+      return dialog.__satapiPager;
+    }
+
+    function onDialogResize() {
+      if (typeof window.innerWidth === 'number' && window.innerWidth === lastWidth) { return; }
+      lastWidth = window.innerWidth;
+      if (resizeTimer !== null) { window.clearTimeout(resizeTimer); }
+      resizeTimer = window.setTimeout(function () {
+        resizeTimer = null;
+        if (!dialog.hasAttribute('hidden') && !leaving) {
+          var pager = dialogPager();
+          if (pager) { pager.layout(); }
+        }
+      }, 150);
+    }
 
     function openDialog() {
+      if (enterTimer !== null) { window.clearTimeout(enterTimer); enterTimer = null; }
+      if (leaveTimer !== null) { window.clearTimeout(leaveTimer); leaveTimer = null; }
+      leaving = false;
+      dialog.classList.remove('consent--leaving', 'consent--enter');
       dialog.removeAttribute('hidden');
+      void dialog.offsetWidth;
+      if (!reducedMotion()) {
+        dialog.classList.add('consent--enter');
+        enterTimer = window.setTimeout(function () {
+          enterTimer = null;
+          if (dialog.classList.contains('consent--enter')) { dialog.classList.remove('consent--enter'); }
+        }, CONSENT_MOTION_MS);
+      }
       if (document.body) { document.body.classList.add('has-dialog'); }
+      var pager = dialogPager();
+      if (pager) { pager.layout(); }
     }
 
     if (needsDecision) {
@@ -248,16 +292,12 @@
       }
     }
 
-    function decide(kind) {
-      writeCookie(boot.cookieName || 'cookie_consent', kind + ';v=' + currentVersion, (boot.cookieDays || 180) * 86400);
+    function finishDialog(kind) {
+      if (enterTimer !== null) { window.clearTimeout(enterTimer); enterTimer = null; }
       dialog.setAttribute('hidden', 'hidden');
+      dialog.classList.remove('consent--enter', 'consent--leaving');
+      leaving = false;
       if (document.body) { document.body.classList.remove('has-dialog'); }
-
-      if (kind !== 'accept_all') {
-        // Remove optional cookies that may already exist, so a downgrade actually
-        // downgrades instead of leaving the old state behind.
-        writeCookie('satapi-theme', '', 0);
-      }
       if (kind === 'reject_all' && note) {
         note.removeAttribute('hidden');
         note.setAttribute('data-state', 'rejected');
@@ -266,6 +306,25 @@
         note.setAttribute('data-state', 'essential');
       }
       showSettingsButton();
+    }
+
+    function decide(kind) {
+      if (leaving) { return; }
+      writeCookie(boot.cookieName || 'cookie_consent', kind + ';v=' + currentVersion, (boot.cookieDays || 180) * 86400);
+      if (kind !== 'accept_all') {
+        // Remove optional cookies that may already exist, so a downgrade actually
+        // downgrades instead of leaving the old state behind.
+        writeCookie('satapi-theme', '', 0);
+      }
+      if (reducedMotion()) { finishDialog(kind); return; }
+      leaving = true;
+      if (enterTimer !== null) { window.clearTimeout(enterTimer); enterTimer = null; }
+      dialog.classList.remove('consent--enter');
+      dialog.classList.add('consent--leaving');
+      leaveTimer = window.setTimeout(function () {
+        leaveTimer = null;
+        finishDialog(kind);
+      }, CONSENT_MOTION_MS);
     }
 
     var choices = dialog.querySelectorAll('[data-consent-choice]');
@@ -283,11 +342,11 @@
       host.setAttribute('data-bound', '1');
       host.addEventListener('click', function (event) {
         event.preventDefault();
-        dialog.removeAttribute('hidden');
-        if (document.body) { document.body.classList.add('has-dialog'); }
+        openDialog();
       });
     }
 
+    if (window.addEventListener) { window.addEventListener('resize', onDialogResize); }
     if (!needsDecision) { showSettingsButton(); }
   }
 

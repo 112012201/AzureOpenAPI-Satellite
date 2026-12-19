@@ -70,6 +70,9 @@ return array(
         'consent.terms_link' => 'Read the terms of service',
         'consent.rejected_note' => 'You rejected optional cookies. Theme choice and visit statistics are unavailable; everything else on this site still works.',
         'consent.essential_note' => 'Only necessary cookies are stored. Theme choice and visit statistics are unavailable.',
+        'pager.label'        => 'Dialog pages',
+        'pager.prev'         => 'Previous',
+        'pager.next'         => 'Next',
 
         'legal.title'        => 'Privacy policy and terms of service',
         'legal.privacy'      => 'Privacy policy',
@@ -292,6 +295,9 @@ return array(
         'consent.terms_link' => '阅读服务协议',
         'consent.rejected_note' => '您已拒绝可选 Cookie。主题记忆与访问统计不可用，本站其余功能不受影响。',
         'consent.essential_note' => '仅存储必要 Cookie。主题记忆与访问统计不可用。',
+        'pager.label'        => '弹窗分页',
+        'pager.prev'         => '上一页',
+        'pager.next'         => '下一页',
 
         'legal.title'        => '隐私政策与服务协议',
         'legal.privacy'      => '隐私政策',
@@ -491,6 +497,9 @@ return array(
         'consent.terms_link' => '閱讀服務條款',
         'consent.rejected_note' => '您已拒絕選用性 Cookie。主題記憶與流量統計無法使用，本站其餘功能不受影響。',
         'consent.essential_note' => '僅儲存必要 Cookie。主題記憶與流量統計無法使用。',
+        'pager.label'        => '彈窗分頁',
+        'pager.prev'         => '上一頁',
+        'pager.next'         => '下一頁',
 
         'legal.title'        => '隱私權政策與服務條款',
         'legal.privacy'      => '隱私權政策',
