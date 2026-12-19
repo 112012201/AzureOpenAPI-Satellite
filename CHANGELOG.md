@@ -29,6 +29,22 @@ channel and is not compared as a SemVer release.
   `/v1/health` box). The previously empty lower-left hero area is gone; the five
   daily metrics flow into a single row on desktop and wrap to two columns below
   900px.
+- Announcement and cookie dialogs now use a vertical version of the node-tip
+  motion: a 120ms fade-up from below, then a 300ms primary-colour wipe reveals
+  the content; closing is the exact reverse (300ms cover sweep, then a 120ms
+  fade/sink). Oversized content is split into viewport-fitting pages with
+  vertical page-turn animation; dialogs use `100dvh` and safe-area padding so
+  they stay inside mobile browser viewports.
+- Added `WorkerFlow` (`.github/workflows/workerflow.yml`) and
+  `bin/security-scan.py` — scans every tracked file for credentials/secrets,
+  forbidden local config files, plaintext media/archives and unsafe workflow
+  patterns on PRs, main pushes and manual dispatch.
+- Added `CONTRIBUTING.md` and `.github/PULL_REQUEST_TEMPLATE.md` defining the
+  PR-only flow and layered approvals (agent + WorkerFlow/CI for small/medium;
+  plus human approval for large changes). New commits use PR requester
+  `AZUREGRP` instead of `DSH Agent`.
+- CI hardened with read-only permissions, `workflow_dispatch`, and a
+  `node --check` syntax step for browser scripts.
 
 ## [5.2.2_Alpha_01ca] — 2026-12-18
 
