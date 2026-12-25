@@ -30,9 +30,10 @@ channel and is not compared as a SemVer release.
 - The host table resolves the new primary hostnames and the old `authskin.xyz`
   aliases, so previous addresses stay functional.
 - The four node aliases are wired to the origin with server-side 302 redirects to
-  their existing authskin.xyz node domains. The planned DNS A-record replacement is
-  pending operator action; direct CDN domain registration and the unified
-  `Host: sat.hamservice.net` origin switch are deferred.
+  their existing authskin.xyz node domains. `sat-edge`, `sat-tcdn` and `sat-anycdn`
+  now point at the origin by A record; `sat-source` uses the existing origin
+  hostname. Direct CDN domain registration and the unified `Host: sat.hamservice.net`
+  origin switch are deferred.
 
 ## [5.2.2_Alpha_01ca] — 2026-12-19
 

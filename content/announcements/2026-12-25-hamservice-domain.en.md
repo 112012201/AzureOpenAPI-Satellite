@@ -18,7 +18,7 @@ This announcement replaces the earlier primary-hostname and brand-alias announce
 
 ## 2. Node entry and temporary redirects
 
-To restore node entry points while CDN domain and certificate changes are pending, the four `sat-*` nodes will use A records to the origin `154.64.249.233`, and the origin returns a **302 temporary redirect** to the corresponding existing node hostnames:
+The four `sat-*` node entry points are connected to the origin. `sat-edge`, `sat-tcdn` and `sat-anycdn` use A records to the origin `154.64.249.233`; `sat-source` uses the existing origin hostname. The origin returns a **302 temporary redirect** to the corresponding existing node hostnames:
 
 - `sat-edge.hamservice.net` → `https://satellite.api.authskin.xyz`
 - `sat-tcdn.hamservice.net` → `https://satellite.cdn.authskin.xyz`
@@ -29,13 +29,13 @@ The primary hostname `sat.hamservice.net` is not redirected and continues to ser
 
 ## 3. Current status
 
-- Active: primary hostname, canonical URLs, OpenAPI, the brand alias in the site and docs, and the origin 302 for `sat-source.hamservice.net`.
-- Pending (as of publication): the DNS A-record replacement for all four `sat-*` nodes is not complete. `sat-edge`, `sat-tcdn` and `sat-anycdn` still resolve through their existing CDN nodes, so HTTPS certificate validation may fail. Until the switch completes, use `sat.hamservice.net` or an existing `*.authskin.xyz` address.
+- Active: primary hostname, canonical URLs, OpenAPI, the brand alias in the site and docs, and the origin 302 temporary redirects for all four nodes.
+- The A records for `sat-edge`, `sat-tcdn` and `sat-anycdn` are switched. While DNS caches refresh, individual recursive resolvers may briefly retain old records. If you hit a certificate or resolution error, retry later or use `sat.hamservice.net` / an existing `*.authskin.xyz` address.
 - Direct CDN acceleration and the unified origin Host change are deferred and will be described separately.
 
 ## 4. Required actions
 
-No client changes are required. Until the node aliases finish switching, continue using the primary hostname or an existing node address.
+No client changes are required. If node resolution still hits an old DNS cache, retry later or continue using the primary hostname or an existing node address.
 
 ## 5. References
 
@@ -45,4 +45,4 @@ API contract: https://sat.hamservice.net/openapi.yaml
 
 ## 6. Effective date
 
-2026-12-25; each node alias becomes effective after its A record and cache update.
+2026-12-25; the 302 temporary redirects for all four node entries are active. Full DNS cache refresh may take some time.
