@@ -36,4 +36,4 @@ Disallow: /logs/
 Disallow: /conf/
 Disallow: /tests/
 Disallow: /bin/
-Sitemap: https://satellite.authskin.xyz/sitemap.xml
+Sitemap: https://sat.hamservice.net/sitemap.xml

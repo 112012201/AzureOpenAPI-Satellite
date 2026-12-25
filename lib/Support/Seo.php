@@ -48,7 +48,7 @@ final class Seo
     /**
      * A canonical host, without a trailing slash.
      *
-     * @return string `https://satellite.authskin.xyz`, or '' when nothing is configured
+     * @return string `https://sat.hamservice.net`, or '' when nothing is configured
      */
     public static function site()
     {
@@ -267,6 +267,7 @@ final class Seo
     {
         $site = self::site();
         $name = (string) Config::get('service.name', 'AzureOpenAPI for Satellite');
+        $aka = trim((string) Config::get('service.aka', ''));
         $org = array(
             '@type' => 'Organization',
             '@id'   => $site . '/#organization',
@@ -279,6 +280,9 @@ final class Seo
                 'height' => 512,
             ),
         );
+        if ($aka !== '') {
+            $org['alternateName'] = $aka;
+        }
         $email = trim((string) Config::get('service.contact_email', ''));
         if ($email !== '') {
             $org['email'] = $email;
@@ -299,6 +303,9 @@ final class Seo
             'publisher'  => array('@id' => $site . '/#organization'),
             'inLanguage' => array_values(I18n::locales()),
         );
+        if ($aka !== '') {
+            $website['alternateName'] = $aka;
+        }
 
         return array($org, $website);
     }

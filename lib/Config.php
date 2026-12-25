@@ -36,6 +36,7 @@ final class Config
 
             'service' => array(
                 'name'        => 'AzureOpenAPI for Satellite',
+                'aka'         => 'HAM Service Network (Satellite)',
                 'slug'        => 'azureopenapi-for-satellite',
                 'version'     => '5.2.2_Alpha_01ca',
                 'api_version' => 'v1',
@@ -58,7 +59,7 @@ final class Config
                 // through a CDN is not something this project can rely on. Empty
                 // disables the socket and leaves the board on its server-rendered
                 // snapshot, which is what a static copy would see anyway.
-                'ws_url'      => 'wss://satellite.authskin.xyz/ws',
+                'ws_url'      => 'wss://sat.hamservice.net/ws',
                 'build'       => 'local',
             ),
 
@@ -76,7 +77,7 @@ final class Config
             // canonical, the Open Graph tags and the sitemap to follow.
             // ------------------------------------------------------------------
             'seo' => array(
-                'site'    => '',
+                'site'    => 'https://sat.hamservice.net',
                 // Profiles of the operator or the project elsewhere. Only a real one
                 // belongs here: an empty list is fine, an invented list is a claim.
                 'same_as' => array(),
@@ -168,8 +169,9 @@ final class Config
 
                 'registry' => array(
                     'primary' => array(
-                        'host'          => 'satellite.api.authskin.xyz',
-                        'url'           => 'https://satellite.api.authskin.xyz',
+                        'host'          => 'sat-edge.hamservice.net',
+                        'url'           => 'https://sat-edge.hamservice.net',
+                        'aliases'       => array('satellite.api.authskin.xyz'),
                         'cdn'           => 'edgeone',
                         'cdn_header'    => 'eo-cache-status',
                         'status'        => 'stable',
@@ -189,8 +191,9 @@ final class Config
                     // "this address is under test"; leaving it on would now be a lie,
                     // and the badge (which is what a visitor reads) changes with it.
                     'scdn' => array(
-                        'host'          => 'satellite.db.authskin.xyz',
-                        'url'           => 'https://satellite.db.authskin.xyz',
+                        'host'          => 'sat-anycdn.hamservice.net',
+                        'url'           => 'https://sat-anycdn.hamservice.net',
+                        'aliases'       => array('satellite.db.authskin.xyz'),
                         'cdn'           => 'scdn',
                         'cdn_header'    => 'x-cache-status',
                         'status'        => 'stable',
@@ -209,8 +212,9 @@ final class Config
                     // Added 2026-12-17; origin is the same application and nginx
                     // already lists the host in server_name.
                     'tencent' => array(
-                        'host'          => 'satellite.cdn.authskin.xyz',
-                        'url'           => 'https://satellite.cdn.authskin.xyz',
+                        'host'          => 'sat-tcdn.hamservice.net',
+                        'url'           => 'https://sat-tcdn.hamservice.net',
+                        'aliases'       => array('satellite.cdn.authskin.xyz'),
                         'cdn'           => 'tencent',
                         'cdn_header'    => 'x-cache-lookup',
                         'status'        => 'stable',
@@ -228,8 +232,9 @@ final class Config
                     // and `cdn_header` is empty, and the template uses exactly that to
                     // decide whether there is an edge verdict worth displaying.
                     'origin' => array(
-                        'host'          => 'satellite.authskin.xyz',
-                        'url'           => 'https://satellite.authskin.xyz',
+                        'host'          => 'sat-source.hamservice.net',
+                        'url'           => 'https://sat-source.hamservice.net',
+                        'aliases'       => array('satellite.authskin.xyz', 'sat.hamservice.net'),
                         'cdn'           => 'none',
                         'cdn_header'    => '',
                         'status'        => 'stable',
@@ -376,7 +381,7 @@ final class Config
             ),
 
             'http' => array(
-                'user_agent'  => 'AzureOpenAPI-for-Satellite/5.2.2_Alpha_01ca (+https://satellite.api.authskin.xyz)',
+                'user_agent'  => 'AzureOpenAPI-for-Satellite/5.2.2_Alpha_01ca (+https://sat.hamservice.net)',
                 'verify_tls'  => true,
                 'ca_bundle'   => '',
                 'retries'     => 2,
@@ -1127,9 +1132,17 @@ final class Config
 
         if ($host !== '') {
             foreach (self::endpoints() as $id => $entry) {
-                $known = strtolower((string) (isset($entry['host']) ? $entry['host'] : ''));
-                if ($known !== '' && $known === $host) {
-                    return (string) $id;
+                $knownHosts = array(isset($entry['host']) ? (string) $entry['host'] : '');
+                if (isset($entry['aliases']) && is_array($entry['aliases'])) {
+                    foreach ($entry['aliases'] as $alias) {
+                        $knownHosts[] = (string) $alias;
+                    }
+                }
+                foreach ($knownHosts as $known) {
+                    $known = strtolower(rtrim(trim($known), '.'));
+                    if ($known !== '' && $known === $host) {
+                        return (string) $id;
+                    }
                 }
             }
         }
