@@ -1,7 +1,7 @@
 ---
-id: hamservice-domain-2026-12
+id: hamservice-domain-2026-12-r2
 lang: en
-title: sat.hamservice.net primary hostname and HAM Service Network brand alias
+title: sat.hamservice.net primary hostname, HAM Service Network alias and temporary 302 node entry
 date: 2026-12-25
 author: Announcement system
 level: normal
@@ -12,25 +12,30 @@ expires: 2027-06-30
 
 ## 1. Scope
 
-The service now has a primary hostname, `https://sat.hamservice.net`. The main name remains **AzureOpenAPI for Satellite**, with the added alias **HAM Service Network (Satellite)** (a.k.a.). All existing `authskin.xyz` addresses remain available.
+`https://sat.hamservice.net` is now the service's primary hostname and canonical address. The main name remains **AzureOpenAPI for Satellite**, with the alias **HAM Service Network (Satellite)** (a.k.a.). Existing `*.authskin.xyz` addresses continue to serve the same service.
 
-## 2. Changes
+This announcement replaces the earlier primary-hostname and brand-alias announcement published today; this version is authoritative.
 
-1. The site canonical URL, Open Graph metadata, sitemap, robots and WebSocket URL now use `sat.hamservice.net`.
-2. The host registry and node table use four new node entry points: `sat-edge.hamservice.net` (EdgeOne), `sat-tcdn.hamservice.net` (Tencent Cloud standard CDN), `sat-anycdn.hamservice.net` (AnyCDN), and `sat-source.hamservice.net` (origin). The old node hostnames remain as aliases.
-3. The OpenAPI 3.1 `servers` list now contains the primary hostname and four nodes, including the Tencent Cloud standard CDN node; `info.title` and SEO structured data show the a.k.a. The API `meta.service` value remains `AzureOpenAPI for Satellite`.
-4. The previous `satellite.api.authskin.xyz`, `satellite.cdn.authskin.xyz`, `satellite.db.authskin.xyz` and `satellite.authskin.xyz` addresses continue to serve the same service.
+## 2. Node entry and temporary redirects
+
+To restore node entry points while CDN domain and certificate changes are pending, the four `sat-*` nodes will use A records to the origin `154.64.249.233`, and the origin returns a **302 temporary redirect** to the corresponding existing node hostnames:
+
+- `sat-edge.hamservice.net` → `https://satellite.api.authskin.xyz`
+- `sat-tcdn.hamservice.net` → `https://satellite.cdn.authskin.xyz`
+- `sat-anycdn.hamservice.net` → `https://satellite.db.authskin.xyz`
+- `sat-source.hamservice.net` → `https://satellite.authskin.xyz`
+
+The primary hostname `sat.hamservice.net` is not redirected and continues to serve the site and API directly.
 
 ## 3. Current status
 
-- Active: primary hostname, canonical URLs, OpenAPI, the a.k.a. display, and this notice.
-- Pending: DNS records for the four `sat-*` node hostnames have not been added. They will first CNAME to the corresponding original node hostnames and become reachable after DNS takes effect.
-- Pending: each CDN node will use `Host: sat.hamservice.net` for origin requests. Until that switch is complete, origin requests continue as before; after the switch the origin will temporarily be unable to distinguish the CDNs by Host, so node labels and cache-header hints may temporarily show the origin. `sat.hamservice.net` currently resolves directly to the origin.
+- Active: primary hostname, canonical URLs, OpenAPI, the brand alias in the site and docs, and the origin 302 for `sat-source.hamservice.net`.
+- Pending (as of publication): the DNS A-record replacement for all four `sat-*` nodes is not complete. `sat-edge`, `sat-tcdn` and `sat-anycdn` still resolve through their existing CDN nodes, so HTTPS certificate validation may fail. Until the switch completes, use `sat.hamservice.net` or an existing `*.authskin.xyz` address.
+- Direct CDN acceleration and the unified origin Host change are deferred and will be described separately.
 
 ## 4. Required actions
 
-5. No client changes are required. Until the node-alias DNS records are live, continue using `sat.hamservice.net` or an existing address.
-6. To use a particular CDN node, wait for its `sat-*` hostname to resolve before changing the base URL.
+No client changes are required. Until the node aliases finish switching, continue using the primary hostname or an existing node address.
 
 ## 5. References
 
@@ -40,4 +45,4 @@ API contract: https://sat.hamservice.net/openapi.yaml
 
 ## 6. Effective date
 
-2026-12-25; node aliases and the CDN origin Host switch take effect when their DNS and CDN console configuration is completed.
+2026-12-25; each node alias becomes effective after its A record and cache update.
