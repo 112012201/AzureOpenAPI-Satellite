@@ -2,30 +2,28 @@
 
 日期：2026-12-25
 
-状态：主域名已上线；源站 nginx 已配置四个节点的 302 临时跳转。下列 DNS 切换（CNAME → A）仍需在 DNS 控制台完成。
+状态：主域名已上线；源站 nginx 的 302 临时跳转已启用；`sat-edge`、`sat-tcdn`、`sat-anycdn` 的 A 记录已指向源站 `154.64.249.233`。公网 DNS 缓存仍在收敛。`sat-source` 当前通过既有源站域名解析，已可返回 302。
 
 ## 1. 当前拓扑
 
-- `sat.hamservice.net`：主域名与 canonical 主机，A 记录指向源站 `154.64.249.233`。主域名不跳转。
-- 四个 `sat-*` 节点将使用 A 记录指向源站；源站返回 302 临时重定向到对应现有节点域名。
+- `sat.hamservice.net`：主域名与 canonical 主机，A 记录指向源站 `154.64.249.233`；不跳转。
+- `sat-edge.hamservice.net`、`sat-tcdn.hamservice.net`、`sat-anycdn.hamservice.net`：A 记录指向源站，由源站返回 302 到对应现有节点域名。
+- `sat-source.hamservice.net`：CNAME 到 `satellite.authskin.xyz`，同样到达源站并获得 302。后续可改为 A 记录以统一形式，功能不变。
 - 源站 nginx 的 `server_name` 与 `valid_referers` 已包含主域名和四个节点别名。
 - 源站证书为 Let's Encrypt，SAN 已覆盖 `*.hamservice.net` 与 `hamservice.net`（2026-12-25 检查，2027-03-25 到期）。
 - 既有 `satellite.api.authskin.xyz`、`satellite.cdn.authskin.xyz`、`satellite.db.authskin.xyz`、`satellite.authskin.xyz` 继续服务，不要删除。
 
-## 2. DNS 切换（DNS 控制台待办）
+## 2. DNS 当前记录
 
-删除下列四个 CNAME 记录，改为 A 记录 `154.64.249.233`：
-
-| 主机 | 当前解析（待替换） | 目标 |
+| 主机 | 当前记录 | 目标 |
 | --- | --- | --- |
-| `sat-edge.hamservice.net` | CNAME `satellite.api.authskin.xyz` | A `154.64.249.233` |
-| `sat-tcdn.hamservice.net` | CNAME `satellite.cdn.authskin.xyz` | A `154.64.249.233` |
-| `sat-anycdn.hamservice.net` | CNAME `satellite.db.authskin.xyz` | A `154.64.249.233` |
-| `sat-source.hamservice.net` | CNAME `satellite.authskin.xyz` | A `154.64.249.233` |
+| `sat.hamservice.net` | A | `154.64.249.233`（主域名） |
+| `sat-edge.hamservice.net` | A | `154.64.249.233` |
+| `sat-tcdn.hamservice.net` | A | `154.64.249.233` |
+| `sat-anycdn.hamservice.net` | A | `154.64.249.233` |
+| `sat-source.hamservice.net` | CNAME | `satellite.authskin.xyz` |
 
-`sat-source` 目前已经通过 CNAME 到达源站并返回 302；切换到 A 不是功能前提，但为保持四个节点一致仍列入清单。
-
-切换前，`sat-edge`、`sat-tcdn`、`sat-anycdn` 仍先经过现有 CDN 节点，HTTPS 会失败；切换并等待缓存过期后，四个节点均由源站返回 302。
+权威 DNS 已核对为以上记录；部分公共递归解析器可能暂时缓存旧的 CNAME（TTL 内），等待缓存刷新即可。当前 302 临时方案下无需再改 DNS。
 
 ## 3. 源站 nginx 302
 
@@ -46,13 +44,12 @@
 
 ## 5. 验证
 
-DNS 切换后：
-
 ```bash
-dig +short sat-edge.hamservice.net    # 应为 154.64.249.233
-dig +short sat-tcdn.hamservice.net    # 应为 154.64.249.233
-dig +short sat-anycdn.hamservice.net  # 应为 154.64.249.233
-dig +short sat-source.hamservice.net  # 应为 154.64.249.233
+dig +short sat.hamservice.net       # 154.64.249.233
+dig +short sat-edge.hamservice.net  # 154.64.249.233
+dig +short sat-tcdn.hamservice.net  # 154.64.249.233
+dig +short sat-anycdn.hamservice.net # 154.64.249.233
+dig +short sat-source.hamservice.net # CNAME satellite.authskin.xyz
 
 curl -sSI https://sat-edge.hamservice.net/v1/health
 curl -sSI https://sat-tcdn.hamservice.net/v1/health
@@ -60,8 +57,8 @@ curl -sSI https://sat-anycdn.hamservice.net/v1/health
 curl -sSI https://sat-source.hamservice.net/v1/health
 ```
 
-预期为 `302`，且 `Location` 指向对应现有节点域名。`sat.hamservice.net/v1/health` 预期为 `200`。
+预期为 `302`，且 `Location` 指向对应现有节点域名；若个别递归解析器仍缓存旧记录，可能暂时失败。`sat.hamservice.net/v1/health` 预期为 `200`。
 
 ## 6. 回滚
 
-在源站 vhost 中移除 `$satapi_node_redirect` 的 map 与 302 判断并重载 nginx，即可恢复直连源站；需要保留 302 跳转时无需修改 DNS。若完全回退到旧 CNAME 方案，再将四个 A 记录改回对应 CNAME。
+在源站 vhost 中移除 `$satapi_node_redirect` 的 map 与 302 判断并重载 nginx，即可恢复直连源站；需要保留 302 跳转时无需修改 DNS。若完全回退到旧节点方案，再将三个新节点的 A 记录改回对应 CNAME。
