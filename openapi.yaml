@@ -1,9 +1,12 @@
 openapi: 3.1.0
 info:
-  title: AzureOpenAPI for Satellite
+  title: AzureOpenAPI for Satellite, a.k.a. HAM Service Network (Satellite)
   version: 5.2.2_Alpha_01ca
   summary: Satellite orbit and metadata API.
+  x-aka: HAM Service Network (Satellite)
   description: |
+    AzureOpenAPI for Satellite is also known as HAM Service Network (Satellite).
+
     A read-only satellite API in four families, over CelesTrak, AMSAT and SatNOGS:
     a merged orbit feed (OMM by default, also TLE and CSV), the satellite and
     transmitter catalogues, AMSAT's status documents passed through unchanged, and
@@ -60,20 +63,23 @@ info:
   contact:
     name: Libre Space Community
     url: https://community.libre.space/
-  x-homepage: https://satellite.api.authskin.xyz
+  x-homepage: https://sat.hamservice.net
   x-documentation: /docs.html
   x-status-page: /v1/status
 externalDocs:
   description: Human-readable API documentation
-  url: https://satellite.api.authskin.xyz/docs
+  url: https://sat.hamservice.net/docs
 servers:
-- url: https://satellite.api.authskin.xyz
-  description: Tencent Cloud EdgeOne accelerated (recommended, stable)
-- url: https://satellite.db.authskin.xyz
-  description: SCDN accelerated — **new address, under test**. Same application; the edge overwrites `X-Cache-Status`,
-    so read `X-Origin-Cache-Status` for the origin verdict.
-- url: https://satellite.authskin.xyz
-  description: Direct origin (no CDN; useful for bypassing both edges)
+- url: https://sat.hamservice.net
+  description: Primary hostname — canonical, served directly by the origin
+- url: https://sat-edge.hamservice.net
+  description: Tencent Cloud EdgeOne accelerated
+- url: https://sat-tcdn.hamservice.net
+  description: Tencent Cloud standard CDN accelerated
+- url: https://sat-anycdn.hamservice.net
+  description: AnyCDN accelerated
+- url: https://sat-source.hamservice.net
+  description: Direct origin (no CDN; useful for bypassing every edge)
 tags:
 - name: TLE
   description: |
@@ -1108,12 +1114,12 @@ paths:
                       elapsed_ms: 3
                       endpoint:
                         id: scdn
-                        host: satellite.db.authskin.xyz
-                        url: https://satellite.db.authskin.xyz
+                        host: sat-anycdn.hamservice.net
+                        url: https://sat-anycdn.hamservice.net
                         cdn: scdn
                         cdn_header: x-cache-status
-                        status: new
-                        testing: true
+                        status: stable
+                        testing: false
                         since: '2026-10-28'
                     data:
                       required:
@@ -2175,19 +2181,21 @@ components:
           example: scdn
         host:
           type: string
-          description: Hostname that served this response.
-          example: satellite.db.authskin.xyz
+          description: Canonical hostname of the endpoint that answered this response.
+          example: sat-anycdn.hamservice.net
         url:
           type: string
           description: Base URL of that hostname.
-          example: https://satellite.db.authskin.xyz
+          example: https://sat-anycdn.hamservice.net
         cdn:
           type: string
           enum:
           - edgeone
           - scdn
+          - tencent
+          - none
           - unknown
-          description: CDN in front of that hostname.
+          description: CDN in front of that hostname (`none` for a direct origin).
           example: scdn
         cdn_header:
           type: string
@@ -3109,7 +3117,7 @@ components:
           example: A read-only satellite API — a merged OMM/TLE/CSV orbit feed from CelesTrak, AMSAT and SatNOGS, the satellite and transmitter catalogues, AMSAT status passthrough, and the service's own health.
         homepage:
           type: string
-          example: https://satellite.api.authskin.xyz
+          example: https://sat.hamservice.net
         docs:
           type: string
           example: /docs.html
@@ -3386,7 +3394,7 @@ components:
         type:
           type: string
           description: URI reference identifying the problem type.
-          example: https://satellite.api.authskin.xyz/errors/not-found
+          example: https://sat.hamservice.net/errors/not-found
         title:
           type: string
           description: Short human-readable summary.
@@ -4080,7 +4088,7 @@ components:
             version: 5.2.2_Alpha_01ca
             api_version: v1
             description: A read-only satellite API — a merged OMM/TLE/CSV orbit feed from CelesTrak, AMSAT and SatNOGS, the satellite and transmitter catalogues, AMSAT status passthrough, and the service's own health.
-            homepage: https://satellite.api.authskin.xyz
+            homepage: https://sat.hamservice.net
             docs: /docs.html
             openapi: /openapi.yaml
             status_page: /v1/status
@@ -4364,7 +4372,7 @@ components:
     HealthReadyUnavailable:
       summary: Readiness problem document (no usable data)
       value:
-        type: https://satellite.api.authskin.xyz/errors/upstream-unavailable
+        type: https://sat.hamservice.net/errors/upstream-unavailable
         title: Service Unavailable
         status: 503
         detail: No TLE data could be assembled from any upstream provider.
@@ -4577,7 +4585,7 @@ components:
     ProblemBadRequest:
       summary: Invalid format parameter
       value:
-        type: https://satellite.api.authskin.xyz/errors/bad-request
+        type: https://sat.hamservice.net/errors/bad-request
         title: Bad Request
         status: 400
         detail: Unsupported format. Use format=tle (text/plain) or format=json.
@@ -4588,7 +4596,7 @@ components:
     ProblemNotFound:
       summary: Unknown route or source segment
       value:
-        type: https://satellite.api.authskin.xyz/errors/not-found
+        type: https://sat.hamservice.net/errors/not-found
         title: Not Found
         status: 404
         detail: No route matches /v1/nope. See /v1/meta for the endpoint index.
@@ -4598,7 +4606,7 @@ components:
     ProblemMethodNotAllowed:
       summary: Unsupported method
       value:
-        type: https://satellite.api.authskin.xyz/errors/method-not-allowed
+        type: https://sat.hamservice.net/errors/method-not-allowed
         title: Method Not Allowed
         status: 405
         detail: The DELETE method is not supported on /v1/tle.
@@ -4612,7 +4620,7 @@ components:
     ProblemMaintenance:
       summary: Endpoint in maintenance
       value:
-        type: https://satellite.api.authskin.xyz/errors/maintenance
+        type: https://sat.hamservice.net/errors/maintenance
         title: Service Unavailable
         status: 503
         detail: Scheduled upgrade window
@@ -4626,7 +4634,7 @@ components:
     ProblemUpstreamUnavailable:
       summary: All relevant upstreams unreachable
       value:
-        type: https://satellite.api.authskin.xyz/errors/upstream-unavailable
+        type: https://sat.hamservice.net/errors/upstream-unavailable
         title: Service Unavailable
         status: 503
         detail: No TLE data could be assembled from any upstream provider.
@@ -4653,7 +4661,7 @@ components:
     ProblemAdminDisabled:
       summary: Admin surface disabled (no token configured)
       value:
-        type: https://satellite.api.authskin.xyz/errors/unauthorized
+        type: https://sat.hamservice.net/errors/unauthorized
         title: Service Unavailable
         status: 503
         detail: 'Maintenance writes are disabled: no admin token is configured.'
@@ -4663,7 +4671,7 @@ components:
     ProblemUnauthorized:
       summary: Missing or wrong bearer token
       value:
-        type: https://satellite.api.authskin.xyz/errors/unauthorized
+        type: https://sat.hamservice.net/errors/unauthorized
         title: Unauthorized
         status: 401
         detail: A valid admin bearer token is required.
@@ -4673,7 +4681,7 @@ components:
     ProblemPayloadTooLarge:
       summary: Request body too large
       value:
-        type: https://satellite.api.authskin.xyz/errors/payload-too-large
+        type: https://sat.hamservice.net/errors/payload-too-large
         title: Payload Too Large
         status: 413
         detail: Request body exceeded the accepted size.
@@ -4683,7 +4691,7 @@ components:
     ProblemRateLimited:
       summary: Rate limit exceeded
       value:
-        type: https://satellite.api.authskin.xyz/errors/rate-limited
+        type: https://sat.hamservice.net/errors/rate-limited
         title: Too Many Requests
         status: 429
         detail: Client exceeded the configured request budget.
@@ -4697,7 +4705,7 @@ components:
     ProblemInternalError:
       summary: Unexpected server failure
       value:
-        type: https://satellite.api.authskin.xyz/errors/internal-error
+        type: https://sat.hamservice.net/errors/internal-error
         title: Internal Server Error
         status: 500
         detail: Unexpected server-side failure.

@@ -43,7 +43,7 @@ return array(
     // months telling search engines its canonical copy lived over there.
     //
     // 'seo' => array(
-    //     'site'    => 'https://satellite.authskin.xyz',
+    //     'site'    => 'https://sat.hamservice.net',
     //     'same_as' => array(),   // real profiles elsewhere, if any
     // ),
 

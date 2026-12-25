@@ -314,7 +314,22 @@ hr {
   flex: none;
 }
 
+.brand__text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+  min-width: 0;
+}
+
 .brand__name { white-space: nowrap; }
+
+.brand__aka {
+  color: var(--fg-muted);
+  font-size: 0.67rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
 
 /* The mark is a chamfered tile holding one satellite pass (assets/brand/ holds the
    standalone files; this is the inline copy so it can follow the theme).
@@ -1114,6 +1129,12 @@ table.data td:first-child { white-space: nowrap; }
   text-transform: uppercase;
   color: var(--fg-muted);
   margin-bottom: 0.6rem;
+}
+
+.footer__aka {
+  color: var(--fg-muted);
+  font-size: 0.78rem;
+  margin: -0.35rem 0 0.7rem;
 }
 
 .footer__links {

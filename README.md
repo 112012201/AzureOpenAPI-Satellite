@@ -1,5 +1,7 @@
 # AzureOpenAPI for Satellite
 
+**a.k.a. HAM Service Network (Satellite)**
+
 **This project uses VibeCoding. Please pay attention to its effectiveness**
 
 **One de-duplicated TLE and satellite metadata feed**, merged from CelesTrak, AMSAT and
@@ -13,8 +15,9 @@ cached at the edge.
 |---|---|
 | **Version** | `5.2.2_Alpha_01ca` (Alpha open test channel — not a SemVer tag; see Versioning) |
 | **API version** | `v1` |
-| **Live** | <https://satellite.authskin.xyz> · CDN <https://satellite.db.authskin.xyz> |
-| **Docs** | <https://satellite.authskin.xyz/docs> · [OpenAPI 3.1](openapi.yaml) |
+| **Live** | <https://sat.hamservice.net> (primary) |
+| **Docs** | <https://sat.hamservice.net/docs> · [OpenAPI 3.1](openapi.yaml) |
+| **Domain handoff** | [HAM Service Network host and DNS checklist](docs/hamservice-domain.md) |
 | **Runtime** | PHP 7.4 – 8.4 (developed and tested on 8.4), no Composer dependencies |
 | **Tests** | `php tests/run.php` — 1549 assertions |
 | **License** | MIT (code) · upstream data belongs to its sources |

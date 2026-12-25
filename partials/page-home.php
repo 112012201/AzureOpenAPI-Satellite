@@ -38,7 +38,10 @@
         <path class="logo__arc" d="M12 50C22 34 34 24 50 16"></path>
         <circle class="logo__sat" cx="50" cy="16" r="6.8"></circle>
       </svg>
-      <span class="brand__name">AzureOpenAPI for Satellite</span>
+      <span class="brand__text">
+        <span class="brand__name">AzureOpenAPI for Satellite</span>
+        <?php if (!empty($homeAkaEsc)): ?><span class="brand__aka">a.k.a. <?php echo $homeAkaEsc; ?></span><?php endif; ?>
+      </span>
     </a>
 
     <nav class="nav" aria-label="<?php echo htmlspecialchars($homeT('home.nav.aria'), ENT_QUOTES, 'UTF-8'); ?>">
@@ -910,6 +913,7 @@ echo $iss['object_name'], ' ', $iss['norad_cat_id'], PHP_EOL;</code></pre>
     <div class="footer__grid">
       <div>
         <p class="footer__title">AzureOpenAPI for Satellite</p>
+        <?php if (!empty($homeAkaEsc)): ?><p class="footer__aka">a.k.a. <?php echo $homeAkaEsc; ?></p><?php endif; ?>
         <p class="muted mb-0">
           <?php echo $homeBlock('home.footer.intro'); ?>
         </p>

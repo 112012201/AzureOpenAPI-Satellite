@@ -8,6 +8,31 @@ The suffix after `+` is build metadata (`3.4.0+ra` is release `3.4.0`); anything
 after `-` would be a pre-release. `_Alpha_<build>` marks the separate Alpha open-test
 channel and is not compared as a SemVer release.
 
+## [Unreleased] — 2026-12-25
+
+### Added
+
+- New primary hostname `sat.hamservice.net` (TLS, served directly by the origin),
+  with four registered node aliases: `sat-edge` (EdgeOne), `sat-tcdn` (Tencent
+  Cloud standard CDN), `sat-anycdn` (AnyCDN) and `sat-source` (origin). Legacy
+  `*.authskin.xyz` hostnames remain aliases.
+- Brand alias **HAM Service Network (Satellite)** in the site header/footer, docs
+  header, schema.org `alternateName`, README and OpenAPI (`info.title` and
+  `info.x-aka`). API `meta.service` keeps its original value.
+- OpenAPI servers now cover `sat.hamservice.net`, all four nodes, and the
+  previously omitted Tencent Cloud standard CDN node.
+- Bilingual 2026-12-25 announcement for the hostname and brand change.
+
+### Changed
+
+- Canonical host, OpenAPI homepage/docs links, sitemap, robots, IndexNow,
+  WebSocket and user-agent URLs now use `sat.hamservice.net`.
+- The host table resolves the new primary hostnames and the old `authskin.xyz`
+  aliases, so previous addresses stay functional.
+- Node-alias DNS and the CDN `Host: sat.hamservice.net` origin switch are pending
+  external console configuration. After the switch, node identification by Host
+  temporarily falls back to the origin label for CDN traffic.
+
 ## [5.2.2_Alpha_01ca] — 2026-12-19
 
 ### Changed

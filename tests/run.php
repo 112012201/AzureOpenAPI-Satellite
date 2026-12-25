@@ -931,6 +931,7 @@ T::same(90, Config::get('metrics.mysql.retention_days'), 'MySQL retention expres
 // places). These assertions pin the values in one place so a future rename shows
 // up as a single failure here instead of as a silent public-contract mismatch.
 T::same('AzureOpenAPI for Satellite', Config::get('service.name'), 'service name is the agreed public name');
+T::same('HAM Service Network (Satellite)', Config::get('service.aka'), 'service a.k.a. is the agreed alias');
 T::same('azureopenapi-for-satellite', Config::get('service.slug'), 'service slug is the agreed slug');
 T::same('5.2.2_Alpha_01ca', Config::get('service.version'), 'service version matches the release');
 T::group('Alpha open test');
@@ -949,6 +950,14 @@ foreach ($oldAnnouncements as $annPath) {
     if (preg_match('/^(?:Contact:|联系渠道：)/m', $annText)) { $contactHits++; }
 }
 T::same(0, $contactHits, 'historical announcements carry no contact-details lines');
+$hamZh = (string) @file_get_contents(Config::path('content/announcements/2026-12-25-hamservice-domain.zh.md'));
+$hamEn = (string) @file_get_contents(Config::path('content/announcements/2026-12-25-hamservice-domain.en.md'));
+T::truthy(strpos($hamZh, 'sat.hamservice.net') !== false && strpos($hamEn, 'HAM Service Network (Satellite)') !== false,
+    'the domain notice announces the primary hostname and the brand alias');
+T::truthy(strpos($hamZh, 'id: hamservice-domain-2026-12') !== false && strpos($hamEn, 'id: hamservice-domain-2026-12') !== false,
+    'the bilingual domain notice shares one acknowledgement id');
+T::truthy(strpos($hamZh, 'draft:') === false && strpos($hamEn, 'draft:') === false,
+    'the domain notice is published, not a draft');
 $shellForNotice = (string) @file_get_contents(Config::path('partials/shell.php'));
 T::truthy(strpos($shellForNotice, "if (!\$bootAnm['refusable'])") !== false, 'refusable notices hide the Later escape');
 T::truthy(strpos($shellForNotice, 'data-boot-skip') === false, 'the loading overlay has no skip-verification button');
@@ -1147,6 +1156,26 @@ $openapiDoc = @yaml_parse($openapiText);
 T::truthy(is_array($openapiDoc), 'openapi.yaml parses as YAML (Swagger UI refuses the document otherwise)');
 T::same('3.1.0', is_array($openapiDoc) && isset($openapiDoc['openapi']) ? (string) $openapiDoc['openapi'] : '', 'the document declares OpenAPI 3.1.0');
 T::truthy(is_array($openapiDoc) && !empty($openapiDoc['paths']), 'the parsed document lists paths');
+$openapiTitle = is_array($openapiDoc) && isset($openapiDoc['info']['title']) ? (string) $openapiDoc['info']['title'] : '';
+T::truthy(strpos($openapiTitle, 'AzureOpenAPI for Satellite') === 0 && strpos($openapiTitle, 'HAM Service Network (Satellite)') !== false,
+    'the OpenAPI title carries the brand alias');
+T::same('HAM Service Network (Satellite)', is_array($openapiDoc) && isset($openapiDoc['info']['x-aka']) ? (string) $openapiDoc['info']['x-aka'] : '',
+    'OpenAPI declares the a.k.a. as a machine-readable extension');
+$openapiServerUrls = array();
+if (is_array($openapiDoc) && isset($openapiDoc['servers']) && is_array($openapiDoc['servers'])) {
+    foreach ($openapiDoc['servers'] as $openapiServer) {
+        $openapiServerUrls[] = isset($openapiServer['url']) ? (string) $openapiServer['url'] : '';
+    }
+}
+T::same(array(
+    'https://sat.hamservice.net',
+    'https://sat-edge.hamservice.net',
+    'https://sat-tcdn.hamservice.net',
+    'https://sat-anycdn.hamservice.net',
+    'https://sat-source.hamservice.net',
+), $openapiServerUrls, 'OpenAPI servers list the primary host and every CDN/origin node');
+T::truthy(strpos($openapiText, 'satellite.api.authskin.xyz') === false && strpos($openapiText, 'satellite.cdn.authskin.xyz') === false,
+    'OpenAPI no longer advertises the old primary hostnames');
 T::$skipping = false;
 
 // The service name must not be duplicated as a literal anywhere a caller reads
@@ -1829,14 +1858,43 @@ T::truthy(strpos($homePhp, 'object_name') !== false, 'the response example uses 
 // The zone comes from the hostname and nothing else: no CDN signs its hop, so a
 // header claiming to be one would be an assertion rather than a fact.
 $zoneCases = array(
-    'satellite.authskin.xyz'     => 'A',
-    'satellite.api.authskin.xyz' => 'B',
-    'satellite.db.authskin.xyz'  => 'C',
-    'satellite.cdn.authskin.xyz' => 'D',
+    'satellite.authskin.xyz'       => 'A',
+    'satellite.api.authskin.xyz'   => 'B',
+    'satellite.db.authskin.xyz'    => 'C',
+    'satellite.cdn.authskin.xyz'   => 'D',
+    'sat.hamservice.net'           => 'A',
+    'sat-source.hamservice.net'    => 'A',
+    'sat-edge.hamservice.net'      => 'B',
+    'sat-anycdn.hamservice.net'    => 'C',
+    'sat-tcdn.hamservice.net'      => 'D',
 );
 foreach ($zoneCases as $zoneHost => $zoneCode) {
     $zoneFacts = \SatApi\Support\ConnectionFacts::zone(Request::fromParts('/', array(), array('host' => $zoneHost)));
     T::same($zoneCode, $zoneFacts['code'], $zoneHost . ' is allocation zone ' . $zoneCode);
+}
+
+$hostCases = array(
+    'sat-edge.hamservice.net'       => 'primary',
+    'satellite.api.authskin.xyz'    => 'primary',
+    'sat-anycdn.hamservice.net'     => 'scdn',
+    'satellite.db.authskin.xyz'     => 'scdn',
+    'sat-tcdn.hamservice.net'       => 'tencent',
+    'satellite.cdn.authskin.xyz'    => 'tencent',
+    'sat-source.hamservice.net'     => 'origin',
+    'satellite.authskin.xyz'        => 'origin',
+    'sat.hamservice.net'            => 'origin',
+);
+foreach ($hostCases as $hostCase => $expectedId) {
+    T::same($expectedId, Config::endpointIdForHost($hostCase), $hostCase . ' maps to endpoint ' . $expectedId);
+}
+$registryHosts = array(
+    'primary' => 'sat-edge.hamservice.net',
+    'scdn'    => 'sat-anycdn.hamservice.net',
+    'tencent' => 'sat-tcdn.hamservice.net',
+    'origin'  => 'sat-source.hamservice.net',
+);
+foreach ($registryHosts as $id => $expectedHost) {
+    T::same($expectedHost, Config::get('endpoints.registry.' . $id . '.host'), $id . ' advertises the new hostname');
 }
 
 $directFacts = \SatApi\Support\ConnectionFacts::describe(Request::fromParts('/', array(), array('host' => 'satellite.authskin.xyz')));
@@ -3608,14 +3666,14 @@ T::same(null, AnnouncementBoard::gateFor(array(array('id' => 'x', 'refusable' =>
 // ---------------------------------------------------------------------------
 T::group('search-engine metadata');
 
-T::same('https://satellite.authskin.xyz', Seo::site(), 'the canonical host is the origin address, not the operator site');
-T::same('https://satellite.authskin.xyz/', Seo::url('/'), 'the site root keeps its trailing slash');
-T::same('https://satellite.authskin.xyz/docs', Seo::url('docs'), 'a path without a leading slash is normalised, not concatenated');
-T::same('https://satellite.authskin.xyz/?lang=en', Seo::url('/', 'en'), 'a pinned locale is a query on the same address');
+T::same('https://sat.hamservice.net', Seo::site(), 'the canonical host is the new primary origin address, not the operator site');
+T::same('https://sat.hamservice.net/', Seo::url('/'), 'the site root keeps its trailing slash');
+T::same('https://sat.hamservice.net/docs', Seo::url('docs'), 'a path without a leading slash is normalised, not concatenated');
+T::same('https://sat.hamservice.net/?lang=en', Seo::url('/', 'en'), 'a pinned locale is a query on the same address');
 
 $langs = Seo::languages('/');
 T::same(array('zh-Hans', 'zh-Hant', 'en', 'x-default'), array_keys($langs), 'the hreflang cluster covers every published locale plus x-default');
-T::same('https://satellite.authskin.xyz/?lang=zh-Hant', $langs['zh-Hant'], 'hreflang URLs are absolute, not /-relative');
+T::same('https://sat.hamservice.net/?lang=zh-Hant', $langs['zh-Hant'], 'hreflang URLs are absolute, not /-relative');
 
 $seoHead = implode("\n", Seo::head(array(
     'path'        => '/',
@@ -3625,7 +3683,7 @@ $seoHead = implode("\n", Seo::head(array(
     'lang_query'  => '',
     'nodes'       => Seo::siteNodes('Description'),
 )));
-T::ok(strpos($seoHead, '<link rel="canonical" href="https://satellite.authskin.xyz/">') !== false, 'the canonical is this page on this host');
+T::ok(strpos($seoHead, '<link rel="canonical" href="https://sat.hamservice.net/">') !== false, 'the canonical is this page on this host');
 T::ok(strpos($seoHead, 'www.authskin.xyz') === false, 'the operator site never appears as a canonical target');
 T::ok(strpos($seoHead, '<meta property="og:description" content="Description">') !== false, 'og:description is emitted (it was missing entirely)');
 T::ok(strpos($seoHead, '<meta name="twitter:card"') !== false, 'a Twitter card is declared');
@@ -3640,6 +3698,14 @@ $decoded = json_decode($jsonLdBody, true);
 T::truthy(is_array($decoded), 'the JSON-LD block is valid JSON');
 T::same('https://schema.org', isset($decoded['@context']) ? $decoded['@context'] : '', 'the graph declares schema.org');
 T::ok(isset($decoded['@graph']) && count($decoded['@graph']) >= 2, 'the graph holds more than one node');
+$altNames = array();
+foreach ((array) (isset($decoded['@graph']) ? $decoded['@graph'] : array()) as $graphNode) {
+    if (isset($graphNode['@type'], $graphNode['alternateName'])) {
+        $altNames[(string) $graphNode['@type']] = (string) $graphNode['alternateName'];
+    }
+}
+T::same('HAM Service Network (Satellite)', isset($altNames['Organization']) ? $altNames['Organization'] : '', 'the organization node carries the brand alias');
+T::same('HAM Service Network (Satellite)', isset($altNames['WebSite']) ? $altNames['WebSite'] : '', 'the website node carries the brand alias');
 
 $appNode = Seo::application('desc');
 T::same('SoftwareApplication', $appNode['@type'], 'the API is described as an application');
@@ -3661,6 +3727,9 @@ T::ok(strpos($docsSourceNow, '<!--seo-head-->') !== false, 'the docs page inject
 $docsHtmlNow = (string) @file_get_contents(Config::path('docs.html'));
 T::ok(strpos($docsHtmlNow, '{{host}}/docs.html') === false, 'the docs template no longer canonicalises to a URL that redirects');
 T::ok(strpos($docsHtmlNow, '<!--seo-head-->') !== false, 'the placeholder is present in the template');
+$pageHomeNow = (string) @file_get_contents(Config::path('partials/page-home.php'));
+T::ok(strpos($pageHomeNow, 'homeAkaEsc') !== false, 'the landing page renders the configured a.k.a.');
+T::ok(strpos($docsHtmlNow, 'a.k.a. HAM Service Network (Satellite)') !== false, 'the docs header renders the configured a.k.a.');
 
 // The sitemap is an assertion; every line of it has to be true.
 $sitemapRaw = (string) @file_get_contents(Config::path('sitemap.xml'));
@@ -3738,10 +3807,10 @@ T::ok($inKey === '' || preg_match('/^[A-Za-z0-9-]{8,128}$/', $inKey) === 1, 'the
 if ($inKey !== '') {
     T::truthy(is_file(IndexNow::keyFile()), 'the verification file exists in the web root');
     T::same($inKey, trim((string) @file_get_contents(IndexNow::keyFile())), 'and contains exactly the key, which is what the engines compare');
-    T::same('https://satellite.authskin.xyz/' . $inKey . '.txt', IndexNow::keyLocation(), 'the public key location is on the canonical host');
+    T::same('https://sat.hamservice.net/' . $inKey . '.txt', IndexNow::keyLocation(), 'the public key location is on the canonical host');
 }
 
-T::same('satellite.authskin.xyz', IndexNow::host(), 'the payload host is the bare hostname, not the origin URL');
+T::same('sat.hamservice.net', IndexNow::host(), 'the payload host is the bare hostname, not the origin URL');
 
 $inUrls = IndexNow::urls();
 T::same(count($sitemapLocs), count($inUrls), 'every submitted URL comes from the sitemap, none invented');

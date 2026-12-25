@@ -60,6 +60,7 @@ final class HomePage
         };
 
         $name = (string) Config::get('service.name', 'AzureOpenAPI for Satellite');
+        $aka = trim((string) Config::get('service.aka', ''));
         $version = (string) Config::get('service.version', '');
         $homepage = rtrim((string) Config::get('service.homepage', ''), '/');
 
@@ -136,6 +137,7 @@ final class HomePage
             // instead of a literal that goes stale the moment Config changes (it did:
             // the footer and the sample envelope both still said the previous release).
             'homeVersionEsc' => htmlspecialchars($version, ENT_QUOTES, 'UTF-8'),
+            'homeAkaEsc'    => htmlspecialchars($aka, ENT_QUOTES, 'UTF-8'),
         ));
         /*
          * The band's controller: which encoding, whether to play, and the way out.
