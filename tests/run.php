@@ -954,10 +954,14 @@ $hamZh = (string) @file_get_contents(Config::path('content/announcements/2026-12
 $hamEn = (string) @file_get_contents(Config::path('content/announcements/2026-12-25-hamservice-domain.en.md'));
 T::truthy(strpos($hamZh, 'sat.hamservice.net') !== false && strpos($hamEn, 'HAM Service Network (Satellite)') !== false,
     'the domain notice announces the primary hostname and the brand alias');
-T::truthy(strpos($hamZh, 'id: hamservice-domain-2026-12') !== false && strpos($hamEn, 'id: hamservice-domain-2026-12') !== false,
-    'the bilingual domain notice shares one acknowledgement id');
+T::truthy(strpos($hamZh, 'id: hamservice-domain-2026-12-r2') !== false && strpos($hamEn, 'id: hamservice-domain-2026-12-r2') !== false,
+    'the bilingual revised domain notice shares one acknowledgement id');
 T::truthy(strpos($hamZh, 'draft:') === false && strpos($hamEn, 'draft:') === false,
     'the domain notice is published, not a draft');
+T::truthy(strpos($hamZh, '302') !== false && strpos($hamEn, '302') !== false,
+    'the revised domain notice explains the temporary 302 node entry');
+T::truthy(strpos($hamZh, '154.64.249.233') !== false && strpos($hamEn, '154.64.249.233') !== false,
+    'the revised domain notice names the origin A-record address');
 $shellForNotice = (string) @file_get_contents(Config::path('partials/shell.php'));
 T::truthy(strpos($shellForNotice, "if (!\$bootAnm['refusable'])") !== false, 'refusable notices hide the Later escape');
 T::truthy(strpos($shellForNotice, 'data-boot-skip') === false, 'the loading overlay has no skip-verification button');

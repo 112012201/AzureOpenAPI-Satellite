@@ -21,7 +21,7 @@ channel and is not compared as a SemVer release.
   `info.x-aka`). API `meta.service` keeps its original value.
 - OpenAPI servers now cover `sat.hamservice.net`, all four nodes, and the
   previously omitted Tencent Cloud standard CDN node.
-- Bilingual 2026-12-25 announcement for the hostname and brand change.
+- Bilingual 2026-12-25 announcement for the hostname, brand change and temporary 302 node entry.
 
 ### Changed
 
@@ -29,9 +29,10 @@ channel and is not compared as a SemVer release.
   WebSocket and user-agent URLs now use `sat.hamservice.net`.
 - The host table resolves the new primary hostnames and the old `authskin.xyz`
   aliases, so previous addresses stay functional.
-- Node-alias DNS and the CDN `Host: sat.hamservice.net` origin switch are pending
-  external console configuration. After the switch, node identification by Host
-  temporarily falls back to the origin label for CDN traffic.
+- The four node aliases are wired to the origin with server-side 302 redirects to
+  their existing authskin.xyz node domains. The planned DNS A-record replacement is
+  pending operator action; direct CDN domain registration and the unified
+  `Host: sat.hamservice.net` origin switch are deferred.
 
 ## [5.2.2_Alpha_01ca] — 2026-12-19
 
