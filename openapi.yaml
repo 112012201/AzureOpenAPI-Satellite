@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AzureOpenAPI for Satellite, a.k.a. HAM Service Network (Satellite)
-  version: 5.2.2_Alpha_01ca
+  version: 5.2.3_ca
   summary: Satellite orbit and metadata API.
   x-aka: HAM Service Network (Satellite)
   description: |
@@ -1107,7 +1107,7 @@ paths:
                   value:
                     meta:
                       service: AzureOpenAPI for Satellite
-                      version: 5.2.2_Alpha_01ca
+                      version: 5.2.3_ca
                       api_version: v1
                       generated: '2026-10-28T12:00:00Z'
                       request_id: req_1a2b3c4d5e6f7a8b
@@ -1804,7 +1804,7 @@ components:
       description: Running service version.
       schema:
         type: string
-      example: 5.2.2_Alpha_01ca
+      example: 5.2.3_ca
     XHealth:
       description: 'Aggregate health of the service: `ok`, `degraded` or `critical`. Sent on `/v1/health`,
         `/v1/health/ready` and `/v1/status`.'
@@ -2067,7 +2067,7 @@ components:
         version:
           type: string
           description: Service version.
-          example: 5.2.2_Alpha_01ca
+          example: 5.2.3_ca
         api_version:
           type: string
           description: Public API version prefix.
@@ -3108,7 +3108,7 @@ components:
           example: AzureOpenAPI for Satellite
         version:
           type: string
-          example: 5.2.2_Alpha_01ca
+          example: 5.2.3_ca
         api_version:
           type: string
           example: v1
@@ -3734,10 +3734,10 @@ components:
         service:
           type: string
           description: Service name and version.
-          example: AzureOpenAPI for Satellite v5.2.2_Alpha_01ca
+          example: AzureOpenAPI for Satellite v5.2.3_ca
         version:
           type: string
-          example: 5.2.2_Alpha_01ca
+          example: 5.2.3_ca
         api_version:
           type: string
           example: v1
@@ -3823,7 +3823,7 @@ components:
     MergedTleText:
       summary: Merged TLE text (three lines per satellite, `#` header)
       value: |
-        # AzureOpenAPI for Satellite v5.2.2_Alpha_01ca
+        # AzureOpenAPI for Satellite v5.2.3_ca
         # Generated: 2026-09-20T05:57:44Z
         # Satellites: 3
         # Cache TTL: 10800s
@@ -3845,7 +3845,7 @@ components:
     SingleSourceTleText:
       summary: CelesTrak Amateur TLE text
       value: |
-        # AzureOpenAPI for Satellite v5.2.2_Alpha_01ca - source: CelesTrak Amateur
+        # AzureOpenAPI for Satellite v5.2.3_ca - source: CelesTrak Amateur
         # Generated: 2026-09-20T05:57:46Z
         # Satellites: 3
         # Cache: HIT (ttl 10800s)
@@ -3865,7 +3865,7 @@ components:
       value:
         meta:
           service: AzureOpenAPI for Satellite
-          version: 5.2.2_Alpha_01ca
+          version: 5.2.3_ca
           api_version: v1
           generated: '2026-09-20T05:57:45Z'
           request_id: req_43492d7eec89ee04
@@ -3916,7 +3916,7 @@ components:
       value:
         meta:
           service: AzureOpenAPI for Satellite
-          version: 5.2.2_Alpha_01ca
+          version: 5.2.3_ca
           api_version: v1
           generated: '2026-09-20T05:57:47Z'
           request_id: req_ab1c252abc294c3d
@@ -3972,7 +3972,7 @@ components:
       value:
         meta:
           service: AzureOpenAPI for Satellite
-          version: 5.2.2_Alpha_01ca
+          version: 5.2.3_ca
           api_version: v1
           generated: '2026-09-20T05:57:48Z'
           request_id: req_b2c39d50e904dffa
@@ -4034,7 +4034,7 @@ components:
       value:
         meta:
           service: AzureOpenAPI for Satellite
-          version: 5.2.2_Alpha_01ca
+          version: 5.2.3_ca
           api_version: v1
           generated: '2026-09-20T05:57:49Z'
           request_id: req_b8285e86a79a7ede
@@ -4076,7 +4076,7 @@ components:
       value:
         meta:
           service: AzureOpenAPI for Satellite
-          version: 5.2.2_Alpha_01ca
+          version: 5.2.3_ca
           api_version: v1
           generated: '2026-09-20T05:57:52Z'
           request_id: req_38fbd9951cc25301
@@ -4085,7 +4085,7 @@ components:
         data:
           service:
             name: AzureOpenAPI for Satellite
-            version: 5.2.2_Alpha_01ca
+            version: 5.2.3_ca
             api_version: v1
             description: A read-only satellite API — a merged OMM/TLE/CSV orbit feed from CelesTrak, AMSAT and SatNOGS, the satellite and transmitter catalogues, AMSAT status passthrough, and the service's own health.
             homepage: https://sat.hamservice.net
@@ -4134,10 +4134,10 @@ components:
             parser: tle-text
             attribution: CelesTrak (Dr. T.S. Kelso)
           - id: amsat
-            label: AMSAT Daily TLE
-            url: https://www.amsat.org/tle/dailytile.txt
+            label: AMSAT General Perturbations (OMM)
+            url: https://orbdata.amsat.org/gpdata/AMSAT-GeneralPerturbations.xml
             cache_ttl: 43200
-            parser: tle-text
+            parser: omm-xml
             attribution: AMSAT
           - id: satnogs_satellites
             label: SatNOGS Satellites
@@ -4200,8 +4200,8 @@ components:
         overall: ok
         timestamp: 2026-09-20 05:57:50 UTC
         generated: '2026-09-20T05:57:50Z'
-        service: AzureOpenAPI for Satellite v5.2.2_Alpha_01ca
-        version: 5.2.2_Alpha_01ca
+        service: AzureOpenAPI for Satellite v5.2.3_ca
+        version: 5.2.3_ca
         api_version: v1
         uptime_seconds: 864213
         checks:
@@ -4292,8 +4292,8 @@ components:
         overall: degraded
         timestamp: 2026-09-20 05:57:50 UTC
         generated: '2026-09-20T05:57:50Z'
-        service: AzureOpenAPI for Satellite v5.2.2_Alpha_01ca
-        version: 5.2.2_Alpha_01ca
+        service: AzureOpenAPI for Satellite v5.2.3_ca
+        version: 5.2.3_ca
         api_version: v1
         uptime_seconds: 0
         checks:
@@ -4396,7 +4396,7 @@ components:
         <html lang="en">
           <head><meta charset="utf-8"><title>AzureOpenAPI for Satellite - status</title></head>
           <body>
-            <h1>AzureOpenAPI for Satellite 5.2.2_Alpha_01ca</h1>
+            <h1>AzureOpenAPI for Satellite 5.2.3_ca</h1>
             <p>status: <strong>ok</strong> | overall: ok | uptime: 10d 0h 3m</p>
             <table>
               <tr><th>cache</th><th>age</th><th>ttl</th><th>fresh</th></tr>
@@ -4410,7 +4410,7 @@ components:
       value:
         meta:
           service: AzureOpenAPI for Satellite
-          version: 5.2.2_Alpha_01ca
+          version: 5.2.3_ca
           api_version: v1
           generated: '2026-09-20T05:57:53Z'
           request_id: req_fd315bae61ef60ba
@@ -4478,7 +4478,7 @@ components:
       value:
         meta:
           service: AzureOpenAPI for Satellite
-          version: 5.2.2_Alpha_01ca
+          version: 5.2.3_ca
           api_version: v1
           generated: '2026-09-20T05:57:53Z'
           request_id: req_fd315bae61ef60ba

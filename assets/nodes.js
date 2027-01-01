@@ -2,15 +2,19 @@
    Node latency probe, switch tip, and per-node latency display.
 
    On every page that renders the shell (and on the status board) this measures
-   the time to the first byte of GET /v1/soi/omm on every configured node, fills
+   the time to the first byte of GET /v1/health on every configured node, fills
    [data-node-latency] cells, and — when the tip is enabled — offers the fastest
    CDN node (or says the current one is already fastest) in the top-right card.
    Its 400ms motion is symmetric: the primary-colour card fades in, the colour
    sweeps right to left to reveal the content, and exit replays that in reverse
    (colour sweeps across, then the whole card fades out).
 
-   The probe is a unique-query GET so the cache cannot hide the round trip; the
-   body is cancelled once headers arrive, so it does not download 850 KB per node.
+   A node may publish a `target`: the effective URL its 302 entry redirects to
+   (the sat-* hosts point at the existing authskin.xyz nodes). Probing and
+   switching use that target directly, so the redirect hop — and its non-CORS
+   302, which made every node look dead from the primary hostname — is not part
+   of the route. The probe is a small unique-query GET so the cache cannot hide
+   the round trip; the body is cancelled once headers arrive.
    ========================================================================== */
 (function (window, document) {
   'use strict';
@@ -96,7 +100,7 @@
         ? function () { return window.performance.now(); }
         : function () { return Date.now(); };
       var started = now();
-      var url = String(node.url).replace(/\/$/, '') + '/v1/soi/omm?latency=' +
+      var url = String(node.target || node.url).replace(/\/$/, '') + '/v1/health?latency=' +
         Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       var options = { method: 'GET', mode: 'cors', credentials: 'omit', cache: 'no-store' };
       if (controller) { options.signal = controller.signal; }
@@ -214,7 +218,7 @@
       switchButton.textContent = text('node.switch', '切换节点');
       switchButton.onclick = function () {
         hideTip(function () {
-          window.location.href = String(target.url).replace(/\/$/, '') +
+          window.location.href = String(target.target || target.url).replace(/\/$/, '') +
             window.location.pathname + window.location.search + window.location.hash;
         });
       };
@@ -251,6 +255,12 @@
     }
   }
 
+  // A 1ms difference is noise, not a reason to move a visitor off their
+  // current node. Only offer the switch when the gain is both proportionally
+  // and absolutely meaningful.
+  var SWITCH_MIN_RATIO = 0.15;
+  var SWITCH_MIN_MS = 30;
+
   function decideTip(results) {
     if (!tipEnabled) { return; }
     var currentResult = results[currentIndex] || { ok: false, ms: Infinity };
@@ -268,7 +278,10 @@
     if (bestIndex === -1) { return; }
     var bestNode = nodes[bestIndex];
 
-    if (currentResult.ok && (bestIndex === currentIndex || bestMs >= currentResult.ms)) {
+    var gain = currentResult.ok ? currentResult.ms - bestMs : Infinity;
+    var worthSwitching = !currentResult.ok || (bestIndex !== currentIndex
+      && gain >= SWITCH_MIN_MS && gain >= currentResult.ms * SWITCH_MIN_RATIO);
+    if (!worthSwitching) {
       showTip(
         text('node.best.title', '当前已在最佳延迟节点'),
         format(text('node.best.body', '当前节点 {host} 延迟最低：{ms} ms。'), {

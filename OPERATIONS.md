@@ -1308,8 +1308,8 @@ Exact URLs and times (all times UTC; server is UTC+8, cron runs at :12 local):
      https://db.satnogs.org/api/satellites/
      https://db.satnogs.org/api/transmitters/
 
-  4. AMSAT daily TLE file (12h TTL; SpaceTrack covers it if the file is stale)
-     https://www.amsat.org/tle/dailytile.txt
+  4. AMSAT General Perturbations OMM/XML (12h TTL; SpaceTrack covers it if the feed is stale)
+     https://orbdata.amsat.org/gpdata/AMSAT-GeneralPerturbations.xml
 
 We store all responses locally and serve our users from that cache; we do not
 re-query per user request. If you would like a different schedule or a tighter
@@ -1709,11 +1709,14 @@ HTTPS 证书 TrustAsia，到期 2027-03-17；HTTP/2 + OCSP 开启。
   `Response::withCors` 单独负责，缓存填充（无 Origin）也能带上 ACAO。
 
 **节点延迟提示（`assets/nodes.js`）**：每个 shell 页面在 boot/公告/同意弹层结束后，
-并行 `GET /v1/soi/omm?latency=…` 探测注册表里的 CDN 节点与当前主机，用响应头到达
-时间做延迟（测完立即 `body.cancel()`，不下载 850 KB）；若其他 CDN 节点更快，右上角
-弹出可取消的“切换节点”卡片，切换保留当前 path/search/hash；当前就是最快则显示
-“当前已在最佳延迟节点”，7 秒后自动关闭。取消记录在本会话 `sessionStorage`；
-直连源站只作为当前主机参与测量，不作为切换目标。
+并行 `GET /v1/health?latency=…` 探测各节点的**生效目标**（`endpoints.registry.*.target`，
+即 `sat-*` 的 302 目标；未配置 target 的节点退回自身 URL），用响应头到达时间做延迟
+（测完立即 `body.cancel()`）。探测与切换都直连目标，绕开 `sat-*` 的 302 跳转——
+该跳转响应没有 CORS 头，从 `sat.hamservice.net` 探测时会全部 `Failed to fetch`，
+提示永远只显示“当前已在最佳延迟节点”。只有另一个 CDN 节点快 ≥15% 且 ≥30 ms 时
+才提示切换；当前就是最快则显示“当前已在最佳延迟节点”，7 秒后自动关闭。取消记录在
+本会话 `sessionStorage`；直连源站只作为当前主机参与测量，不作为切换目标。
+`endpoints.registry.*.target` 必须与生产 nginx 的 302 map 保持一致，改跳转时同步改配置。
 
 ---
 
@@ -2001,7 +2004,7 @@ blur:  8px → 0px，约 39 个中间值（连续去焦，不是跳变）
 | 2026-12-13 | 预热改为**每小时检查、TTL 决定是否取数**；SpaceTrack 兜底覆盖 AMSAT/SatNOGS；SatNOGS 轨道改 OMM；Dataset 的 spacetrack 行随 WSS 心跳更新 | 固定 6h cron 与 6h TTL 相位漂移导致 CelesTrak stale 9h；SpaceTrack 一次 GP 覆盖多组，超出 URL 上限走增量 CREATION_DATE；状态改为 IDLE/PREPARE/REPLACE、State 列全大写、satnogs_tle→satnogs_omm；测试 1477 |
 | 2026-12-17 | 修复 CelesTrak 的 `ERROR/REPLACE` 卡死 | 替换成功后 `RefreshState` 写成 `replaced:true`，但缓存未过期时 warmup 不再取数，标记永远不刷新；现在记录 `replaced_until`（主源冷却期），窗口结束后缓存新鲜即回 `FRESH`；旧数据文件用当前冷却状态兼容判断；测试 1477 |
 | 2026-12-17 | 接入腾讯云标准 CDN（境外/亚太）`satellite.cdn.authskin.xyz` | 域名已存在（Area=overseas，源站 154.64.249.233）；把默认 30 天缓存改为遵循源站 Cache-Control，并对 health/status/consent/admin/cap 显式不缓存；应用新增 Zone D / Tencent CDN 与 `x-cache-lookup`；实测 MISS→HIT、no-store 路径恒 MISS；测试 1477 |
-| 2026-12-17 | 发布 `5.2.2_Alpha_01ca`（Alpha 开放测试）；修复验证未通过时加载遮罩仍继续进入页面 | 公告要求同意（refusable；无“稍后”/Esc 绕过，拒绝即遮蔽）；验证失败停止进度并显示重试，重试通过后才移除遮罩；移除遮罩与 /verify 的“跳过验证”入口；名片、版本、文档同步；测试 1488 |
+| 2026-12-17 | 发布 `5.2.3_ca`（Alpha 开放测试）；修复验证未通过时加载遮罩仍继续进入页面 | 公告要求同意（refusable；无“稍后”/Esc 绕过，拒绝即遮蔽）；验证失败停止进度并显示重试，重试通过后才移除遮罩；移除遮罩与 /verify 的“跳过验证”入口；名片、版本、文档同步；测试 1488 |
 | 2026-12-18 | 修复 `.cdn` 域名 `/docs` 渲染失败；新增节点延迟切换提示 | nginx `valid_referers` 补 `satellite.cdn.authskin.xyz`（否则 Swagger 静态资源带 Referer 404）；面板 Lua 只在 OPTIONS 写 CORS，避免与 PHP 应用重复 ACAO 导致跨域探测失败；`assets/nodes.js` 探测各 CDN `/v1/soi/omm`、右上角提示切换（可取消）或最佳节点（7s 自动关闭），切换保留路径与查询串；测试 1497 |
 | 2026-12-18 | 页脚增加 IPv6 / 后量子加密 / 多域名负载与延迟均衡声明及萌ICP备20260750号 | 首页（`partials/page-home.php` + 静态 `index.html`）与 `/docs` 页脚；IPv6 为绿色描边徽章并跳转 `test-ipv6.com`；后量子加密徽章跳转 NIST PQC 项目页；三语文案加入 `conf/i18n-home.php`；链接均 `target=_blank` + `rel=noopener noreferrer`；注意 `.metro a` 优先级高于单类，徽章颜色用 `.site-footer .footer__chip--*` 覆盖；测试 1514 |
 | 2026-12-18 | 节点延迟提示入场/出场动画；页脚 SSL/TLS 声明；今日统计与节点转发表格 + 状态页节点章节 | 入场右侧滑入 280ms、出场主色/最佳色从左向右扫过 320ms（尊重 reduced-motion）；页脚 Let's Encrypt / TrustAsia 加框外链；`CdnStats` 接入 EdgeOne/腾讯云 CDN API（`conf/cdn.php` 0600，AnyCDN 暂未配置显示 —）、nginx `satapi-traffic.log`、cron 5min；主页实时框下方新增今日访问/缓存/PoW/出入站流量与四节点转发表，状态页新增 Nodes 表与浏览器延迟；测试 1542 |

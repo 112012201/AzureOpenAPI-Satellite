@@ -38,7 +38,7 @@ final class Config
                 'name'        => 'AzureOpenAPI for Satellite',
                 'aka'         => 'HAM Service Network (Satellite)',
                 'slug'        => 'azureopenapi-for-satellite',
-                'version'     => '5.2.2_Alpha_01ca',
+                'version'     => '5.2.3_ca',
                 'api_version' => 'v1',
                 'description' => 'A read-only satellite API: a merged OMM/TLE/CSV orbit feed from CelesTrak, AMSAT and SatNOGS, the satellite and transmitter catalogues, AMSAT status passthrough, and the service\'s own health.',
                 // The official site of the operator, not the API hostname. It is where
@@ -171,6 +171,10 @@ final class Config
                     'primary' => array(
                         'host'          => 'sat-edge.hamservice.net',
                         'url'           => 'https://sat-edge.hamservice.net',
+                        // 302 target the sat-* entry redirects to; the browser probe
+                        // and switch go here directly so the redirect hop (and its
+                        // non-CORS response) is not part of the measured route.
+                        'target'        => 'https://satellite.api.authskin.xyz',
                         'aliases'       => array('satellite.api.authskin.xyz'),
                         'cdn'           => 'edgeone',
                         'cdn_header'    => 'eo-cache-status',
@@ -193,6 +197,7 @@ final class Config
                     'scdn' => array(
                         'host'          => 'sat-anycdn.hamservice.net',
                         'url'           => 'https://sat-anycdn.hamservice.net',
+                        'target'        => 'https://satellite.db.authskin.xyz',
                         'aliases'       => array('satellite.db.authskin.xyz'),
                         'cdn'           => 'scdn',
                         'cdn_header'    => 'x-cache-status',
@@ -214,6 +219,7 @@ final class Config
                     'tencent' => array(
                         'host'          => 'sat-tcdn.hamservice.net',
                         'url'           => 'https://sat-tcdn.hamservice.net',
+                        'target'        => 'https://satellite.cdn.authskin.xyz',
                         'aliases'       => array('satellite.cdn.authskin.xyz'),
                         'cdn'           => 'tencent',
                         'cdn_header'    => 'x-cache-lookup',
@@ -234,6 +240,7 @@ final class Config
                     'origin' => array(
                         'host'          => 'sat-source.hamservice.net',
                         'url'           => 'https://sat-source.hamservice.net',
+                        'target'        => 'https://satellite.authskin.xyz',
                         'aliases'       => array('satellite.authskin.xyz', 'sat.hamservice.net'),
                         'cdn'           => 'none',
                         'cdn_header'    => '',
@@ -381,7 +388,7 @@ final class Config
             ),
 
             'http' => array(
-                'user_agent'  => 'AzureOpenAPI-for-Satellite/5.2.2_Alpha_01ca (+https://sat.hamservice.net)',
+                'user_agent'  => 'AzureOpenAPI-for-Satellite/5.2.3_ca (+https://sat.hamservice.net)',
                 'verify_tls'  => true,
                 'ca_bundle'   => '',
                 'retries'     => 2,
@@ -766,11 +773,11 @@ final class Config
                     'attribution' => 'CelesTrak (Dr. T.S. Kelso)',
                 ),
                 'amsat' => array(
-                    'label'   => 'AMSAT Daily TLE',
-                    'url'     => 'https://www.amsat.org/tle/dailytle.txt',
+                    'label'   => 'AMSAT General Perturbations (OMM)',
+                    'url'     => 'https://orbdata.amsat.org/gpdata/AMSAT-GeneralPerturbations.xml',
                     'ttl'     => 43200,
-                    'parser'  => 'tle-text',
-                    'accept'  => 'text/plain',
+                    'parser'  => 'omm-xml',
+                    'accept'  => 'application/xml',
                     'attribution' => 'AMSAT',
                 ),
                 'satnogs' => array(
