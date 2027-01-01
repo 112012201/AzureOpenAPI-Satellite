@@ -38,6 +38,8 @@
 
 本次 nginx 配置为生产运行时配置，不在 Git 仓库；修改前备份在 `/tmp/satapi-vhost-before-302.conf`。
 
+`lib/Config.php` 的 `endpoints.registry.*.target` 必须与上面的 302 目标保持一致：浏览器端节点探测与切换直接使用该 target，不再经过 302 跳转。修改 nginx 跳转时同步更新该配置。
+
 ## 4. 后续 CDN 直连（可选，暂时延后）
 
 如后续恢复 CDN 节点直连，再分别把 `sat-edge`、`sat-tcdn`、`sat-anycdn` 加入 EdgeOne、腾讯云 CDN、AnyCDN 的加速域名并绑定证书，将回源 Host 与 SNI 设为 `sat.hamservice.net`，然后从 map 中移除对应主机。统一 Host 后，节点识别会退化为 origin，`meta.endpoint` 与缓存头提示需要另行处理。

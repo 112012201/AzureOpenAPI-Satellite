@@ -402,7 +402,17 @@ final class Repository
             return array();
         }
 
-        return self::parse($sourceId, $source, $body);
+        $records = self::parse($sourceId, $source, $body);
+        // SpaceTrack fallback always answers in 3LE text, whatever format the
+        // primary upstream uses. If the configured parser yielded nothing and
+        // the body still carries TLE lines (e.g. the AMSAT source moved to
+        // OMM/XML), parse those rather than losing the fallback entirely.
+        if (empty($records) && isset($source['parser']) && $source['parser'] !== 'tle-text'
+            && preg_match('/^\s*1 \d{5}/m', (string) $body)) {
+            $records = self::parse($sourceId, $source, $body, 'tle-text');
+        }
+
+        return $records;
     }
 
     /**

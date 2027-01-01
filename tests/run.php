@@ -852,10 +852,10 @@ $semverPattern = '/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)'
     . '(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?'
     . '(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/';
 $serviceVersion = (string) Config::get('service.version');
-$alphaPattern = '/^[0-9]+\.[0-9]+\.[0-9]+_Alpha_[0-9A-Za-z]+$/';
+$alphaPattern = '/^[0-9]+\.[0-9]+\.[0-9]+(?:_Alpha_[0-9A-Za-z]+|_ca)$/';
 T::truthy(
     (bool) preg_match($semverPattern, $serviceVersion) || (bool) preg_match($alphaPattern, $serviceVersion),
-    'service version is SemVer 2.0.0 or the Alpha channel (' . $serviceVersion . ')'
+    'service version is SemVer 2.0.0 or a release channel (' . $serviceVersion . ')'
 );
 // Config::sources() must return ONLY data sources. The `sources` configuration block
 // also carries provider credentials (sources.spacetrack.identity/password); when the
@@ -894,6 +894,15 @@ T::truthy(
     'weather TTL leaves room to absorb a CelesTrak 2-hour block without serving stale data'
 );
 T::same(43200, Config::get('sources.amsat.ttl'), 'AMSAT cache TTL preserved (12h)');
+T::same('https://orbdata.amsat.org/gpdata/AMSAT-GeneralPerturbations.xml', Config::get('sources.amsat.url'), 'AMSAT OIF upstream is the General Perturbations OMM/XML feed');
+T::same('omm-xml', Config::get('sources.amsat.parser'), 'the AMSAT OMM/XML feed uses the XML parser');
+$fbSat = '00005';
+$fbLine1 = str_pad(substr('1 ' . $fbSat . 'U 58002B   26001.00000000  .00000000  00000-0  00000-0 0  999', 0, 68), 68);
+$fbLine1 .= Omm::checksum($fbLine1);
+$fbLine2 = str_pad(substr('2 ' . $fbSat . '  34.2682 200.0000 1840000  90.0000 100.0000 10.80000000 12345', 0, 68), 68);
+$fbLine2 .= Omm::checksum($fbLine2);
+$fbTle = "FAKE-SAT\n" . $fbLine1 . "\n" . $fbLine2 . "\n";
+T::truthy(count(Repository::parseBody($fbTle, 'amsat')) > 0, 'an OMM/XML source still parses SpaceTrack 3LE text in the fallback');
 T::same(21600, Config::get('sources.satnogs_transmitters.ttl'), 'SatNOGS catalogue TTL preserved (6h)');
 T::same('07530', Config::get('norad_fallback.AO-7'), 'AO-7 NORAD id correct');
 T::same('43017', Config::get('norad_fallback.AO-91'), 'AO-91 NORAD id corrected (was 43770)');
@@ -933,7 +942,7 @@ T::same(90, Config::get('metrics.mysql.retention_days'), 'MySQL retention expres
 T::same('AzureOpenAPI for Satellite', Config::get('service.name'), 'service name is the agreed public name');
 T::same('HAM Service Network (Satellite)', Config::get('service.aka'), 'service a.k.a. is the agreed alias');
 T::same('azureopenapi-for-satellite', Config::get('service.slug'), 'service slug is the agreed slug');
-T::same('5.2.2_Alpha_01ca', Config::get('service.version'), 'service version matches the release');
+T::same('5.2.3_ca', Config::get('service.version'), 'service version matches the release');
 T::group('Alpha open test');
 $alphaZh = (string) @file_get_contents(Config::path('content/announcements/2026-12-17-alpha-5-2-2.zh.md'));
 $alphaEn = (string) @file_get_contents(Config::path('content/announcements/2026-12-17-alpha-5-2-2.en.md'));
@@ -962,6 +971,14 @@ T::truthy(strpos($hamZh, '302') !== false && strpos($hamEn, '302') !== false,
     'the revised domain notice explains the temporary 302 node entry');
 T::truthy(strpos($hamZh, '154.64.249.233') !== false && strpos($hamEn, '154.64.249.233') !== false,
     'the revised domain notice names the origin A-record address');
+$v523Zh = (string) @file_get_contents(Config::path('content/announcements/2027-01-01-release-5-2-3-ca.zh.md'));
+$v523En = (string) @file_get_contents(Config::path('content/announcements/2027-01-01-release-5-2-3-ca.en.md'));
+T::truthy(strpos($v523Zh, 'id: release-5-2-3-ca-2027-01') !== false && strpos($v523En, 'id: release-5-2-3-ca-2027-01') !== false,
+    'the 5.2.3_ca release notice shares one acknowledgement id');
+T::truthy(strpos($v523Zh, '5.2.3_ca') !== false && strpos($v523En, '5.2.3_ca') !== false,
+    'the release notice names the 5.2.3_ca version');
+T::truthy(strpos($v523Zh, 'orbdata.amsat.org') !== false && strpos($v523En, 'orbdata.amsat.org') !== false,
+    'the release notice names the new AMSAT OMM/XML source');
 $shellForNotice = (string) @file_get_contents(Config::path('partials/shell.php'));
 T::truthy(strpos($shellForNotice, "if (!\$bootAnm['refusable'])") !== false, 'refusable notices hide the Later escape');
 T::truthy(strpos($shellForNotice, 'data-boot-skip') === false, 'the loading overlay has no skip-verification button');
@@ -1119,7 +1136,7 @@ T::truthy(strpos($dialogPagerJs, 'function isHeading') !== false && strpos($dial
 T::group('Node switch tip');
 $nodesJs = (string) @file_get_contents(Config::path('assets/nodes.js'));
 T::truthy($nodesJs !== '', 'the node latency tip script exists');
-T::truthy(strpos($nodesJs, '/v1/soi/omm?latency=') !== false, 'the probe is GET /v1/soi/omm with a cache-buster');
+T::truthy(strpos($nodesJs, '/v1/health?latency=') !== false, 'the probe is GET /v1/health with a cache-buster');
 T::truthy(strpos($nodesJs, '7000') !== false, 'the best-node card closes after 7 seconds');
 T::truthy(strpos($nodesJs, 'satapi-node-tip-cancelled') !== false, 'a cancelled suggestion stays dismissed for the session');
 T::truthy(strpos($nodesJs, 'node.faster.title') !== false && strpos($nodesJs, 'node.best.title') !== false,
@@ -1130,13 +1147,23 @@ T::truthy(strpos($shellNodes, "'nodes'") !== false && strpos($shellNodes, 'nodes
 T::truthy(strpos($nodesJs, "n.cdn !== 'none'") !== false, 'the direct origin is not offered as a CDN switch target');
 T::truthy(strpos($nodesJs, "n.cdn !== 'none'") !== false && strpos($shellNodes, 'CdnStats::bootNodes()') !== false,
     'the shell publishes all four nodes and nodes.js restricts switching to CDNs');
+T::truthy(strpos($nodesJs, 'node.target || node.url') !== false, 'the probe prefers the node target over its 302 entry');
+T::truthy(strpos($nodesJs, 'target.target || target.url') !== false, 'switching goes straight to the effective node target');
+T::truthy(strpos($nodesJs, 'SWITCH_MIN_RATIO') !== false && strpos($nodesJs, 'SWITCH_MIN_MS') !== false,
+    'the switch tip only fires on a meaningful latency gain');
+T::same('https://satellite.api.authskin.xyz', Config::get('endpoints.registry.primary.target'), 'EdgeOne node publishes its 302 target');
+T::same('https://satellite.db.authskin.xyz', Config::get('endpoints.registry.scdn.target'), 'AnyCDN node publishes its 302 target');
+T::same('https://satellite.cdn.authskin.xyz', Config::get('endpoints.registry.tencent.target'), 'Tencent CDN node publishes its 302 target');
+T::same('https://satellite.authskin.xyz', Config::get('endpoints.registry.origin.target'), 'origin node publishes its 302 target');
+T::truthy(strpos((string) @file_get_contents(Config::path('lib/Support/CdnStats.php')), "'target' =>") !== false,
+    'bootNodes publishes the node target for the browser');
 $cssNodes = (string) @file_get_contents(Config::path('assets/app.css'));
 T::truthy(strpos($cssNodes, '.node-tip') !== false, 'the node tip has its own top-right styles');
 $i18nNodes = (string) @file_get_contents(Config::path('conf/i18n.php'));
 T::truthy(substr_count($i18nNodes, "'node.best.title'") === 3, 'node tip copy exists in all three locales');
 T::same('v1', Config::get('service.api_version'), 'api_version stays v1 (service version is separate)');
 T::truthy(
-    strpos((string) Config::get('http.user_agent'), '5.2.2_Alpha_01ca') !== false,
+    strpos((string) Config::get('http.user_agent'), '5.2.3_ca') !== false,
     'upstream User-Agent carries the release version'
 );
 T::truthy(
@@ -1316,7 +1343,7 @@ foreach ($summaries as $case => $summary) {
 if (method_exists('SatApi\\Api\\Endpoints\\Base', 'dataOnlyEnvelope')) {
     $dummyMeta = array(
         'service'   => 'AzureOpenAPI for Satellite',
-        'version'   => '5.2.2_Alpha_01ca',
+        'version'   => '5.2.3_ca',
         'generated' => gmdate('Y-m-d\TH:i:s\Z'),
         'count'     => 2,
         'total'     => 2,
@@ -2451,7 +2478,7 @@ T::same('azureopenapi-for-satellite', (string) Config::get('service.slug'), 'ser
 // A release, not a pre-release: the part before any build metadata must carry no
 // `-suffix`, because under SemVer `3.3.0-anything` sorts BELOW `3.3.0`. The old
 // `3.2.12-RA` line asserted exactly the opposite rule and had to be replaced.
-T::truthy((bool) preg_match('/^5\.\d+\.\d+(?:_Alpha_[0-9A-Za-z]+|\+[0-9A-Za-z.-]+)?$/', (string) Config::get('service.version')), 'version is a 5.x release or the Alpha channel, not a SemVer pre-release');
+T::truthy((bool) preg_match('/^5\.\d+\.\d+(?:_Alpha_[0-9A-Za-z]+|_ca|\+[0-9A-Za-z.-]+)?$/', (string) Config::get('service.version')), 'version is a 5.x release or a release channel, not a SemVer pre-release');
 T::truthy(strpos((string) Config::get('http.user_agent'), 'AzureOpenAPI-for-Satellite') !== false, 'the outbound User-Agent carries the new identity');
 
 // --- paired contracts: every cookie the code sets is documented and vice versa

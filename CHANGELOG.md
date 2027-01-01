@@ -8,6 +8,27 @@ The suffix after `+` is build metadata (`3.4.0+ra` is release `3.4.0`); anything
 after `-` would be a pre-release. `_Alpha_<build>` marks the separate Alpha open-test
 channel and is not compared as a SemVer release.
 
+## [5.2.3_ca] — 2027-01-01
+
+### Changed
+
+- AMSAT orbit source switched from the Daily TLE file to the AMSAT General
+  Perturbations OMM/XML feed
+  (`https://orbdata.amsat.org/gpdata/AMSAT-GeneralPerturbations.xml`), still with a
+  12h TTL and SpaceTrack 3LE fallback.
+- Node latency routing on `sat.hamservice.net` now probes and switches to the
+  effective node targets (`endpoints.registry.*.target`), bypassing the `sat-*` 302
+  redirect (its non-CORS response made every node probe fail from the primary
+  host), uses the light `/v1/health` endpoint, and only suggests a switch when the
+  gain is at least 15% and 30 ms.
+- `Repository::parseBody` keeps SpaceTrack's 3LE fallback parseable for a source
+  whose primary parser is OMM/XML.
+
+### Fixed
+
+- Node switch tip no longer always reports the primary host as fastest on
+  `sat.hamservice.net`.
+
 ## [Unreleased] — 2026-12-25
 
 ### Added

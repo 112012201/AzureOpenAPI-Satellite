@@ -13,7 +13,7 @@ cached at the edge.
 
 | | |
 |---|---|
-| **Version** | `5.2.2_Alpha_01ca` (Alpha open test channel — not a SemVer tag; see Versioning) |
+| **Version** | `5.2.3_ca` (current release channel — not a SemVer tag; see Versioning) |
 | **API version** | `v1` |
 | **Live** | <https://sat.hamservice.net> (primary) |
 | **Docs** | <https://sat.hamservice.net/docs> · [OpenAPI 3.1](openapi.yaml) |
@@ -173,10 +173,10 @@ code itself is read per request).
 [Semantic Versioning 2.0.0](https://semver.org/). Stable releases are `MAJOR.MINOR.PATCH`
 (or carry `+build` metadata) and are tagged `vX.Y.Z`.
 
-The current version is **`5.2.2_Alpha_01ca`**: the `_Alpha_<build>` suffix marks an
-**Alpha open test** channel, not a SemVer pre-release. It is deliberately kept out of
-SemVer comparison, is expected to change without notice, may contain breaking or
-incomplete behaviour, and must not be treated as a production release; users are asked
+The current version is **`5.2.3_ca`**: the `_ca` suffix marks the current release
+channel, not a SemVer pre-release. It is deliberately kept out of SemVer comparison and
+is expected to change without notice. The earlier `_Alpha_<build>` suffix used the same
+scheme for the Alpha open test channel; users entering the Alpha site are still asked
 to read and agree to the risk notice before entering the site.
 
 Earlier stable releases used `MAJOR.MINOR.PATCH` tags and optional `+ra` build metadata
