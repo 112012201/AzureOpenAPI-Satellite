@@ -807,6 +807,8 @@ foreach ($shells as $shellPath => $expectedId) {
     T::same($expectedId, \SatApi\Api\Router::phpShell($shellPath), 'phpShell maps ' . $shellPath);
 }
 T::same(null, \SatApi\Api\Router::phpShell('/router.php'), 'router.php is deliberately not a public shell');
+T::truthy(strpos((string) @file_get_contents(Config::path('status.php')), "SATAPI_LEGACY_ROUTE', 'status'") !== false, 'the legacy status.php shim dispatches to the status route');
+T::truthy(strpos((string) @file_get_contents(Config::path('health.php')), "SATAPI_LEGACY_ROUTE', 'health'") !== false, 'the legacy health.php shim dispatches to the health route');
 
 foreach ($shells as $shellPath => $routeId) {
     $entry = isset($legacy[$routeId]) ? $legacy[$routeId] : null;
