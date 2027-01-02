@@ -2072,6 +2072,10 @@ foreach (array('card-zh.html', 'card-en.html', 'card-zh-1200x675.png', 'card-en-
 $cardZh = (string) @file_get_contents(Config::path('assets/brand/cards/card-zh.html'));
 T::truthy(strpos($cardZh, 'data:font/woff2;base64,') !== false, 'the card embeds its own typeface');
 T::truthy(strpos($cardZh, 'card--still') !== false, 'the card can be frozen for its still');
+$cardEn = (string) @file_get_contents(Config::path('assets/brand/cards/card-en.html'));
+T::truthy(strpos($cardZh, 'sat.hamservice.net') !== false && strpos($cardZh, 'GPL-3.0') !== false, 'the zh card shows the current host and license');
+T::truthy(strpos($cardEn, 'sat.hamservice.net') !== false && strpos($cardEn, 'GPL-3.0') !== false, 'the en card shows the current host and license');
+T::truthy(strpos($cardZh, 'Alpha 开放测试') === false, 'the zh card no longer says Alpha open test');
 
 // --- the status board is a page of this site, and it is live ------------------
 // It used to be a self-contained document with its own palette and rounded cards,

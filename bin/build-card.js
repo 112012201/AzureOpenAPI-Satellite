@@ -44,10 +44,10 @@ const CARDS = {
     lang: 'zh-Hans',
     title: 'HAM Service Network (Satellite) · 名片',
     name: 'HAM Service Network (Satellite)',
-    tagline: ['把 CelesTrak、AMSAT 与 SatNOGS 三源合并去重，', '按 OMM、TLE 或 CSV 输出轨道数据，', '卫星、发射机与运行状态一并提供。'],
-    url: 'satellite.api.authskin.xyz',
+    tagline: ['把 CelesTrak、AMSAT 与 SatNOGS 三源合并去重，', '按 OMM、TLE 或 CSV 输出轨道数据，', '浏览器测速直连最优节点，无需 302。'],
+    url: 'sat.hamservice.net',
     version: 'v' + serviceVersion,
-    note: '卫星轨道与元数据接口 · Alpha 开放测试',
+    note: '开源卫星轨道与元数据接口 · GPL-3.0',
     /* What one can actually call, which is the question a card handed to another
      * engineer should answer without a follow-up message. Paths are verified
      * against the router; the note says what the path returns. */
@@ -65,10 +65,10 @@ const CARDS = {
     lang: 'en',
     title: 'HAM Service Network (Satellite) · card',
     name: 'HAM Service Network (Satellite)',
-    tagline: ['One orbit feed from CelesTrak, AMSAT and SatNOGS,', 'de-duplicated and served as OMM, TLE or CSV;', 'satellites, transmitters and health alongside.'],
-    url: 'satellite.api.authskin.xyz',
+    tagline: ['One orbit feed from CelesTrak, AMSAT and SatNOGS,', 'de-duplicated and served as OMM, TLE or CSV;', 'browser-measured node routing, no redirects.'],
+    url: 'sat.hamservice.net',
     version: 'v' + serviceVersion,
-    note: 'Satellite orbit and metadata API · Alpha open test',
+    note: 'Open-source satellite orbit and metadata API · GPL-3.0',
     spec: [
       ['Orbit feed', '/v1/soi', 'OMM / TLE / CSV'],
       ['Satellites', '/v1/satellites', 'catalogue'],
