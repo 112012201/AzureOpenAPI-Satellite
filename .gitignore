@@ -27,10 +27,13 @@ conf/media.php
 
 # IndexNow key + its published verification file (generated per deployment).
 # The file is named after the key, so there is no stable name to track: every
-# root-level .txt except robots.txt is generated.
+# root-level .txt except robots.txt is generated; the Swagger UI license
+# notices are tracked exceptions.
 conf/indexnow.php
 /*.txt
 !/robots.txt
+!/swagger-ui-bundle.js.LICENSE.txt
+!/swagger-ui-standalone-preset.js.LICENSE.txt
 
 # Bing Webmaster API credential (a real secret, mode 0600 on the server)
 conf/bing.php
