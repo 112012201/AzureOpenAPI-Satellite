@@ -73,7 +73,7 @@ final class Consent extends Base
         \SatApi\Support\CdnStats::recordPow();
 
         $headers = array('Cache-Control' => 'no-store');
-        $cookie = Pow::sessionCookie($result['session']);
+        $cookie = Pow::sessionCookie($result['session'], (string) $request->header('host', ''));
         if ($cookie !== '') {
             $headers['Set-Cookie'] = $cookie;
         }

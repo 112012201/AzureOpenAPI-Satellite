@@ -50,9 +50,8 @@ final class CdnStats
                 'id'   => (string) $id,
                 'name' => isset($names[$id]) ? $names[$id] : (string) $id,
                 'host'   => $host,
-                'url'    => rtrim($url, '/'),
-                'target' => rtrim(trim((string) (isset($entry['target']) ? $entry['target'] : '')), '/'),
-                'cdn'    => strtolower(trim((string) (isset($entry['cdn']) ? $entry['cdn'] : ''))),
+                'url'  => rtrim($url, '/'),
+                'cdn'  => strtolower(trim((string) (isset($entry['cdn']) ? $entry['cdn'] : ''))),
             );
         }
 

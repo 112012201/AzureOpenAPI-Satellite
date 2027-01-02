@@ -39,7 +39,7 @@
         <circle class="logo__sat" cx="50" cy="16" r="6.8"></circle>
       </svg>
       <span class="brand__text">
-        <span class="brand__name">AzureOpenAPI for Satellite</span>
+        <span class="brand__name">HAM Service Network (Satellite)</span>
         <?php if (!empty($homeAkaEsc)): ?><span class="brand__aka">a.k.a. <?php echo $homeAkaEsc; ?></span><?php endif; ?>
       </span>
     </a>
@@ -912,7 +912,7 @@ echo $iss['object_name'], ' ', $iss['norad_cat_id'], PHP_EOL;</code></pre>
   <div class="wrap">
     <div class="footer__grid">
       <div>
-        <p class="footer__title">AzureOpenAPI for Satellite</p>
+        <p class="footer__title">HAM Service Network (Satellite)</p>
         <?php if (!empty($homeAkaEsc)): ?><p class="footer__aka">a.k.a. <?php echo $homeAkaEsc; ?></p><?php endif; ?>
         <p class="muted mb-0">
           <?php echo $homeBlock('home.footer.intro'); ?>

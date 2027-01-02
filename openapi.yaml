@@ -1,11 +1,9 @@
 openapi: 3.1.0
 info:
-  title: AzureOpenAPI for Satellite, a.k.a. HAM Service Network (Satellite)
+  title: HAM Service Network (Satellite)
   version: 5.2.3_ca
   summary: Satellite orbit and metadata API.
-  x-aka: HAM Service Network (Satellite)
   description: |
-    AzureOpenAPI for Satellite is also known as HAM Service Network (Satellite).
 
     A read-only satellite API in four families, over CelesTrak, AMSAT and SatNOGS:
     a merged orbit feed (OMM by default, also TLE and CSV), the satellite and
@@ -1106,7 +1104,7 @@ paths:
                   summary: Nothing provided yet
                   value:
                     meta:
-                      service: AzureOpenAPI for Satellite
+                      service: HAM Service Network (Satellite)
                       version: 5.2.3_ca
                       api_version: v1
                       generated: '2026-10-28T12:00:00Z'
@@ -2063,7 +2061,7 @@ components:
         service:
           type: string
           description: Service name.
-          example: AzureOpenAPI for Satellite
+          example: HAM Service Network (Satellite)
         version:
           type: string
           description: Service version.
@@ -3105,7 +3103,7 @@ components:
       properties:
         name:
           type: string
-          example: AzureOpenAPI for Satellite
+          example: HAM Service Network (Satellite)
         version:
           type: string
           example: 5.2.3_ca
@@ -3734,7 +3732,7 @@ components:
         service:
           type: string
           description: Service name and version.
-          example: AzureOpenAPI for Satellite v5.2.3_ca
+          example: HAM Service Network (Satellite) v5.2.3_ca
         version:
           type: string
           example: 5.2.3_ca
@@ -3823,7 +3821,7 @@ components:
     MergedTleText:
       summary: Merged TLE text (three lines per satellite, `#` header)
       value: |
-        # AzureOpenAPI for Satellite v5.2.3_ca
+        # HAM Service Network (Satellite) v5.2.3_ca
         # Generated: 2026-09-20T05:57:44Z
         # Satellites: 3
         # Cache TTL: 10800s
@@ -3845,7 +3843,7 @@ components:
     SingleSourceTleText:
       summary: CelesTrak Amateur TLE text
       value: |
-        # AzureOpenAPI for Satellite v5.2.3_ca - source: CelesTrak Amateur
+        # HAM Service Network (Satellite) v5.2.3_ca - source: CelesTrak Amateur
         # Generated: 2026-09-20T05:57:46Z
         # Satellites: 3
         # Cache: HIT (ttl 10800s)
@@ -3864,7 +3862,7 @@ components:
       summary: Merged TLE envelope (source in each record, `meta.sources` per upstream)
       value:
         meta:
-          service: AzureOpenAPI for Satellite
+          service: HAM Service Network (Satellite)
           version: 5.2.3_ca
           api_version: v1
           generated: '2026-09-20T05:57:45Z'
@@ -3915,7 +3913,7 @@ components:
       summary: First page of SatNOGS satellites
       value:
         meta:
-          service: AzureOpenAPI for Satellite
+          service: HAM Service Network (Satellite)
           version: 5.2.3_ca
           api_version: v1
           generated: '2026-09-20T05:57:47Z'
@@ -3971,7 +3969,7 @@ components:
       summary: First page of SatNOGS transmitters
       value:
         meta:
-          service: AzureOpenAPI for Satellite
+          service: HAM Service Network (Satellite)
           version: 5.2.3_ca
           api_version: v1
           generated: '2026-09-20T05:57:48Z'
@@ -4033,7 +4031,7 @@ components:
       summary: AMSAT live status page
       value:
         meta:
-          service: AzureOpenAPI for Satellite
+          service: HAM Service Network (Satellite)
           version: 5.2.3_ca
           api_version: v1
           generated: '2026-09-20T05:57:49Z'
@@ -4075,7 +4073,7 @@ components:
       summary: Service metadata document
       value:
         meta:
-          service: AzureOpenAPI for Satellite
+          service: HAM Service Network (Satellite)
           version: 5.2.3_ca
           api_version: v1
           generated: '2026-09-20T05:57:52Z'
@@ -4084,7 +4082,7 @@ components:
           count: 7
         data:
           service:
-            name: AzureOpenAPI for Satellite
+            name: HAM Service Network (Satellite)
             version: 5.2.3_ca
             api_version: v1
             description: A read-only satellite API — a merged OMM/TLE/CSV orbit feed from CelesTrak, AMSAT and SatNOGS, the satellite and transmitter catalogues, AMSAT status passthrough, and the service's own health.
@@ -4200,7 +4198,7 @@ components:
         overall: ok
         timestamp: 2026-09-20 05:57:50 UTC
         generated: '2026-09-20T05:57:50Z'
-        service: AzureOpenAPI for Satellite v5.2.3_ca
+        service: HAM Service Network (Satellite) v5.2.3_ca
         version: 5.2.3_ca
         api_version: v1
         uptime_seconds: 864213
@@ -4292,7 +4290,7 @@ components:
         overall: degraded
         timestamp: 2026-09-20 05:57:50 UTC
         generated: '2026-09-20T05:57:50Z'
-        service: AzureOpenAPI for Satellite v5.2.3_ca
+        service: HAM Service Network (Satellite) v5.2.3_ca
         version: 5.2.3_ca
         api_version: v1
         uptime_seconds: 0
@@ -4394,9 +4392,9 @@ components:
       value: |
         <!doctype html>
         <html lang="en">
-          <head><meta charset="utf-8"><title>AzureOpenAPI for Satellite - status</title></head>
+          <head><meta charset="utf-8"><title>HAM Service Network (Satellite) - status</title></head>
           <body>
-            <h1>AzureOpenAPI for Satellite 5.2.3_ca</h1>
+            <h1>HAM Service Network (Satellite) 5.2.3_ca</h1>
             <p>status: <strong>ok</strong> | overall: ok | uptime: 10d 0h 3m</p>
             <table>
               <tr><th>cache</th><th>age</th><th>ttl</th><th>fresh</th></tr>
@@ -4409,7 +4407,7 @@ components:
       summary: Maintenance state of every endpoint
       value:
         meta:
-          service: AzureOpenAPI for Satellite
+          service: HAM Service Network (Satellite)
           version: 5.2.3_ca
           api_version: v1
           generated: '2026-09-20T05:57:53Z'
@@ -4477,7 +4475,7 @@ components:
       summary: Applied maintenance state
       value:
         meta:
-          service: AzureOpenAPI for Satellite
+          service: HAM Service Network (Satellite)
           version: 5.2.3_ca
           api_version: v1
           generated: '2026-09-20T05:57:53Z'

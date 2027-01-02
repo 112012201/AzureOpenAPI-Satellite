@@ -46,7 +46,7 @@ final class StatusPage
     public static function render(array $health, $request = null)
     {
         $version = htmlspecialchars((string) Config::get('service.version', ''), ENT_QUOTES, 'UTF-8');
-        $service = htmlspecialchars((string) Config::get('service.name', 'AzureOpenAPI for Satellite'), ENT_QUOTES, 'UTF-8');
+        $service = htmlspecialchars((string) Config::get('service.name', 'HAM Service Network (Satellite)'), ENT_QUOTES, 'UTF-8');
         $overall = (string) $health['overall'];
         $verdict = $overall === 'ok' ? 'operational' : ($overall === 'degraded' ? 'degraded' : 'outage');
         $clarity = $overall === 'ok' ? 'ok' : ($overall === 'degraded' ? 'warn' : 'bad');

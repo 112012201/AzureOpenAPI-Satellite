@@ -181,7 +181,7 @@ def main(argv):
         indent=2,
     )
     header = (
-        "# AzureOpenAPI for Satellite — OpenAPI 3.1 contract.\n"
+        "# HAM Service Network (Satellite) — OpenAPI 3.1 contract.\n"
         "#\n"
         "# Re-orchestrated once by bin/rewrite-openapi.py: paths are grouped by tag,\n"
         "# every route states the failures it can actually produce, and the parameter\n"

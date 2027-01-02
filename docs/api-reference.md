@@ -1,6 +1,6 @@
-# AzureOpenAPI for Satellite — API 参考
+# HAM Service Network (Satellite) — API 参考
 
-> **服务名**：`AzureOpenAPI for Satellite` · **版本**：`5.2.3_ca` · **API 版本**：`v1`
+> **服务名**：`HAM Service Network (Satellite)` · **版本**：`5.2.3_ca` · **API 版本**：`v1`
 > （`lib/Config.php:38,40`；`service.name` 的取值就是这四个词，不是本文的文体主张）
 >
 > **Base URL**：`https://satellite.api.authskin.xyz` · 别名 `https://satellite.authskin.xyz`
@@ -269,7 +269,7 @@ sunset: <仅当配置了 legacy.sunset>
 **实测**（`?per_page=2`）响应体：
 
 ```json
-{"meta":{"service":"AzureOpenAPI for Satellite","version":"5.2.3_ca","api_version":"v1",
+{"meta":{"service":"HAM Service Network (Satellite)","version":"5.2.3_ca","api_version":"v1",
  "generated":"2026-10-11T14:29:30Z","request_id":"req_fcfaf392ab6225ea","elapsed_ms":122,
  "consent":{…},"count":2,"total":2832,
  "source":{"id":"satnogs_satellites","label":"SatNOGS Satellites",
@@ -314,7 +314,7 @@ sunset: <仅当配置了 legacy.sunset>
 **实测**（`?limit=2`，`Content-Type: text/plain; charset=utf-8`）——正文就是**注释头 + 记录**：
 
 ```
-# AzureOpenAPI for Satellite v5.2.3_ca
+# HAM Service Network (Satellite) v5.2.3_ca
 # Generated: 2026-10-11T10:01:01Z
 # Satellites: 1557
 # Cache TTL: 10800s
@@ -397,7 +397,7 @@ UNNE-1B = 98205                                # 只写名字（必须唯一命�
 **实测**（`/v1/tle/weather?limit=1`）注释头与合并版不同：
 
 ```
-# AzureOpenAPI for Satellite v5.2.3_ca - source: CelesTrak Weather
+# HAM Service Network (Satellite) v5.2.3_ca - source: CelesTrak Weather
 # Generated: 2026-10-11T10:00:30Z
 # Satellites: 72
 # Cache: HIT (ttl 21600s)
@@ -428,7 +428,7 @@ TTL `3600`——**实测**该端点当时是 `x-cache-status: STALE`，`cache-co
 
 无参数。`Cache-Control: public, max-age=300, s-maxage=600` + `ETag`。
 
-**实测** `meta.service = "AzureOpenAPI for Satellite"`、`version = "5.2.3_ca"`、`count: 7`（7 个数据源）。
+**实测** `meta.service = "HAM Service Network (Satellite)"`、`version = "5.2.3_ca"`、`count: 7`（7 个数据源）。
 
 `data` 的键：`service` `endpoints` `legacy_routes` `sources` `limits` `errors` `cache_backend` `maintenance` `links`。
 
@@ -543,6 +543,7 @@ TTL `3600`——**实测**该端点当时是 `x-cache-status: STALE`，`cache-co
 |---|---|---|
 | `X-Service-Version` | 总是 | `5.2.3_ca` |
 | `X-Request-Id` | 总是 | 入站 `X-Request-Id`（若合法）否则新生成 |
+| `X-Routing-for` | API 路径 | 实际应答的节点主机名（服务端或浏览器自动选路；未路由时为请求主机名） |
 | `Content-Type` | 总是 | `application/json` / `application/problem+json` / `text/plain` / `text/html` |
 | `Cache-Control` | 总是 | 数据端点见 0.3；无显式设置时 2xx = `public, max-age=60, s-maxage=300, stale-while-revalidate=600, stale-if-error=86400`，**≥400 = `no-store, no-cache, must-revalidate`** |
 | `Vary` | 总是 | `Accept, Accept-Encoding`（+`envelope`，+`Origin` 若回显来源） |

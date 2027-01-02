@@ -54,7 +54,7 @@ if (function_exists('curl_init')) {
         CURLOPT_FOLLOWLOCATION => true,
         CURLOPT_CONNECTTIMEOUT => 10,
         CURLOPT_TIMEOUT        => 60,
-        CURLOPT_USERAGENT      => (string) Config::get('http.user_agent', 'AzureOpenAPI-for-Satellite'),
+        CURLOPT_USERAGENT      => (string) Config::get('http.user_agent', 'HAM-Service-Network-Satellite'),
     ));
     $body = curl_exec($ch);
     $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);

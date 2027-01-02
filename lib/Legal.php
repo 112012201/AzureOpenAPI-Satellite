@@ -505,7 +505,7 @@ final class Legal
         // The consent protocol version is an integer and is NOT the document
         // label: ?consent_version=2 is a wire contract, 2A/2B are revisions.
         $protocolVersion = (int) Config::get('consent.version', 1);
-        $name = (string) Config::get('service.name', 'AzureOpenAPI for Satellite');
+        $name = (string) Config::get('service.name', 'HAM Service Network (Satellite)');
         // "The service home" inside the terms is THIS site, not the operator's own
         // site: service.homepage names the operator, and a document that calls that
         // address "the service home" sends a reader somewhere else while telling them

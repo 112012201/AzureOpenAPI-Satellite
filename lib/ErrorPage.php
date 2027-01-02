@@ -96,7 +96,7 @@ final class ErrorPage
             $rows .= '<li><code>' . $esc($link[1]) . '</code> &mdash; ' . $esc($t($link[2], $link[3])) . '</li>';
         }
 
-        $name = (string) Config::get('service.name', 'AzureOpenAPI for Satellite');
+        $name = (string) Config::get('service.name', 'HAM Service Network (Satellite)');
         $head = array(
             '<!DOCTYPE html>',
             '<html lang="' . $esc($tag) . '">',

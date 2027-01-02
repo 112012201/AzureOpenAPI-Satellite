@@ -44,7 +44,7 @@ return array(
             'lede' => '本协议适用于中国大陆（不含香港特别行政区、澳门特别行政区及台湾地区）的用户。国际版本见 /terms?region=intl。',
             'blocks' => array(
                 array('h' => '1. 协议的适用范围'),
-                array('p' => '本协议是您与本服务运营者之间关于使用 AzureOpenAPI for Satellite（下称“本服务”）的约定。您访问或使用本服务，即表示您已阅读并同意本协议。若您不同意，请停止使用。'),
+                array('p' => '本协议是您与本服务运营者之间关于使用 HAM Service Network (Satellite)（下称“本服务”）的约定。您访问或使用本服务，即表示您已阅读并同意本协议。若您不同意，请停止使用。'),
                 array('p' => '本协议仅适用于中国大陆（不含港澳台）用户。其他国家和地区的用户适用国际版本。'),
                 array('h' => '2. 服务内容'),
                 array('p' => '本服务是一个只读的卫星轨道数据与卫星元数据接口，将 CelesTrak、AMSAT、SatNOGS 等公开数据源的数据抓取、规范化、合并并缓存后，以 HTTP 接口形式提供。本服务不提供账号注册、不收集用户内容、不提供付费功能。'),
@@ -76,7 +76,7 @@ return array(
             'lede' => '本條款適用於中國大陸（不含香港特別行政區、澳門特別行政區及台灣地區）的使用者。國際版本見 /terms?region=intl。',
             'blocks' => array(
                 array('h' => '1. 條款的適用範圍'),
-                array('p' => '本條款是您與本服務營運者之間關於使用 AzureOpenAPI for Satellite（下稱「本服務」）的約定。您存取或使用本服務，即表示您已閱讀並同意本條款。若您不同意，請停止使用。'),
+                array('p' => '本條款是您與本服務營運者之間關於使用 HAM Service Network (Satellite)（下稱「本服務」）的約定。您存取或使用本服務，即表示您已閱讀並同意本條款。若您不同意，請停止使用。'),
                 array('p' => '本條款僅適用於中國大陸（不含港澳台）使用者。其他國家和地區的使用者適用國際版本。'),
                 array('h' => '2. 服務內容'),
                 array('p' => '本服務是一個唯讀的衛星軌道資料與衛星中繼資料介面，將 CelesTrak、AMSAT、SatNOGS 等公開資料來源的資料抓取、正規化、合併並快取後，以 HTTP 介面形式提供。本服務不提供帳號註冊、不蒐集使用者內容、不提供付費功能。'),
@@ -108,7 +108,7 @@ return array(
             'lede' => 'These terms apply to users in mainland China, excluding the Hong Kong SAR, the Macao SAR and the Taiwan region. The international version is at /terms?region=intl.',
             'blocks' => array(
                 array('h' => '1. Scope'),
-                array('p' => 'These terms are the agreement between you and the operator of this service for the use of AzureOpenAPI for Satellite ("the service"). By accessing or using the service you confirm that you have read and accept these terms. If you do not accept them, do not use the service.'),
+                array('p' => 'These terms are the agreement between you and the operator of this service for the use of HAM Service Network (Satellite) ("the service"). By accessing or using the service you confirm that you have read and accept these terms. If you do not accept them, do not use the service.'),
                 array('p' => 'These terms apply to users in mainland China (excluding Hong Kong, Macao and Taiwan). Users elsewhere are covered by the international version.'),
                 array('h' => '2. The service'),
                 array('p' => 'The service is a read-only HTTP interface for satellite orbital elements and satellite metadata. It fetches public data from CelesTrak, AMSAT and SatNOGS, normalises, merges and caches it, and republishes it over stable endpoints. There are no accounts, no user content and no paid features.'),

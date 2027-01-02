@@ -1,4 +1,4 @@
-# Contributing to AzureOpenAPI for Satellite
+# Contributing to HAM Service Network (Satellite)
 
 ## Pull requests are mandatory
 

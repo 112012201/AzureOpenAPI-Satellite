@@ -325,7 +325,7 @@ final class Tle extends Base
                     . gmdate('Y-m-d H:i:s', $lastModified) . ' UTC)';
             }
         } else {
-            $comments[] = Config::get('service.name', 'AzureOpenAPI for Satellite') . ' v' . Config::get('service.version', '') . ' - source: ' . (isset($source['label']) ? $source['label'] : $id);
+            $comments[] = Config::get('service.name', 'HAM Service Network (Satellite)') . ' v' . Config::get('service.version', '') . ' - source: ' . (isset($source['label']) ? $source['label'] : $id);
             $comments[] = 'Generated: ' . gmdate('Y-m-d\TH:i:s\Z', $lastModified);
             $comments[] = 'Satellites: ' . count($records);
             $comments[] = 'Cache: ' . $result['cache']['status'] . ' (ttl ' . $ttl . 's)';
@@ -572,7 +572,7 @@ final class Tle extends Base
             $comments[] = 'Merged satellites: ' . count($result['data']);
             $comments[] = 'Generated: ' . gmdate('Y-m-d H:i:s', $lastModified) . ' UTC';
         } else {
-            $comments[] = Config::get('service.name', 'AzureOpenAPI for Satellite') . ' v' . Config::get('service.version', '');
+            $comments[] = Config::get('service.name', 'HAM Service Network (Satellite)') . ' v' . Config::get('service.version', '');
             $comments[] = 'Generated: ' . gmdate('Y-m-d\TH:i:s\Z', $lastModified);
             $comments[] = 'Satellites: ' . count($result['data']);
             $comments[] = 'Cache TTL: ' . $ttl . 's';

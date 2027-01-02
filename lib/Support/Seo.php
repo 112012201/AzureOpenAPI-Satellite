@@ -188,7 +188,7 @@ final class Seo
             $lines[] = '<link rel="alternate" hreflang="' . $esc($code) . '" href="' . $esc($url) . '">';
         }
 
-        $name = (string) Config::get('service.name', 'AzureOpenAPI for Satellite');
+        $name = (string) Config::get('service.name', 'HAM Service Network (Satellite)');
         $lines[] = '<meta property="og:type" content="' . $esc($type) . '">';
         $lines[] = '<meta property="og:site_name" content="' . $esc($name) . '">';
         $lines[] = '<meta property="og:title" content="' . $esc($title) . '">';
@@ -266,7 +266,7 @@ final class Seo
     public static function siteNodes($description = '')
     {
         $site = self::site();
-        $name = (string) Config::get('service.name', 'AzureOpenAPI for Satellite');
+        $name = (string) Config::get('service.name', 'HAM Service Network (Satellite)');
         $aka = trim((string) Config::get('service.aka', ''));
         $org = array(
             '@type' => 'Organization',
@@ -320,7 +320,7 @@ final class Seo
     public static function application($description = '')
     {
         $site = self::site();
-        $name = (string) Config::get('service.name', 'AzureOpenAPI for Satellite');
+        $name = (string) Config::get('service.name', 'HAM Service Network (Satellite)');
 
         return array(
             '@type'               => 'SoftwareApplication',

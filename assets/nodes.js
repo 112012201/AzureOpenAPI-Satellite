@@ -1,5 +1,6 @@
 /* ==========================================================================
-   Node latency probe, switch tip, and per-node latency display.
+   Node latency probe, switch tip, per-node latency display, and automatic API
+   routing.
 
    On every page that renders the shell (and on the status board) this measures
    the time to the first byte of GET /v1/health on every configured node, fills
@@ -9,19 +10,29 @@
    sweeps right to left to reveal the content, and exit replays that in reverse
    (colour sweeps across, then the whole card fades out).
 
-   A node may publish a `target`: the effective URL its 302 entry redirects to
-   (the sat-* hosts point at the existing authskin.xyz nodes). Probing and
-   switching use that target directly, so the redirect hop — and its non-CORS
-   302, which made every node look dead from the primary hostname — is not part
-   of the route. The probe is a small unique-query GET so the cache cannot hide
-   the round trip; the body is cancelled once headers arrive.
+   Every node now resolves directly to its own CDN or the origin (2027-01-02);
+   there is no 302 between a node host and its target. On entry hosts that are
+   not themselves a node (the primary sat.hamservice.net and the authskin
+   hostnames) the best measured node is also used as the API route: same-origin
+   read-only GET/HEAD calls under /v1, /tle, /satnogs, /amsat, /health and
+   /status are sent straight to the fastest node with CORS, without any 301/302.
+   The node's response carries X-Routing-for naming the host that answered.
+   State-changing and cookie-dependent endpoints (consent, admin, maintenance,
+   the worker script) stay on the page's own origin. The chosen base is cached
+   in localStorage for a short while so the first calls of the next page load
+   are routed too.
+
+   The probe is a small unique-query GET so the cache cannot hide the round
+   trip; the body is cancelled once headers arrive.
    ========================================================================== */
 (function (window, document) {
   'use strict';
 
   var boot = window.__SATAPI_BOOT__ || {};
-  var nodes = Array.isArray(boot.nodes) ? boot.nodes.slice() : [];
+  var registryNodes = Array.isArray(boot.nodes) ? boot.nodes.slice() : [];
+  var nodes = registryNodes.slice();
   if (nodes.length === 0 || typeof window.fetch !== 'function') { return; }
+  var nativeFetch = window.fetch.bind(window);
 
   var strings = boot.strings || {};
   function text(key, fallback) {
@@ -67,6 +78,105 @@
     && candidates.length > 0
     && sessionGet('satapi-node-tip-cancelled') !== '1';
 
+  /* ---------------------------------------------------------- auto routing */
+  var ROUTE_KEY = 'satapi-route';
+  var ROUTE_TTL = 10 * 60 * 1000;   // keep a measured route for ten minutes
+  var nodeHosts = {};
+  for (var nd = 0; nd < registryNodes.length; nd++) {
+    nodeHosts[String(registryNodes[nd].host || '').toLowerCase()] = true;
+  }
+  var isNodeHost = !!nodeHosts[hostname];
+  var routableRe = /^\/(?:v1|tle|satnogs|amsat|health|status)(?:\/|$)/;
+  var localOnlyRe = /^\/(?:v1\/consent(?:\/|$)|v1\/admin(?:\/|$)|v1\/maintenance$|v1\/sw$)/;
+  var routeBase = '';
+
+  function loadRoute() {
+    try {
+      var raw = window.localStorage.getItem(ROUTE_KEY);
+      if (!raw) { return ''; }
+      var saved = JSON.parse(raw);
+      if (!saved || !saved.url || !saved.at || (Date.now() - saved.at) > ROUTE_TTL) { return ''; }
+      return String(saved.url).replace(/\/$/, '');
+    } catch (e) { return ''; }
+  }
+  function saveRoute(base) {
+    try {
+      if (base) { window.localStorage.setItem(ROUTE_KEY, JSON.stringify({ url: base, at: Date.now() })); }
+      else { window.localStorage.removeItem(ROUTE_KEY); }
+    } catch (e) { /* private mode: routing still works for this page */ }
+  }
+  function setRoute(base) {
+    var next = String(base || '').replace(/\/$/, '');
+    if (next && next === window.location.origin) { next = ''; }
+    if (next === routeBase) { return; }
+    routeBase = next;
+    saveRoute(next);
+    try { window.dispatchEvent(new CustomEvent('satapi:route', { detail: { base: next } })); } catch (e) { /* old browsers */ }
+  }
+  function routableURL(value) {
+    try {
+      var u = new URL(String(value), window.location.href);
+      if (u.origin !== window.location.origin) { return null; }
+      if (!routableRe.test(u.pathname) || localOnlyRe.test(u.pathname)) { return null; }
+      return u;
+    } catch (e) { return null; }
+  }
+  function hasAuthorization(init) {
+    var h = init && init.headers;
+    if (!h) { return false; }
+    if (typeof h.forEach === 'function') {
+      var found = false;
+      h.forEach(function (value, key) { if (String(key).toLowerCase() === 'authorization') { found = true; } });
+      return found;
+    }
+    for (var key in h) {
+      if (Object.prototype.hasOwnProperty.call(h, key) && String(key).toLowerCase() === 'authorization') { return true; }
+    }
+    return false;
+  }
+  if (!isNodeHost) { routeBase = loadRoute(); }
+
+  window.fetch = function (input, init) {
+    if (!isNodeHost && routeBase && typeof input === 'string') {
+      var u = routableURL(input);
+      var method = String((init && init.method) || 'GET').toUpperCase();
+      if (u && (method === 'GET' || method === 'HEAD') && !hasAuthorization(init)) {
+        var routed = {};
+        if (init) {
+          for (var key in init) {
+            if (Object.prototype.hasOwnProperty.call(init, key)) { routed[key] = init[key]; }
+          }
+        }
+        routed.mode = 'cors';
+        routed.credentials = 'omit';
+        return nativeFetch(routeBase + u.pathname + u.search, routed).catch(function (err) {
+          if (err && err.name === 'AbortError') { throw err; }
+          return nativeFetch(input, init);
+        });
+      }
+    }
+    return nativeFetch(input, init);
+  };
+
+  function pickRoute(results) {
+    if (isNodeHost || !nativeFetch) { return; }
+    var currentResult = results[currentIndex] || { ok: false, ms: Infinity };
+    var best = null;
+    var bestMs = Infinity;
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      var r = results[i];
+      if (!n || n === current || !n.url || !r || !r.ok) { continue; }
+      if (n.cdn === 'none') { continue; }
+      if (String(n.host).toLowerCase() === hostname) { continue; }
+      if (r.ms < bestMs) { best = n; bestMs = r.ms; }
+    }
+    if (!best) { setRoute(''); return; }
+    var gain = currentResult.ok ? currentResult.ms - bestMs : Infinity;
+    var worth = !currentResult.ok || (gain >= SWITCH_MIN_MS && gain >= currentResult.ms * SWITCH_MIN_RATIO);
+    setRoute(worth ? String(best.url).replace(/\/$/, '') : '');
+  }
+
   function readyToShow() {
     if (document.querySelector('[data-boot]')) { return false; }
     if (document.querySelector('[data-anm]:not([hidden])')) { return false; }
@@ -100,12 +210,12 @@
         ? function () { return window.performance.now(); }
         : function () { return Date.now(); };
       var started = now();
-      var url = String(node.target || node.url).replace(/\/$/, '') + '/v1/health?latency=' +
+      var url = String(node.url).replace(/\/$/, '') + '/v1/health?latency=' +
         Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       var options = { method: 'GET', mode: 'cors', credentials: 'omit', cache: 'no-store' };
       if (controller) { options.signal = controller.signal; }
 
-      window.fetch(url, options).then(function (response) {
+      nativeFetch(url, options).then(function (response) {
         var ms = Math.max(0, Math.round(now() - started));
         window.clearTimeout(timeout);
         if (!response.ok) {
@@ -218,7 +328,7 @@
       switchButton.textContent = text('node.switch', '切换节点');
       switchButton.onclick = function () {
         hideTip(function () {
-          window.location.href = String(target.target || target.url).replace(/\/$/, '') +
+          window.location.href = String(target.url).replace(/\/$/, '') +
             window.location.pathname + window.location.search + window.location.hash;
         });
       };
@@ -307,15 +417,22 @@
     );
   }
 
+  var lastResults = null;
   function probeAndDisplay(showTip) {
     Promise.all(nodes.map(probe)).then(function (results) {
+      lastResults = results;
       updateLatency(results);
+      pickRoute(results);
       if (showTip) { decideTip(results); }
     });
   }
 
+  /* Measure before the boot/consent layers finish: routing decisions should apply
+     to the first API calls, not only after the overlays close. */
+  probeAndDisplay(false);
+
   whenReady(function () {
-    probeAndDisplay(true);
+    if (lastResults) { decideTip(lastResults); } else { probeAndDisplay(true); }
     if (document.querySelector('[data-node-latency]')) {
       window.setInterval(function () { probeAndDisplay(false); }, 30000);
     }

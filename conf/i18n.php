@@ -19,7 +19,7 @@ return array(
 
     'en' => array(
         'locale.name'        => 'English',
-        'page.home.title'    => 'AzureOpenAPI for Satellite · satellite orbits and metadata',
+        'page.home.title'    => 'HAM Service Network (Satellite) · satellite orbits and metadata',
         'page.home.description' => 'Read-only satellite API: a merged OMM/TLE/CSV orbit feed from CelesTrak, AMSAT and SatNOGS, plus catalogues, AMSAT passthrough and service health.',
         'nav.overview'       => 'Overview',
         'nav.docs'           => 'API docs',
@@ -89,12 +89,12 @@ return array(
     'footer.region.policy_link' => 'this page',
     'footer.region.after' => '.',
     'legal.overview'     => 'Overview',
-        'legal.meta.description' => 'Privacy policy and terms of service for the AzureOpenAPI for Satellite API, in Simplified Chinese, Traditional Chinese and English.',
+        'legal.meta.description' => 'Privacy policy and terms of service for the HAM Service Network (Satellite) API, in Simplified Chinese, Traditional Chinese and English.',
         // One description per document. Four pages sharing one string is a
         // duplicate-description report waiting to happen, and a description that
         // describes the whole section is useful for none of its pages.
-        'legal.meta.description.privacy'   => 'What the AzureOpenAPI for Satellite API collects, why, how long it is kept, and how to have it deleted.',
-        'legal.meta.description.terms'     => 'The terms for using the AzureOpenAPI for Satellite API: availability, acceptable use and data licensing.',
+        'legal.meta.description.privacy'   => 'What the HAM Service Network (Satellite) API collects, why, how long it is kept, and how to have it deleted.',
+        'legal.meta.description.terms'     => 'The terms for using the HAM Service Network (Satellite) API: availability, acceptable use and data licensing.',
         'legal.meta.description.no_accel'  => 'Why some accelerated links are not offered for this service, and what that means for readers in mainland China.',
 
         'pow.title'          => 'Verifying your browser',
@@ -173,7 +173,7 @@ return array(
         // vendored bundle and stay English; everything this site draws itself is
         // translated, including the "could not render" fallback.
         'docs.doc_title'     => 'API reference',
-        'docs.meta_description' => 'Interactive OpenAPI 3.1 reference for AzureOpenAPI for Satellite: merged TLE feeds, SatNOGS catalogue, AMSAT status and health endpoints.',
+        'docs.meta_description' => 'Interactive OpenAPI 3.1 reference for HAM Service Network (Satellite): merged TLE feeds, SatNOGS catalogue, AMSAT status and health endpoints.',
 
         'docs.skip'          => 'Skip to the API reference',
         'docs.nav.primary'   => 'Main navigation',
@@ -248,7 +248,7 @@ return array(
 
     'zh-Hans' => array(
         'locale.name'        => '简体中文',
-        'page.home.title'    => 'AzureOpenAPI for Satellite · 卫星轨道与元数据接口',
+        'page.home.title'    => 'HAM Service Network (Satellite) · 卫星轨道与元数据接口',
         'page.home.description' => '四类只读接口：合并轨道流（OMM/TLE/CSV）、卫星与发射机目录、AMSAT 直通、服务运行状态。',
         'nav.overview'       => '概览',
         'nav.docs'           => 'API 文档',
@@ -312,9 +312,9 @@ return array(
     'footer.region.policy_link' => '此处',
     'footer.region.after' => '。',
     'legal.overview'     => '总览',
-        'legal.meta.description' => 'AzureOpenAPI for Satellite 的隐私政策与服务协议，提供简体、繁体与英文三种版本。',
+        'legal.meta.description' => 'HAM Service Network (Satellite) 的隐私政策与服务协议，提供简体、繁体与英文三种版本。',
         'legal.meta.description.privacy'   => '说明本服务收集哪些数据、为什么收集、保存多久，以及如何要求删除。',
-        'legal.meta.description.terms'     => '使用 AzureOpenAPI for Satellite 接口的条款：可用性、使用规范与数据许可。',
+        'legal.meta.description.terms'     => '使用 HAM Service Network (Satellite) 接口的条款：可用性、使用规范与数据许可。',
         'legal.meta.description.no_accel'  => '说明部分加速链接为何不提供，以及这份提示对大陆读者意味着什么。',
 
         'pow.title'          => '正在验证您的浏览器',
@@ -450,7 +450,7 @@ return array(
 
     'zh-Hant' => array(
         'locale.name'        => '繁體中文',
-        'page.home.title'    => 'AzureOpenAPI for Satellite · 衛星軌道與中介資料介面',
+        'page.home.title'    => 'HAM Service Network (Satellite) · 衛星軌道與中介資料介面',
         'page.home.description' => '四類唯讀介面：合併軌道流（OMM/TLE/CSV）、衛星與發射機目錄、AMSAT 直通、服務運行狀態。',
         'nav.overview'       => '總覽',
         'nav.docs'           => 'API 文件',
@@ -514,9 +514,9 @@ return array(
     'footer.region.policy_link' => '此處',
     'footer.region.after' => '。',
     'legal.overview'     => '總覽',
-        'legal.meta.description' => 'AzureOpenAPI for Satellite 的隱私權政策與服務條款，提供簡體、繁體與英文三種版本。',
+        'legal.meta.description' => 'HAM Service Network (Satellite) 的隱私權政策與服務條款，提供簡體、繁體與英文三種版本。',
         'legal.meta.description.privacy'   => '說明本服務收集哪些資料、為何收集、保存多久，以及如何要求刪除。',
-        'legal.meta.description.terms'     => '使用 AzureOpenAPI for Satellite 介面的條款：可用性、使用規範與資料授權。',
+        'legal.meta.description.terms'     => '使用 HAM Service Network (Satellite) 介面的條款：可用性、使用規範與資料授權。',
         'legal.meta.description.no_accel'  => '說明部分加速連結為何不提供，以及這份提示對大陸讀者意味著什麼。',
 
         'pow.title'          => '正在驗證您的瀏覽器',
