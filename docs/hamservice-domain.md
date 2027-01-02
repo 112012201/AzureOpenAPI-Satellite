@@ -27,7 +27,6 @@
 
 源站 vhost 已删除 `$satapi_node_redirect` map 与 server 级 302 判断（备份 `/tmp/satapi-vhost-before-302.conf` 保留）。每个节点主机直接由对应 CDN 或源站提供站点，Host 保留为节点主机名。
 
-- 服务端：`php index.php route` 定时（cron 每 2 分钟）探测三个 CDN 节点的 `/v1/health` 并写出 `data/state/route-best.txt`。源站 nginx 的 Lua 逻辑在路由器主机（`sat.hamservice.net` 与旧 authskin 主机）收到只读 API 路径（`/v1`、`/tle`、`/satnogs`、`/amsat`、`/health`、`/status`，排除 `v1/consent`、`v1/admin`、`v1/maintenance`、`v1/sw`）时直接 `proxy_pass` 到最快节点（Host 改为节点主机名，**无 301/302**）；节点主机（`sat-edge`/`sat-tcdn`/`sat-anycdn`/`sat-source`）不参与路由，避免 CDN 回源成环。状态文件过期或没有健康节点时回落到本地 PHP。
 - 浏览器端 `assets/nodes.js` 也从访客网络探测各节点的 `/v1/health`，在非节点入口把最快的 CDN 节点作为只读 API 路由：同源 `GET/HEAD` 请求直接改发到节点（`mode: cors`、`credentials: omit`），**不经过 301/302**。`consent`、管理、维护与 ServiceWorker 仍由当前源站处理。
 - 选定节点写入 `localStorage['satapi-route']`（10 分钟），`assets/sw.js` 的 API 加载页复用同一路由；节点入口自身不再二次路由。
 - API 响应由 `lib/Http/Response.php` 输出 `X-Routing-for: <实际响应主机>`；`cors.expose_headers` 已包含该头。
@@ -44,7 +43,7 @@
 ```bash
 dig +short sat-edge.hamservice.net   # EdgeOne CNAME
 curl -sSI https://sat-edge.hamservice.net/v1/health    # 200，X-Routing-for: sat-edge.hamservice.net
-curl -sSI https://sat.hamservice.net/v1/health         # 200，X-Routing-for: 最快节点主机名（服务端反代）
+curl -sSI https://sat.hamservice.net/v1/health         # 200，X-Routing-for: sat.hamservice.net（源站直出，无服务端反代）
 ```
 
 （浏览器）访问 `https://sat.hamservice.net/`：`/v1/soi` 等只读 API 请求直接发往最快节点，无 3xx；响应头 `X-Routing-for` 标明节点。

@@ -419,6 +419,7 @@ body[data-page="status"] .foot a { color: var(--primary); }
 
   <footer class="foot">
     <span>Sources: CelesTrak / AMSAT / SatNOGS DB</span>
+    <span><a href="https://github.com/hamservice/AzureOpenAPI-Satellite" rel="noopener noreferrer">GitHub</a> · Contributions welcome</span>
     <span><a href="/v1/meta">/v1/meta</a> · <a href="/v1/health/ready">readiness</a> · <a href="/v1/health/live">liveness</a></span>
   </footer>
 </main>

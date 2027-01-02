@@ -985,6 +985,10 @@ T::truthy(strpos($mzZh, 'id: hamservice-network-2027-01') !== false && strpos($m
     'the rename notice shares one acknowledgement id');
 T::truthy(strpos($mzZh, 'HAM Service Network (Satellite)') !== false && strpos($mzEn, 'HAM Service Network (Satellite)') !== false,
     'the rename notice names the new site name');
+T::truthy(strpos($mzZh, 'GPLv3') !== false && strpos($mzEn, 'GPLv3') !== false,
+    'the rename notice records the GPLv3 license change');
+T::truthy(strpos($mzZh, 'github.com/hamservice') !== false && strpos($mzEn, 'github.com/hamservice') !== false,
+    'the rename notice links the organization repository');
 T::truthy(strpos($mzZh, 'X-Routing-for') !== false && strpos($mzEn, 'X-Routing-for') !== false,
     'the rename notice explains the X-Routing-for header');
 T::truthy(strpos($mzZh, '302') !== false && strpos($mzEn, '302') !== false,
@@ -1035,6 +1039,20 @@ T::same(3, substr_count($footerI18n, "'home.footer.tls.before'"), 'SSL/TLS claim
 foreach (array('docs' => $footerDocs) as $footerName => $footerSource) {
     T::same(3, substr_count($footerSource, '{{t:home.footer.tls.'), 'docs footer uses the shared TLS translations');
 }
+T::same(3, substr_count($footerI18n, "'home.footer.github'"), 'GitHub footer link copy exists in all three locales');
+T::same(3, substr_count($footerI18n, "'home.footer.welcome'"), 'footer welcome copy exists in all three locales');
+T::truthy(strpos($footerHome, 'https://github.com/hamservice/AzureOpenAPI-Satellite') !== false && strpos($footerHome, 'home.footer.welcome') !== false,
+    'the home footer links the GitHub repository and renders the welcome line');
+T::truthy(strpos($footerDocs, 'https://github.com/hamservice/AzureOpenAPI-Satellite') !== false && strpos($footerDocs, 'home.footer.welcome') !== false,
+    'the docs footer links the GitHub repository and renders the welcome line');
+T::truthy(strpos((string) Config::get('service.license'), 'GPLv3') !== false, 'service metadata declares GPLv3');
+foreach (array('API 代码：MIT', 'API 程式碼：MIT', 'API code: MIT', 'MIT licensed', 'MIT 许可', 'MIT 授權') as $mitPhrase) {
+    T::truthy(strpos($footerI18n, $mitPhrase) === false, 'homepage copy no longer claims MIT: ' . $mitPhrase);
+}
+T::truthy(substr_count($footerI18n, 'GPLv3') >= 6, 'homepage copy declares GPLv3 in all three locales');
+$docsI18nNow = (string) @file_get_contents(Config::path('conf/i18n.php'));
+T::truthy(strpos($docsI18nNow, 'API code: MIT') === false && strpos($docsI18nNow, 'API 代码：MIT') === false && strpos($docsI18nNow, 'API 程式碼：MIT') === false,
+    'docs footer copy no longer claims MIT');
 
 $cdnStatsSource = (string) @file_get_contents(Config::path('lib/Support/CdnStats.php'));
 T::truthy($cdnStatsSource !== '', 'the CDN stats helper exists');
@@ -1198,27 +1216,6 @@ T::truthy(
     strpos((string) Config::get('http.user_agent'), 'HAM-Service-Network-Satellite') !== false,
     'upstream User-Agent carries the service identity'
 );
-T::group('Auto route');
-T::truthy(class_exists('SatApi\\Support\\AutoRoute'), 'the auto-route prober exists');
-T::same('sat-tcdn.hamservice.net', \SatApi\Support\AutoRoute::choose(array(
-    'sat-edge.hamservice.net' => array('ok' => true, 'ms' => 80),
-    'sat-tcdn.hamservice.net' => array('ok' => true, 'ms' => 40),
-    'sat-anycdn.hamservice.net' => array('ok' => false, 'ms' => 10),
-)), 'the fastest healthy CDN node wins');
-T::same('', \SatApi\Support\AutoRoute::choose(array(
-    'sat-edge.hamservice.net' => array('ok' => false, 'ms' => 1),
-)), 'no healthy CDN node leaves the origin in charge');
-$routeTmp = rtrim(sys_get_temp_dir(), '/\\') . '/satapi-route-' . getmypid() . '.txt';
-$savedRouteFile = Config::get('route.state_file', '');
-Config::set('route.state_file', $routeTmp);
-\SatApi\Support\AutoRoute::write('sat-tcdn.hamservice.net');
-T::same('sat-tcdn.hamservice.net', \SatApi\Support\AutoRoute::current(), 'the chosen CDN node is published for nginx');
-\SatApi\Support\AutoRoute::write('sat-tcdn.hamservice.net', time() - 900);
-T::same('', \SatApi\Support\AutoRoute::current(), 'a stale probe result is ignored');
-\SatApi\Support\AutoRoute::write('origin');
-T::same('', \SatApi\Support\AutoRoute::current(), 'the origin fallback is not proxied');
-@unlink($routeTmp);
-Config::set('route.state_file', $savedRouteFile);
 
 // --- the OpenAPI document must parse ---------------------------------------
 // /docs renders it with Swagger UI, which parses the file with js-yaml and
@@ -1254,6 +1251,8 @@ T::same(array(
 ), $openapiServerUrls, 'OpenAPI servers list the primary host and every CDN/origin node');
 T::truthy(strpos($openapiText, 'satellite.api.authskin.xyz') === false && strpos($openapiText, 'satellite.cdn.authskin.xyz') === false,
     'OpenAPI no longer advertises the old primary hostnames');
+T::same('GPL-3.0', is_array($openapiDoc) && isset($openapiDoc['info']['license']['name']) ? (string) $openapiDoc['info']['license']['name'] : '',
+    'OpenAPI declares GPL-3.0');
 T::$skipping = false;
 
 // The service name must not be duplicated as a literal anywhere a caller reads
@@ -2157,6 +2156,12 @@ $wsServer = (string) @file_get_contents(Config::path('bin/ws-server.php'));
 T::truthy($wsServer !== '', 'the websocket daemon exists');
 T::truthy(strpos($wsServer, '258EAFA5-E914-47DA-95CA-C5AB0DC85B11') !== false, 'the daemon speaks RFC 6455');
 T::truthy(strpos($wsServer, 'SATAPI_WS_ORIGINS') !== false, 'the daemon checks the Origin header');
+foreach (array('https://sat.hamservice.net', 'https://sat-edge.hamservice.net', 'https://satellite.authskin.xyz', 'https://satellite.cdn.authskin.xyz') as $wsOrigin) {
+    T::truthy(strpos($wsServer, $wsOrigin) !== false, 'the websocket allowlist includes ' . $wsOrigin);
+}
+$wsUnitNow = (string) @file_get_contents(Config::path('deploy/satapi-ws.service'));
+T::truthy(strpos($wsUnitNow, 'https://sat.hamservice.net') !== false && strpos($wsUnitNow, 'https://sat-edge.hamservice.net') !== false,
+    'the systemd unit allows the hamservice origins');
 T::truthy(strpos($wsServer, 'Metrics::reload()') !== false,
     'the daemon re-reads the metrics document instead of broadcasting its boot-time copy');
 
@@ -3823,6 +3828,10 @@ T::ok(strpos($docsHtmlNow, '{{host}}/docs.html') === false, 'the docs template n
 T::ok(strpos($docsHtmlNow, '<!--seo-head-->') !== false, 'the placeholder is present in the template');
 $pageHomeNow = (string) @file_get_contents(Config::path('partials/page-home.php'));
 T::ok(strpos($pageHomeNow, 'homeAkaEsc') !== false, 'the landing page renders the configured a.k.a.');
+T::ok(strpos($pageHomeNow, 'homeUptimeEsc') !== false && substr_count($pageHomeNow, '<?php echo $homeUptimeEsc; ?>') >= 3,
+    'the uptime is rendered server-side in every health/stat slot');
+$homePageSourceNow = (string) @file_get_contents(Config::path('lib/HomePage.php'));
+T::ok(strpos($homePageSourceNow, 'function uptimeText(') !== false, 'the landing page computes uptime before JavaScript runs');
 T::ok(strpos($docsHtmlNow, 'a.k.a. HAM Service Network (Satellite)') !== false, 'the docs header renders the configured a.k.a.');
 
 // The sitemap is an assertion; every line of it has to be true.
@@ -3883,6 +3892,8 @@ T::same(array(), $serveThroughTryFiles, 'no location serves the error page throu
 T::ok(strpos($nginxNow, 'location = /error.html {') !== false, 'the error page has its own location for its security headers');
 T::ok(strpos($nginxNow, 'no-acceleration|error|verify|media-key') !== false, 'the acceleration notice reaches PHP instead of the catch-all');
 T::ok(strpos($nginxNow, 'location = /no-accel ') !== false, 'the short footer link redirects instead of 404ing');
+T::ok(strpos($nginxNow, 'satapi_route_target') === false && strpos($nginxNow, 'proxy_pass https://') === false,
+    'the origin no longer reverse-proxies API traffic to CDN nodes');
 
 /*
  * IndexNow.

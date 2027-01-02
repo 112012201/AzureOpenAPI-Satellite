@@ -3,6 +3,9 @@ info:
   title: HAM Service Network (Satellite)
   version: 5.2.3_ca
   summary: Satellite orbit and metadata API.
+  license:
+    name: GPL-3.0
+    url: https://www.gnu.org/licenses/gpl-3.0.html
   description: |
 
     A read-only satellite API in four families, over CelesTrak, AMSAT and SatNOGS:
@@ -3127,7 +3130,7 @@ components:
           example: /v1/status
         license:
           type: string
-          example: 'Data: public sources. API code: MIT.'
+          example: 'Data: public sources. API code: GPLv3.'
         contact:
           type: string
           example: https://community.libre.space/
@@ -4090,7 +4093,7 @@ components:
             docs: /docs.html
             openapi: /openapi.yaml
             status_page: /v1/status
-            license: 'Data: public sources. API code: MIT.'
+            license: 'Data: public sources. API code: GPLv3.'
             contact: https://community.libre.space/
             build: local
           endpoints:

@@ -47,7 +47,7 @@ final class Config
                 // here they are the same hostname, the primary `sat.hamservice.net`.
                 'homepage'    => 'https://sat.hamservice.net',
                 'docs'        => '/docs.html',
-                'license'     => 'Data: public sources. API code: MIT.',
+                'license'     => 'Data: public sources. API code: GPLv3.',
                 'contact'     => 'https://sat.hamservice.net/',
                 // The address the privacy policy and the terms publish. Kept in one
                 // place so a change cannot leave one document pointing at an old box.

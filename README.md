@@ -19,8 +19,8 @@ cached at the edge.
 | **Docs** | <https://sat.hamservice.net/docs> · [OpenAPI 3.1](openapi.yaml) |
 | **Domain handoff** | [HAM Service Network host and DNS checklist](docs/hamservice-domain.md) |
 | **Runtime** | PHP 7.4 – 8.4 (developed and tested on 8.4), no Composer dependencies |
-| **Tests** | `php tests/run.php` — 1549 assertions |
-| **License** | MIT (code) · upstream data belongs to its sources |
+| **Tests** | `php tests/run.php` — 1587 assertions |
+| **License** | GPL-3.0 (code) · upstream data belongs to its sources |
 
 ---
 
@@ -64,7 +64,7 @@ Design promises that are actually enforced by the test suite:
 ## Quick start
 
 ```bash
-git clone https://github.com/112012201/AzureOpenAPI-Satellite.git
+git clone https://github.com/hamservice/AzureOpenAPI-Satellite.git
 cd satapi
 
 # Local development: PHP's built-in server, no nginx needed
@@ -231,7 +231,7 @@ out of the web root; `OPERATIONS.md` documents the whole flow.
 
 ## License
 
-Code: **MIT** — see [LICENSE](LICENSE).
+Code: **GPL-3.0** — see [LICENSE](LICENSE).
 
 Data is not ours: TLE and satellite metadata come from CelesTrak, AMSAT and SatNOGS DB and
 remain under their own terms. Attribution is rendered on the landing page and carried in the

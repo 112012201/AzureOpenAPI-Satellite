@@ -24,7 +24,7 @@ Environment=SATAPI_WS_PORT=8731
 # The feed is public (the same numbers are on /v1/health), so the allowlist is a
 # courtesy, not an authority: it stops an unrelated page from opening the socket
 # on a visitor's behalf.
-Environment=SATAPI_WS_ORIGINS=https://satellite.authskin.xyz,https://satellite.api.authskin.xyz,https://satellite.db.authskin.xyz
+Environment=SATAPI_WS_ORIGINS=https://sat.hamservice.net,https://sat-edge.hamservice.net,https://sat-tcdn.hamservice.net,https://sat-anycdn.hamservice.net,https://sat-source.hamservice.net,https://satellite.authskin.xyz,https://satellite.api.authskin.xyz,https://satellite.cdn.authskin.xyz,https://satellite.db.authskin.xyz,https://1.bi3cff.authskin.xyz
 ExecStart=/www/server/php/84/bin/php bin/ws-server.php
 Restart=always
 RestartSec=3
