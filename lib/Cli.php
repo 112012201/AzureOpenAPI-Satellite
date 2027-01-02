@@ -7,7 +7,6 @@ use SatApi\Data\CatalogAlias;
 use SatApi\Data\Repository;
 use SatApi\Data\TleAlias;
 use SatApi\Support\AnnouncementBoard;
-use SatApi\Support\AutoRoute;
 use SatApi\Support\CdnStats;
 use SatApi\Support\Duration;
 use SatApi\Support\Maintenance;
@@ -69,9 +68,6 @@ final class Cli
             case 'aliases':
             case 'alias-refresh':
                 return self::alias($options);
-            case 'route':
-            case 'auto-route':
-                return self::autoRoute($options);
             case 'help':
             case '--help':
             case '-h':
@@ -976,23 +972,6 @@ final class Cli
             : 'ok: ' . $report['entries'] . ' entries published; applies from the next request (no cache rebuild needed)');
     }
 
-    private static function autoRoute(array $options)
-    {
-        $report = AutoRoute::run();
-        foreach ($report['probes'] as $host => $probe) {
-            self::log(sprintf(
-                '  %-30s %-4s %5dms %s',
-                $host,
-                !empty($probe['ok']) ? 'ok' : 'FAIL',
-                (int) $probe['ms'],
-                !empty($probe['error']) ? $probe['error'] : ('HTTP ' . (int) $probe['code'])
-            ));
-        }
-        self::log('route: ' . ($report['best'] !== '' ? $report['best'] : 'origin (no CDN node answered)'));
-
-        return $report['best'] !== '' ? 0 : 1;
-    }
-
     private static function isTty()
     {
         if (function_exists('stream_isatty') && defined('STDIN')) {
@@ -1009,7 +988,6 @@ final class Cli
         self::log('  php index.php reload  [--target=all|tle|weather|...] [--json]   (ignore TTL, overwrite)');
         self::log('  php index.php health [--json]');
         self::log('  php index.php prune');
-        self::log('  php index.php route                 probes the CDN nodes and publishes the fastest for nginx API routing');
         self::log('  php index.php maintenance --enable=<endpoint>|--disable=<endpoint|all> [--message=...] [--ttl=3600]');
         self::log('  php index.php announcements [--check] [--force] [--source=dir] [--json]');
         self::log('     publishes content/announcements/*.md as the site announcement board');

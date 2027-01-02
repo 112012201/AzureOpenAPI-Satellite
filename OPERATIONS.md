@@ -918,7 +918,7 @@ URL 用"请求编入索引"。Bing 侧在 Webmaster Tools 里同样提交 sitema
 ## 5.11 部署目录就是 git 检出（2026-11-16 起）
 
 线上 `/www/wwwroot/satellite.api.authskin.xyz` **本身是一个 git 检出**，更新走 `git pull`，
-不再用 tar 推送。仓库：<https://github.com/112012201/AzureOpenAPI-Satellite>（公开，`main` 分支）。
+不再用 tar 推送。仓库：<https://github.com/hamservice/AzureOpenAPI-Satellite>（公开，`main` 分支）。
 
 ### 为什么 web 根里会有 `.git`
 
@@ -1719,9 +1719,7 @@ HTTPS 证书 TrustAsia，到期 2027-03-17；HTTP/2 + OCSP 开启。
 不再二次路由（同源 API 即该节点）。只有另一个 CDN 节点快 ≥15% 且 ≥30 ms 才路由/提示；
 当前最快则清除路由并显示“当前已在最佳延迟节点”，7 秒后自动关闭；切换提示保留 path/query/hash。
 直连源站只作为当前主机参与测量，不作为切换目标。
-**服务端自动路由**：`php index.php route`（cron 每 2 分钟）探测三个 CDN 节点并写 `data/state/route-best.txt`；
-nginx 的 Lua 在路由器主机（`sat.hamservice.net` 与旧 authskin 主机）收到只读 API 路径时直接 `proxy_pass`
-到最快节点（Host 改为节点主机名，无 301/302），节点主机自身不参与路由以免回源成环；状态过期/节点全挂时回落本地 PHP。
+**无服务端反代**：源站不再把 API 反代到 CDN（2027-01-02 移除，避免源站→CDN→源站的额外往返与 502）；页面由浏览器测速后直连最快节点，直接访问 API 的客户端请自行选择节点主机（节点均可直连）。
 **`X-Routing-for`**：PHP `Response` 对 API 路径（`/v1`、`/tle`、`/satnogs`、`/amsat`、`/health`、`/status`，
 不含 `/v1/sw`）输出响应主机名，命名实际应答的节点；默认 CORS expose 已包含该头。
 **维护 503 与 SW（`assets/sw.js`）**：API 导航先取真实响应头，非 2xx（维护 503）直接把该响应作为导航返回，

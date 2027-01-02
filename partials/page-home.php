@@ -239,7 +239,7 @@
             <dt><?php echo $homeBlock('home.health.field.version'); ?></dt>
             <dd data-health-field="version">—</dd>
             <dt><?php echo $homeBlock('home.health.field.uptime'); ?></dt>
-            <dd data-health-field="uptime">—</dd>
+            <dd data-health-field="uptime"><?php echo $homeUptimeEsc; ?></dd>
             <dt><?php echo $homeBlock('home.health.field.redis'); ?></dt>
             <dd data-health-field="redis">—</dd>
             <dt><?php echo $homeBlock('home.health.field.updated'); ?></dt>
@@ -328,7 +328,7 @@
         <li>
           <!-- Was "99.9% cache hit", which nothing measured. Replaced with a number
                that is read from the same live endpoint as the rest of this panel. -->
-          <span class="stats__value" data-health-field="uptime">&#8212;</span>
+          <span class="stats__value" data-health-field="uptime"><?php echo $homeUptimeEsc; ?></span>
           <span class="stats__label"><?php echo $homeBlock('home.stats.uptime'); ?></span>
         </li>
       </ul>
@@ -801,7 +801,7 @@ echo $iss['object_name'], ' ', $iss['norad_cat_id'], PHP_EOL;</code></pre>
             <dt><?php echo $homeBlock('home.health.field.version'); ?></dt>
             <dd data-health-field="version">—</dd>
             <dt><?php echo $homeBlock('home.health.field.uptime'); ?></dt>
-            <dd data-health-field="uptime">—</dd>
+            <dd data-health-field="uptime"><?php echo $homeUptimeEsc; ?></dd>
             <dt><?php echo $homeBlock('home.health.field.redis'); ?></dt>
             <dd data-health-field="redis">—</dd>
             <dt><?php echo $homeBlock('home.health.field.updated'); ?></dt>
@@ -917,6 +917,8 @@ echo $iss['object_name'], ' ', $iss['norad_cat_id'], PHP_EOL;</code></pre>
         <p class="muted mb-0">
           <?php echo $homeBlock('home.footer.intro'); ?>
         </p>
+        <p><a href="https://github.com/hamservice/AzureOpenAPI-Satellite" rel="noopener noreferrer"><?php echo $homeBlock('home.footer.github'); ?> · hamservice/AzureOpenAPI-Satellite</a></p>
+        <p class="muted mb-0"><?php echo $homeBlock('home.footer.welcome'); ?></p>
       </div>
 
       <div>

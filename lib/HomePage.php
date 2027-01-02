@@ -141,6 +141,9 @@ final class HomePage
             // the footer and the sample envelope both still said the previous release).
             'homeVersionEsc' => htmlspecialchars($version, ENT_QUOTES, 'UTF-8'),
             'homeAkaEsc'    => htmlspecialchars($aka, ENT_QUOTES, 'UTF-8'),
+            // Server-rendered so the uptime is visible before any script runs and
+            // does not turn into an em dash when the live health fetch is slow.
+            'homeUptimeEsc' => htmlspecialchars(self::uptimeText(), ENT_QUOTES, 'UTF-8'),
         ));
         /*
          * The band's controller: which encoding, whether to play, and the way out.
@@ -200,6 +203,34 @@ final class HomePage
         }
 
         Response::raw($document, 'text/html; charset=utf-8', 200, $headers);
+    }
+
+    /**
+     * Human uptime for the server-rendered health panel.
+     *
+     * The live script overwrites it with the same number from /v1/health; this
+     * fallback keeps the field populated in the initial HTML (no-JS readers and
+     * the first paint before the health request completes).
+     */
+    private static function uptimeText()
+    {
+        $snapshot = \SatApi\Support\Metrics::snapshot();
+        $started = isset($snapshot['started_at']) ? (int) $snapshot['started_at'] : 0;
+        if ($started <= 0) {
+            return '—';
+        }
+        $seconds = max(0, time() - $started);
+        $days = (int) floor($seconds / 86400);
+        $hours = (int) floor(($seconds % 86400) / 3600);
+        $minutes = (int) floor(($seconds % 3600) / 60);
+        if ($days > 0) {
+            return $days . 'd ' . $hours . 'h';
+        }
+        if ($hours > 0) {
+            return $hours . 'h ' . $minutes . 'm';
+        }
+
+        return $minutes . 'm';
     }
 
     private static function preferenceCookiesAllowed(Request $request)

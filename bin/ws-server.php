@@ -55,9 +55,16 @@ $port = (int) (getenv('SATAPI_WS_PORT') ?: 8731);
  * socket on a visitor's behalf and using the site's own endpoint as a probe.
  */
 $allowedOrigins = array_filter(array_map('trim', explode(',', getenv('SATAPI_WS_ORIGINS') ?: implode(',', array(
+    'https://sat.hamservice.net',
+    'https://sat-edge.hamservice.net',
+    'https://sat-tcdn.hamservice.net',
+    'https://sat-anycdn.hamservice.net',
+    'https://sat-source.hamservice.net',
     'https://satellite.authskin.xyz',
     'https://satellite.api.authskin.xyz',
+    'https://satellite.cdn.authskin.xyz',
     'https://satellite.db.authskin.xyz',
+    'https://1.bi3cff.authskin.xyz',
     'http://127.0.0.1:8080',
     'http://localhost:8080',
 )))));
