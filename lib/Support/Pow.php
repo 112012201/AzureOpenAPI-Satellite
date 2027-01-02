@@ -241,8 +241,10 @@ final class Pow
      * open, and a single request without any challenge minted a session that
      * /media-key accepts.
      *
-     * The fallback keeps the old derivation for deployments where the homepage
-     * and the challenge service do share a host.
+     * Without an explicit URL the derivation starts at seo.site (the canonical
+     * public host) and only then falls back to service.homepage: the homepage used
+     * to be the marketing site, whose /cap answers 404 and made every verification
+     * fail (measured 2027-01-02).
      */
     public static function verifyUrl()
     {
@@ -251,7 +253,12 @@ final class Pow
             return $explicit . '/siteverify';
         }
 
-        return (string) Config::get('service.homepage', '')
+        $site = rtrim(trim((string) Config::get('seo.site', '')), '/');
+        if ($site === '') {
+            $site = rtrim(trim((string) Config::get('service.homepage', '')), '/');
+        }
+
+        return $site
             . rtrim((string) Config::get('pow.endpoint', '/cap'), '/')
             . '/siteverify';
     }
@@ -298,7 +305,26 @@ final class Pow
      */
     public static function hasValidSession(Request $request)
     {
-        $cookie = self::readSessionCookie($request);
+        foreach (self::readSessionCookies($request) as $cookie) {
+            if (self::sessionValid($cookie)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * One cookie value is valid: signed by this server and not expired.
+     *
+     * A browser can hold two cookies with the same name at different scopes
+     * (a host-only one from before the domain cookie existed, plus the new
+     * Domain= cookie), and sends both. Trying every value is what keeps the
+     * old copy from shadowing the valid one and turning every /media-key
+     * request into a 403.
+     */
+    private static function sessionValid($cookie)
+    {
         if ($cookie === '') {
             return false;
         }
@@ -332,22 +358,61 @@ final class Pow
         return substr(hash_hmac('sha256', $payload, $key), 0, 32);
     }
 
-    public static function sessionCookie($value)
+    public static function sessionCookie($value, $host = '')
     {
         if ((string) $value === '') {
             return '';
         }
         $ttl = max(60, (int) Config::get('pow.session_ttl', 43200));
+        $domain = self::cookieDomain($host);
 
         return self::COOKIE_NAME . '=' . rawurlencode((string) $value)
-            . '; Path=/; Max-Age=' . $ttl . '; SameSite=Lax; HttpOnly; Secure';
+            . '; Path=/; Max-Age=' . $ttl
+            . ($domain !== '' ? '; Domain=' . $domain : '')
+            . '; SameSite=Lax; HttpOnly; Secure';
+    }
+
+    /**
+     * Cookie scope that makes one solved challenge usable on every node of a
+     * domain family. The nodes are subdomains of hamservice.net or authskin.xyz;
+     * a host-only cookie made /media-key answer 403 whenever the page moved to
+     * another node subdomain (measured 2027-01-02).
+     */
+    public static function cookieDomain($host)
+    {
+        $host = strtolower(trim((string) $host));
+        $host = (string) preg_replace('/:\d+$/', '', $host);
+        $host = ltrim($host, '.');
+        if ($host === '') {
+            return '';
+        }
+        foreach (array('hamservice.net', 'authskin.xyz') as $base) {
+            if ($host === $base || substr($host, -strlen('.' . $base)) === '.' . $base) {
+                return $base;
+            }
+        }
+
+        return '';
     }
 
     public static function readSessionCookie(Request $request)
     {
+        $cookies = self::readSessionCookies($request);
+
+        return $cookies === array() ? '' : $cookies[0];
+    }
+
+    /**
+     * Every cap_session value the browser sent, in header order.
+     *
+     * @return string[]
+     */
+    public static function readSessionCookies(Request $request)
+    {
+        $out = array();
         $cookieHeader = (string) $request->header('cookie', '');
         if ($cookieHeader === '') {
-            return '';
+            return $out;
         }
         foreach (explode(';', $cookieHeader) as $piece) {
             $piece = trim($piece);
@@ -356,11 +421,11 @@ final class Pow
                 continue;
             }
             if (substr($piece, 0, $eq) === self::COOKIE_NAME) {
-                return rawurldecode(substr($piece, $eq + 1));
+                $out[] = rawurldecode(substr($piece, $eq + 1));
             }
         }
 
-        return '';
+        return $out;
     }
 
     /**
@@ -443,7 +508,7 @@ final class Pow
             CURLOPT_HTTPHEADER => array(
                 'Content-Type: application/x-www-form-urlencoded',
                 'Accept: application/json',
-                'User-Agent: AzureOpenAPI-for-Satellite/' . (string) Config::get('service.version', ''),
+                'User-Agent: ' . (string) Config::get('http.user_agent', ''),
             ),
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT_MS => $timeoutMs,

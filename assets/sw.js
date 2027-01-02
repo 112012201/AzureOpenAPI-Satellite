@@ -1,5 +1,5 @@
 /* =============================================================================
-   AzureOpenAPI for Satellite -- the one ServiceWorker.
+   HAM Service Network (Satellite) -- the one ServiceWorker.
    =============================================================================
 
    TWO JOBS, ONE SCRIPT
@@ -82,12 +82,12 @@
 /* Bump when either job changes. The browser re-fetches this file on navigation,
    but an installed worker keeps running until the new one activates; skipWaiting()
    below makes that immediate. */
-const VERSION = 'satapi-sw-6';
+const VERSION = 'satapi-sw-7';
 
 /* The shell cache: the pages and stylesheets a repeat visit can paint from before
    the network answers. Named with its own version because an old cache with a
    different strategy must never be silently reused; activate() deletes the rest. */
-const SHELL_CACHE = 'satapi-shell-v4';
+const SHELL_CACHE = 'satapi-shell-v5';
 const SHELL = ['/', '/assets/tokens.css', '/assets/app.css', '/assets/md3.css', '/assets/metro.css'];
 
 /* Paths whose navigation is pre-answered. Explicit, not a heuristic: a worker that
@@ -225,7 +225,7 @@ function loaderPage(origin, pathAndQuery) {
       <path d="M12 50C22 34 34 24 50 16" fill="none" stroke="#F3F6F8" stroke-width="7" stroke-linecap="round"></path>
       <circle cx="50" cy="16" r="6.8" fill="#7C3AED"></circle>
     </svg>
-    <div class="brand">AzureOpenAPI for Satellite<small>Satellite orbit and metadata API</small></div>
+    <div class="brand">HAM Service Network (Satellite)<small>Satellite orbit and metadata API</small></div>
     <code class="path" id="path"></code>
   </div>
 
@@ -363,9 +363,22 @@ function loaderPage(origin, pathAndQuery) {
        Accept header was silently outvoting the default. JSON is now requested by the
        caller, with ?json=true, and an explicit query parameter outranks Accept (see
        Request::format()), so the switch still works with this header in place. */
-    fetch(boot.url, {
+    /* Follow the same route the page chose (assets/nodes.js stores it): a direct
+       fetch to the fastest node, no redirect. Only the page's own origin has a
+       stored route, so a node host and a fresh profile stay same-origin. */
+    var target = boot.url;
+    var cors = false;
+    try {
+      var saved = JSON.parse(window.localStorage.getItem('satapi-route') || 'null');
+      if (saved && saved.url && saved.at && (Date.now() - saved.at) < 600000) {
+        target = String(saved.url).replace(/\/$/, '') + boot.path;
+        cors = true;
+      }
+    } catch (e) { /* no stored route */ }
+    fetch(target, {
       cache: 'no-store',
-      credentials: 'same-origin',
+      mode: cors ? 'cors' : 'same-origin',
+      credentials: cors ? 'omit' : 'same-origin',
       /* HTML first: /v1/health and /v1/status answer a browser with a dashboard, and
          asking for text/plain would be the worker choosing the wrong representation
          for a path whose whole purpose is that page. text/plain;q=0.9 keeps TLE paths
@@ -455,6 +468,44 @@ function scriptResponse(request) {
   });
 }
 
+/* An API navigation must keep the real HTTP status when the route is in
+   maintenance. The pre-answer used to answer 200 unconditionally, so a 503
+   maintenance page only carried a 503 status for visitors without this worker.
+   Ask the network for headers first; return any non-2xx response as the
+   navigation itself, and keep the loading page only for a successful route. */
+function apiNavigation(request, url) {
+  const target = url.pathname + url.search;
+  const probe = fetch(target, {
+    cache: 'no-store',
+    credentials: 'same-origin',
+    redirect: 'follow',
+    headers: { 'accept': 'text/html, application/xhtml+xml, text/plain;q=0.9, */*;q=0.8' }
+  }).then(function (response) {
+    if (!response.ok) { return response; }
+    try {
+      if (response.body && typeof response.body.cancel === 'function') {
+        const cancelled = response.body.cancel();
+        if (cancelled && typeof cancelled.catch === 'function') { cancelled.catch(function () {}); }
+      }
+    } catch (e) { /* body already consumed */ }
+    return null;
+  }).catch(function () { return null; });
+
+  return probe.then(function (answer) {
+    if (answer) { return answer; }
+    return new Response(loaderPage(url.origin, target), {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        // Never let a CDN or the browser cache the loading screen: it must not
+        // outlive the worker that produced it.
+        'Cache-Control': 'no-store',
+        'X-Satapi-Preanswer': VERSION
+      }
+    });
+  });
+}
+
 self.addEventListener('fetch', function (event) {
   const request = event.request;
 
@@ -469,16 +520,7 @@ self.addEventListener('fetch', function (event) {
   if (request.mode === 'navigate') {
     // An API path gets the loading screen; a page gets the shell cache.
     if (isApiPath(url.pathname)) {
-      event.respondWith(new Response(loaderPage(url.origin, url.pathname + url.search), {
-        status: 200,
-        headers: {
-          'Content-Type': 'text/html; charset=utf-8',
-          // Never let a CDN or the browser cache the loading screen: it must not
-          // outlive the worker that produced it.
-          'Cache-Control': 'no-store',
-          'X-Satapi-Preanswer': VERSION
-        }
-      }));
+      event.respondWith(apiNavigation(request, url));
       return;
     }
 

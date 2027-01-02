@@ -36,7 +36,7 @@ def version():
     return m.group(1) if m else "0.0.0"
 
 
-README = """# AzureOpenAPI for Satellite — brand kit
+README = """# HAM Service Network (Satellite) — brand kit
 
 Version {version}. Everything here is generated from `bin/build-brand.py`; the
 geometry, the colours and the wordmark outlines live there and nowhere else.

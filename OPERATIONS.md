@@ -1,6 +1,6 @@
-# AzureOpenAPI for Satellite — 操作手册
+# HAM Service Network (Satellite) — 操作手册
 
-**服务**：AzureOpenAPI for Satellite · `3.1.2900-beta`
+**服务**：HAM Service Network (Satellite) · `3.1.2900-beta`
 **站点**：https://satellite.api.authskin.xyz
 **主机**：`154.64.249.233` · 宝塔面板 · nginx 1.30.4 · PHP 8.4（`php82` 保留用于兼容校验）
 **应用根**：`/www/wwwroot/satellite.api.authskin.xyz`
@@ -1708,15 +1708,28 @@ HTTPS 证书 TrustAsia，到期 2027-03-17；HTTP/2 + OCSP 开启。
   status 0）。该 Lua 现在只在 `OPTIONS` 预检时写头；普通响应由应用的
   `Response::withCors` 单独负责，缓存填充（无 Origin）也能带上 ACAO。
 
-**节点延迟提示（`assets/nodes.js`）**：每个 shell 页面在 boot/公告/同意弹层结束后，
-并行 `GET /v1/health?latency=…` 探测各节点的**生效目标**（`endpoints.registry.*.target`，
-即 `sat-*` 的 302 目标；未配置 target 的节点退回自身 URL），用响应头到达时间做延迟
-（测完立即 `body.cancel()`）。探测与切换都直连目标，绕开 `sat-*` 的 302 跳转——
-该跳转响应没有 CORS 头，从 `sat.hamservice.net` 探测时会全部 `Failed to fetch`，
-提示永远只显示“当前已在最佳延迟节点”。只有另一个 CDN 节点快 ≥15% 且 ≥30 ms 时
-才提示切换；当前就是最快则显示“当前已在最佳延迟节点”，7 秒后自动关闭。取消记录在
-本会话 `sessionStorage`；直连源站只作为当前主机参与测量，不作为切换目标。
-`endpoints.registry.*.target` 必须与生产 nginx 的 302 map 保持一致，改跳转时同步改配置。
+**节点延迟提示与自动选路（`assets/nodes.js`）**：每个 shell 页面并行 `GET /v1/health?latency=…`
+探测四个节点主机自身（`sat-edge` / `sat-anycdn` / `sat-tcdn` / `sat-source`；2027-01-02 起
+`sat-*` 各自解析到对应 CDN 或源站，**没有 302**，响应头到达时间即延迟，测完立即
+`body.cancel()`）。在非节点入口（`sat.hamservice.net` 与旧 `*.authskin.xyz` 入口）上，测速后
+把最快的 CDN 节点作为 API 路由：页面内同源只读 `GET/HEAD` 请求（`/v1`、`/tle`、`/satnogs`、
+`/amsat`、`/health`、`/status` 前缀，排除 `v1/consent`、`v1/admin`、`v1/maintenance`、`v1/sw`）
+直接改发到该节点（`mode: cors`、`credentials: omit`），**不经过 301/302**；选择写入
+`localStorage['satapi-route']`（10 分钟），`sw.js` 的 API 加载页复用同一路由。节点入口自身
+不再二次路由（同源 API 即该节点）。只有另一个 CDN 节点快 ≥15% 且 ≥30 ms 才路由/提示；
+当前最快则清除路由并显示“当前已在最佳延迟节点”，7 秒后自动关闭；切换提示保留 path/query/hash。
+直连源站只作为当前主机参与测量，不作为切换目标。
+**服务端自动路由**：`php index.php route`（cron 每 2 分钟）探测三个 CDN 节点并写 `data/state/route-best.txt`；
+nginx 的 Lua 在路由器主机（`sat.hamservice.net` 与旧 authskin 主机）收到只读 API 路径时直接 `proxy_pass`
+到最快节点（Host 改为节点主机名，无 301/302），节点主机自身不参与路由以免回源成环；状态过期/节点全挂时回落本地 PHP。
+**`X-Routing-for`**：PHP `Response` 对 API 路径（`/v1`、`/tle`、`/satnogs`、`/amsat`、`/health`、`/status`，
+不含 `/v1/sw`）输出响应主机名，命名实际应答的节点；默认 CORS expose 已包含该头。
+**维护 503 与 SW（`assets/sw.js`）**：API 导航先取真实响应头，非 2xx（维护 503）直接把该响应作为导航返回，
+只有 2xx 才返回 200 加载页；不再出现“只有未注册 SW 才看到 503”。
+**Cap 校验地址**：`Pow::verifyUrl()` 优先 `pow.verify_url`，否则 `seo.site` + `/cap/siteverify`
+（`https://sat.hamservice.net/cap/siteverify`）；旧 `www.authskin.xyz/cap/siteverify` 是 404。
+**会话 Cookie**：`cap_session` 在 `*.hamservice.net` / `*.authskin.xyz` 上带 `Domain`，同族节点共享；
+`hasValidSession` 遍历全部同名 Cookie，旧 host-only 会话不会遮蔽有效值（修复 `/media-key` 部分 403）。
 
 ---
 
@@ -1819,7 +1832,7 @@ done
 | 2026-11-14 | Bing Webmaster API 接入：`bin/bing.php`（status/submit/sitemap/dry-run/set-key）+ `conf/bing.php` 0600；IndexNow 与它并行 | `--status` 掩码 `23a0****ff44`、1 个已验证站点、配额 98/1698、feeds 1 条 Success；`--submit` **200 accepted**（7 URL）；`--sitemap` **200**（随后 Pending）；断言 1124 → **1133/1133**。见 §5.10 |
 | 2026-11-14 | IndexNow 接入：key 生成 + `<key>.txt` 公开验证文件 + `bin/indexnow.php`（sitemap 单源提交）；站长平台验证 meta 标签就位 | 首提 `api.indexnow.org 202` / `bing 202`，5 分钟后二提 **200 / 200**；`--status` 自检 `HTTP 200, body matches the key`；断言 1103 → **1124/1124**。详见 §5.10 |
 | 2026-11-14 | SEO 修复：canonical 从 `www.authskin.xyz`（运营方另一个站）改为本站 origin 地址；sitemap/robots 从**不解析**的 `satellite.api.authskin.xyz` 改为 `satellite.authskin.xyz`；`/docs` canonical 从 301 地址改为 `/docs`；未知路径从 **200 软 404** 改为真 404 | 断言 1064 → **1103/1103**；`/cookies` 404、`/no-accel` 301→200、`/legal/privacy` 301、`/` canonical = 本站、sitemap 7 条全在本站。详见 §5.9 |
-| 2026-10-07 | 更名 `AzureOpenAPI for Satellite` / 版本 `3.1.2900-beta` | 全仓旧名/旧版本号残留 0 |
+| 2026-10-07 | 更名 `HAM Service Network (Satellite)` / 版本 `3.1.2900-beta` | 全仓旧名/旧版本号残留 0 |
 | 2026-10-07 | 双源接入：CelesTrak 主 / SpaceTrack 备（**实测时效性等同**） | weather 71/72 逐字节相同；amateur 94/95 逐秒相同 |
 | 2026-10-07 | warmup 每小时 → **每 6 小时**（CelesTrak 限流根因） | cron `0 */6 * * *`；改前 crontab 已备份 |
 | 2026-10-07 | `?envelope=none` 仅数据块（修"软件无法识别 data 块"） | 断言 351 → 377 |

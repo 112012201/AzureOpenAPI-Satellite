@@ -22,7 +22,7 @@ abstract class Base
     protected static function envelopeMeta(Request $request, array $extra = array())
     {
         $meta = array(
-            'service'     => (string) Config::get('service.name', 'AzureOpenAPI for Satellite'),
+            'service'     => (string) Config::get('service.name', 'HAM Service Network (Satellite)'),
             'version'     => (string) Config::get('service.version', ''),
             'api_version' => 'v1',
             'generated'   => gmdate('Y-m-d\TH:i:s\Z'),

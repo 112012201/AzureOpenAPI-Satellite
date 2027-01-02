@@ -35,22 +35,20 @@ final class Config
             'root' => self::$root,
 
             'service' => array(
-                'name'        => 'AzureOpenAPI for Satellite',
-                'aka'         => 'HAM Service Network (Satellite)',
+                'name'        => 'HAM Service Network (Satellite)',
+                'aka'         => '',
                 'slug'        => 'azureopenapi-for-satellite',
                 'version'     => '5.2.3_ca',
                 'api_version' => 'v1',
                 'description' => 'A read-only satellite API: a merged OMM/TLE/CSV orbit feed from CelesTrak, AMSAT and SatNOGS, the satellite and transmitter catalogues, AMSAT status passthrough, and the service\'s own health.',
-                // The official site of the operator, not the API hostname. It is where
-                // the legal documents send a reader who wants the operator's own site.
-                // It is NOT the canonical base for these pages: canonical, og:url and
-                // the sitemap come from `seo.site` below. The two used to share this
-                // one value, which is how the landing page ended up telling search
-                // engines that its canonical copy lived on a different site.
-                'homepage'    => 'https://www.authskin.xyz',
+                // The public site of the service. It is where the legal documents and
+                // the error page send a reader, and the fallback for the Cap verify URL.
+                // Canonical, og:url and the sitemap still come from `seo.site` below;
+                // here they are the same hostname, the primary `sat.hamservice.net`.
+                'homepage'    => 'https://sat.hamservice.net',
                 'docs'        => '/docs.html',
                 'license'     => 'Data: public sources. API code: MIT.',
-                'contact'     => 'https://www.authskin.xyz/',
+                'contact'     => 'https://sat.hamservice.net/',
                 // The address the privacy policy and the terms publish. Kept in one
                 // place so a change cannot leave one document pointing at an old box.
                 'contact_email' => '1422769173@qq.com',
@@ -171,10 +169,6 @@ final class Config
                     'primary' => array(
                         'host'          => 'sat-edge.hamservice.net',
                         'url'           => 'https://sat-edge.hamservice.net',
-                        // 302 target the sat-* entry redirects to; the browser probe
-                        // and switch go here directly so the redirect hop (and its
-                        // non-CORS response) is not part of the measured route.
-                        'target'        => 'https://satellite.api.authskin.xyz',
                         'aliases'       => array('satellite.api.authskin.xyz'),
                         'cdn'           => 'edgeone',
                         'cdn_header'    => 'eo-cache-status',
@@ -197,7 +191,6 @@ final class Config
                     'scdn' => array(
                         'host'          => 'sat-anycdn.hamservice.net',
                         'url'           => 'https://sat-anycdn.hamservice.net',
-                        'target'        => 'https://satellite.db.authskin.xyz',
                         'aliases'       => array('satellite.db.authskin.xyz'),
                         'cdn'           => 'scdn',
                         'cdn_header'    => 'x-cache-status',
@@ -219,7 +212,6 @@ final class Config
                     'tencent' => array(
                         'host'          => 'sat-tcdn.hamservice.net',
                         'url'           => 'https://sat-tcdn.hamservice.net',
-                        'target'        => 'https://satellite.cdn.authskin.xyz',
                         'aliases'       => array('satellite.cdn.authskin.xyz'),
                         'cdn'           => 'tencent',
                         'cdn_header'    => 'x-cache-lookup',
@@ -240,7 +232,6 @@ final class Config
                     'origin' => array(
                         'host'          => 'sat-source.hamservice.net',
                         'url'           => 'https://sat-source.hamservice.net',
-                        'target'        => 'https://satellite.authskin.xyz',
                         'aliases'       => array('satellite.authskin.xyz', 'sat.hamservice.net'),
                         'cdn'           => 'none',
                         'cdn_header'    => '',
@@ -388,7 +379,7 @@ final class Config
             ),
 
             'http' => array(
-                'user_agent'  => 'AzureOpenAPI-for-Satellite/5.2.3_ca (+https://sat.hamservice.net)',
+                'user_agent'  => 'HAM-Service-Network-Satellite/5.2.3_ca (+https://sat.hamservice.net)',
                 'verify_tls'  => true,
                 'ca_bundle'   => '',
                 'retries'     => 2,
@@ -430,7 +421,7 @@ final class Config
                 // and without it fetch() cannot see the header at all and silently
                 // falls back to the origin verdict -- which is exactly the
                 // "cache mode shows the wrong thing" bug this replaces.
-                'expose_headers' => 'ETag, Age, X-Request-Id, X-Cache-Status, X-Cache-Age, X-Cache-TTL, X-Cache-Backend, X-Origin-Cache-Status, X-Origin-Cache-Age, X-Origin-Cache-TTL, X-Origin-Cache-Backend, EO-Cache-Status, X-CDN, X-Edge-Cache-Status, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After, Deprecation, Sunset, Link',
+                'expose_headers' => 'ETag, Age, X-Request-Id, X-Cache-Status, X-Cache-Age, X-Cache-TTL, X-Cache-Backend, X-Origin-Cache-Status, X-Origin-Cache-Age, X-Origin-Cache-TTL, X-Origin-Cache-Backend, EO-Cache-Status, X-CDN, X-Edge-Cache-Status, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After, Deprecation, Sunset, Link, X-Routing-for',
                 'max_age'        => 86400,
             ),
 
@@ -667,7 +658,7 @@ final class Config
                 'secret_key'   => '',
                 // Absolute base URL of the service that answers /cap, when it is
                 // not reachable at service.homepage (see Pow::verifyUrl). Empty
-                // keeps the historical derivation from service.homepage.
+                // falls back to seo.site, then service.homepage.
                 'verify_url'   => '',
                 'timeout_ms'   => 5000,
                 'fail_open'    => true,

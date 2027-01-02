@@ -256,6 +256,10 @@ final class Response
         }
 
         if (self::$request !== null) {
+            $routingFor = self::routingFor(self::$request);
+            if ($routingFor !== '' && !isset($headers['X-Routing-for'])) {
+                $headers['X-Routing-for'] = $routingFor;
+            }
             if (!isset($headers['X-Request-Id'])) {
                 $headers['X-Request-Id'] = self::$request->requestId();
             }
@@ -335,6 +339,30 @@ final class Response
             'X-Frame-Options'        => 'SAMEORIGIN',
             'Permissions-Policy'     => 'camera=(), microphone=(), geolocation=()',
         );
+    }
+
+    /**
+     * X-Routing-for: the node entry that served this API response.
+     *
+     * When the browser routes an API call straight to a node hostname (see
+     * assets/nodes.js) the Host header IS that node, so this header names the
+     * node that actually answered. A request served on the primary hostname
+     * reports that hostname. Only API paths carry it; pages, assets and the
+     * service worker script do not.
+     */
+    private static function routingFor(Request $request)
+    {
+        $path = (string) $request->path();
+        if ($path === '/v1/sw' || !preg_match('#^/(?:v1|tle|satnogs|amsat|health|status)(?:/|$)#', $path)) {
+            return '';
+        }
+        $host = strtolower((string) $request->header('host', ''));
+        $host = (string) preg_replace('/:\d+$/', '', $host);
+        if ($host === '' || !preg_match('/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/', $host)) {
+            return '';
+        }
+
+        return $host;
     }
 
     private static function withCors(array $headers)

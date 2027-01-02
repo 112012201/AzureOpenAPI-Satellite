@@ -239,7 +239,7 @@ final class Docs
          * canonical is /docs now, on the host that actually serves it ({{host}} is the
          * endpoint the visitor reached, and two of the three hostnames are CDNs).
          */
-        $serviceName = (string) Config::get('service.name', 'AzureOpenAPI for Satellite');
+        $serviceName = (string) Config::get('service.name', 'HAM Service Network (Satellite)');
         $seoTitle = I18n::translate($code, 'docs.doc_title', 'API reference') . ' · ' . $serviceName;
         $seoDescription = I18n::translate($code, 'docs.meta_description', '');
         $docsNodes = array(

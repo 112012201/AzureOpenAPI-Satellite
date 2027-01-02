@@ -1,4 +1,4 @@
-# AzureOpenAPI for Satellite
+# HAM Service Network (Satellite)
 
 **a.k.a. HAM Service Network (Satellite)**
 

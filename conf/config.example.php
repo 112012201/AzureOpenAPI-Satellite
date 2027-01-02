@@ -25,7 +25,7 @@ return array(
     // Environment equivalent: SATAPI_THEME_SEASON=christmas
 
     'service' => array(
-        // 'name'        => 'AzureOpenAPI for Satellite',
+        // 'name'        => 'HAM Service Network (Satellite)',
         // 'version'     => '5.2.3_ca',
         // 'homepage'    => 'https://www.authskin.xyz',
         // 'build'       => 'edgeone-2026-02',

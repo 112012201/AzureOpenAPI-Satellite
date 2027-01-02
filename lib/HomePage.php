@@ -59,7 +59,7 @@ final class HomePage
             return I18n::translate($code, $key, $fallback);
         };
 
-        $name = (string) Config::get('service.name', 'AzureOpenAPI for Satellite');
+        $name = (string) Config::get('service.name', 'HAM Service Network (Satellite)');
         $aka = trim((string) Config::get('service.aka', ''));
         $version = (string) Config::get('service.version', '');
         $homepage = rtrim((string) Config::get('service.homepage', ''), '/');
@@ -98,12 +98,15 @@ final class HomePage
          * The address the page's copy-paste samples use.
          *
          * Not the Host header: a document that echoes whatever host it was sent can be
-         * made to print somebody else's name, and this one is cacheable. The endpoint
-         * registry maps the request to a configured address and falls back to the
-         * default entry for an unknown host, so the worst case is the wrong-but-ours.
+         * made to print somebody else's name, and this one is cacheable. seo.site is
+         * the canonical public host; when it is unset the endpoint registry is used
+         * as before, so the worst case is still the wrong-but-ours.
          */
         $endpoint = \SatApi\Support\Endpoint::current($request);
-        $base = trim((string) $endpoint['url']);
+        $base = rtrim((string) Config::get('seo.site', ''), '/');
+        if ($base === '') {
+            $base = trim((string) $endpoint['url']);
+        }
         if ($base === '') {
             $base = rtrim((string) $homepage, '/');
         }

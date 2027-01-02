@@ -449,6 +449,7 @@ final class Maintenance
     {
         $safeMessage = nl2br(htmlspecialchars($message, ENT_QUOTES, 'UTF-8'));
         $safeId = htmlspecialchars($id, ENT_QUOTES, 'UTF-8');
+        $serviceName = htmlspecialchars((string) Config::get('service.name', 'HAM Service Network (Satellite)'), ENT_QUOTES, 'UTF-8');
         $home = htmlspecialchars((string) Config::get('service.homepage', '/'), ENT_QUOTES, 'UTF-8');
         $docs = htmlspecialchars((string) Config::get('service.docs', '/docs.html'), ENT_QUOTES, 'UTF-8');
         $contact = htmlspecialchars((string) Config::get('service.contact', ''), ENT_QUOTES, 'UTF-8');
@@ -475,7 +476,7 @@ final class Maintenance
 <link rel="alternate icon" href="/favicon-32x32.png" sizes="32x32" type="image/png">
 <link rel="alternate icon" href="/favicon-16x16.png" sizes="16x16" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<title>503 - Scheduled maintenance | AzureOpenAPI for Satellite</title>
+<title>503 - Scheduled maintenance | {$serviceName}</title>
 <style>
 :root{--paper:#f2f5f7;--ink:#101619;--ink-2:#59656e;--ink-3:#86929a;--rule:#dbe3e8;
  --brand:#006e7d;--panel:#eef2f4;--mono:ui-monospace,SFMono-Regular,"Cascadia Mono",Consolas,monospace}
@@ -523,7 +524,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--rule);
       <path d="M12 50C22 34 34 24 50 16" fill="none" stroke="#F3F6F8" stroke-width="7" stroke-linecap="round"></path>
       <circle cx="50" cy="16" r="6.8" fill="#7C3AED"></circle>
     </svg>
-    <div class="brand">AzureOpenAPI for Satellite<small>Satellite orbit and metadata API</small></div>
+    <div class="brand">{$serviceName}<small>Satellite orbit and metadata API</small></div>
   </div>
 
   <div class="code"><b>503</b><span>SERVICE UNAVAILABLE</span></div>

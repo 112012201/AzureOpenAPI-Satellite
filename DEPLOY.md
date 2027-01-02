@@ -1,4 +1,4 @@
-# AzureOpenAPI for Satellite v3.3 — 完整部署流程
+# HAM Service Network (Satellite) v3.3 — 完整部署流程
 
 > 适用对象：`satellite.api.authskin.xyz`（CelesTrak / AMSAT / SatNOGS 卫星数据代理）优化版。
 > 交付物：`satellite.api.authskin.xyz_optimized.tar.gz`

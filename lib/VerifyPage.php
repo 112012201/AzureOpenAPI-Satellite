@@ -119,7 +119,7 @@ final class VerifyPage
             return $out;
         };
 
-        $name = (string) Config::get('service.name', 'AzureOpenAPI for Satellite');
+        $name = (string) Config::get('service.name', 'HAM Service Network (Satellite)');
         $asset = static function ($relative) {
             return '/assets/' . $relative . HomePage::assetQueryFor($relative);
         };

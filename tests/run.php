@@ -934,13 +934,13 @@ T::truthy(
 T::same(90, Config::get('metrics.mysql.retention_days'), 'MySQL retention expressed in days');
 
 // --- naming / version single source of truth --------------------------------
-// The rename to "AzureOpenAPI for Satellite" and the version bump to
+// The rename to "HAM Service Network (Satellite)" and the version bump to
 // 3.1.2900-beta touched 17 files, and before this suite existed the version had
 // already drifted (Config said 3.0.0 while openapi.yaml still said 2.2.0 in 21
 // places). These assertions pin the values in one place so a future rename shows
 // up as a single failure here instead of as a silent public-contract mismatch.
-T::same('AzureOpenAPI for Satellite', Config::get('service.name'), 'service name is the agreed public name');
-T::same('HAM Service Network (Satellite)', Config::get('service.aka'), 'service a.k.a. is the agreed alias');
+T::same('HAM Service Network (Satellite)', Config::get('service.name'), 'service name is the agreed public name');
+T::same('', Config::get('service.aka'), 'the old a.k.a. line is retired with the rename');
 T::same('azureopenapi-for-satellite', Config::get('service.slug'), 'service slug is the agreed slug');
 T::same('5.2.3_ca', Config::get('service.version'), 'service version matches the release');
 T::group('Alpha open test');
@@ -979,6 +979,16 @@ T::truthy(strpos($v523Zh, '5.2.3_ca') !== false && strpos($v523En, '5.2.3_ca') !
     'the release notice names the 5.2.3_ca version');
 T::truthy(strpos($v523Zh, 'orbdata.amsat.org') !== false && strpos($v523En, 'orbdata.amsat.org') !== false,
     'the release notice names the new AMSAT OMM/XML source');
+$mzZh = (string) @file_get_contents(Config::path('content/announcements/2027-01-02-hamservice-network.zh.md'));
+$mzEn = (string) @file_get_contents(Config::path('content/announcements/2027-01-02-hamservice-network.en.md'));
+T::truthy(strpos($mzZh, 'id: hamservice-network-2027-01') !== false && strpos($mzEn, 'id: hamservice-network-2027-01') !== false,
+    'the rename notice shares one acknowledgement id');
+T::truthy(strpos($mzZh, 'HAM Service Network (Satellite)') !== false && strpos($mzEn, 'HAM Service Network (Satellite)') !== false,
+    'the rename notice names the new site name');
+T::truthy(strpos($mzZh, 'X-Routing-for') !== false && strpos($mzEn, 'X-Routing-for') !== false,
+    'the rename notice explains the X-Routing-for header');
+T::truthy(strpos($mzZh, '302') !== false && strpos($mzEn, '302') !== false,
+    'the rename notice states that the node 302 redirects are gone');
 $shellForNotice = (string) @file_get_contents(Config::path('partials/shell.php'));
 T::truthy(strpos($shellForNotice, "if (!\$bootAnm['refusable'])") !== false, 'refusable notices hide the Later escape');
 T::truthy(strpos($shellForNotice, 'data-boot-skip') === false, 'the loading overlay has no skip-verification button');
@@ -1147,16 +1157,34 @@ T::truthy(strpos($shellNodes, "'nodes'") !== false && strpos($shellNodes, 'nodes
 T::truthy(strpos($nodesJs, "n.cdn !== 'none'") !== false, 'the direct origin is not offered as a CDN switch target');
 T::truthy(strpos($nodesJs, "n.cdn !== 'none'") !== false && strpos($shellNodes, 'CdnStats::bootNodes()') !== false,
     'the shell publishes all four nodes and nodes.js restricts switching to CDNs');
-T::truthy(strpos($nodesJs, 'node.target || node.url') !== false, 'the probe prefers the node target over its 302 entry');
-T::truthy(strpos($nodesJs, 'target.target || target.url') !== false, 'switching goes straight to the effective node target');
+T::truthy(strpos($nodesJs, 'String(node.url)') !== false, 'the probe measures the node host directly');
+T::truthy(strpos($nodesJs, 'String(target.url)') !== false, 'switching goes to the node host directly');
 T::truthy(strpos($nodesJs, 'SWITCH_MIN_RATIO') !== false && strpos($nodesJs, 'SWITCH_MIN_MS') !== false,
     'the switch tip only fires on a meaningful latency gain');
-T::same('https://satellite.api.authskin.xyz', Config::get('endpoints.registry.primary.target'), 'EdgeOne node publishes its 302 target');
-T::same('https://satellite.db.authskin.xyz', Config::get('endpoints.registry.scdn.target'), 'AnyCDN node publishes its 302 target');
-T::same('https://satellite.cdn.authskin.xyz', Config::get('endpoints.registry.tencent.target'), 'Tencent CDN node publishes its 302 target');
-T::same('https://satellite.authskin.xyz', Config::get('endpoints.registry.origin.target'), 'origin node publishes its 302 target');
-T::truthy(strpos((string) @file_get_contents(Config::path('lib/Support/CdnStats.php')), "'target' =>") !== false,
-    'bootNodes publishes the node target for the browser');
+T::truthy(strpos($nodesJs, 'window.fetch = function') !== false && strpos($nodesJs, 'satapi-route') !== false,
+    'nodes.js installs the API auto-routing fetch wrapper and persists the chosen route');
+T::truthy(strpos($nodesJs, 'routableRe') !== false && strpos($nodesJs, 'localOnlyRe') !== false
+    && strpos($nodesJs, 'v1\\/consent') !== false && strpos($nodesJs, 'v1\\/maintenance$') !== false,
+    'auto-routing excludes state-changing and cookie-dependent endpoints');
+T::truthy(strpos($nodesJs, "routed.mode = 'cors'") !== false && strpos($nodesJs, "routed.credentials = 'omit'") !== false,
+    'routed reads are cross-origin without credentials, matching ACAO *');
+T::truthy(strpos($nodesJs, "new CustomEvent('satapi:route'") !== false, 'the route decision is broadcast');
+foreach (array('primary', 'scdn', 'tencent', 'origin') as $endpointId) {
+    T::truthy(Config::get('endpoints.registry.' . $endpointId . '.target', null) === null,
+        $endpointId . ' no longer carries a 302 target');
+}
+T::truthy(strpos((string) @file_get_contents(Config::path('lib/Support/CdnStats.php')), "'target' =>") === false,
+    'bootNodes no longer publishes a redirect target');
+$responseSource = (string) @file_get_contents(Config::path('lib/Http/Response.php'));
+T::truthy(strpos($responseSource, "'X-Routing-for'") !== false && strpos($responseSource, 'routingFor(self::$request)') !== false,
+    'API responses carry X-Routing-for naming the serving host');
+T::truthy(strpos($responseSource, 'return $host;') !== false && strpos($responseSource, "'/v1/sw'") !== false,
+    'the routing header covers API paths but not the worker script');
+T::truthy(strpos((string) Config::get('cors.expose_headers', ''), 'X-Routing-for') !== false,
+    'browsers may read X-Routing-for from a cross-origin response');
+$maintSource = (string) @file_get_contents(Config::path('lib/Support/Maintenance.php'));
+T::truthy(strpos($maintSource, 'service.name') !== false && strpos($maintSource, '{$serviceName}') !== false,
+    'the maintenance page prints the configured service name');
 $cssNodes = (string) @file_get_contents(Config::path('assets/app.css'));
 T::truthy(strpos($cssNodes, '.node-tip') !== false, 'the node tip has its own top-right styles');
 $i18nNodes = (string) @file_get_contents(Config::path('conf/i18n.php'));
@@ -1167,9 +1195,30 @@ T::truthy(
     'upstream User-Agent carries the release version'
 );
 T::truthy(
-    strpos((string) Config::get('http.user_agent'), 'AzureOpenAPI') !== false,
+    strpos((string) Config::get('http.user_agent'), 'HAM-Service-Network-Satellite') !== false,
     'upstream User-Agent carries the service identity'
 );
+T::group('Auto route');
+T::truthy(class_exists('SatApi\\Support\\AutoRoute'), 'the auto-route prober exists');
+T::same('sat-tcdn.hamservice.net', \SatApi\Support\AutoRoute::choose(array(
+    'sat-edge.hamservice.net' => array('ok' => true, 'ms' => 80),
+    'sat-tcdn.hamservice.net' => array('ok' => true, 'ms' => 40),
+    'sat-anycdn.hamservice.net' => array('ok' => false, 'ms' => 10),
+)), 'the fastest healthy CDN node wins');
+T::same('', \SatApi\Support\AutoRoute::choose(array(
+    'sat-edge.hamservice.net' => array('ok' => false, 'ms' => 1),
+)), 'no healthy CDN node leaves the origin in charge');
+$routeTmp = rtrim(sys_get_temp_dir(), '/\\') . '/satapi-route-' . getmypid() . '.txt';
+$savedRouteFile = Config::get('route.state_file', '');
+Config::set('route.state_file', $routeTmp);
+\SatApi\Support\AutoRoute::write('sat-tcdn.hamservice.net');
+T::same('sat-tcdn.hamservice.net', \SatApi\Support\AutoRoute::current(), 'the chosen CDN node is published for nginx');
+\SatApi\Support\AutoRoute::write('sat-tcdn.hamservice.net', time() - 900);
+T::same('', \SatApi\Support\AutoRoute::current(), 'a stale probe result is ignored');
+\SatApi\Support\AutoRoute::write('origin');
+T::same('', \SatApi\Support\AutoRoute::current(), 'the origin fallback is not proxied');
+@unlink($routeTmp);
+Config::set('route.state_file', $savedRouteFile);
 
 // --- the OpenAPI document must parse ---------------------------------------
 // /docs renders it with Swagger UI, which parses the file with js-yaml and
@@ -1188,10 +1237,8 @@ T::truthy(is_array($openapiDoc), 'openapi.yaml parses as YAML (Swagger UI refuse
 T::same('3.1.0', is_array($openapiDoc) && isset($openapiDoc['openapi']) ? (string) $openapiDoc['openapi'] : '', 'the document declares OpenAPI 3.1.0');
 T::truthy(is_array($openapiDoc) && !empty($openapiDoc['paths']), 'the parsed document lists paths');
 $openapiTitle = is_array($openapiDoc) && isset($openapiDoc['info']['title']) ? (string) $openapiDoc['info']['title'] : '';
-T::truthy(strpos($openapiTitle, 'AzureOpenAPI for Satellite') === 0 && strpos($openapiTitle, 'HAM Service Network (Satellite)') !== false,
-    'the OpenAPI title carries the brand alias');
-T::same('HAM Service Network (Satellite)', is_array($openapiDoc) && isset($openapiDoc['info']['x-aka']) ? (string) $openapiDoc['info']['x-aka'] : '',
-    'OpenAPI declares the a.k.a. as a machine-readable extension');
+T::same('HAM Service Network (Satellite)', $openapiTitle, 'the OpenAPI title carries the service name');
+T::truthy(!is_array($openapiDoc) || !isset($openapiDoc['info']['x-aka']), 'OpenAPI no longer advertises the retired a.k.a.');
 $openapiServerUrls = array();
 if (is_array($openapiDoc) && isset($openapiDoc['servers']) && is_array($openapiDoc['servers'])) {
     foreach ($openapiDoc['servers'] as $openapiServer) {
@@ -1342,7 +1389,7 @@ foreach ($summaries as $case => $summary) {
 // {data, generated, count} rather than a bare array.
 if (method_exists('SatApi\\Api\\Endpoints\\Base', 'dataOnlyEnvelope')) {
     $dummyMeta = array(
-        'service'   => 'AzureOpenAPI for Satellite',
+        'service'   => 'HAM Service Network (Satellite)',
         'version'   => '5.2.3_ca',
         'generated' => gmdate('Y-m-d\TH:i:s\Z'),
         'count'     => 2,
@@ -1467,7 +1514,7 @@ $shaped = $dataOnly->invoke(null, array(array('a' => 1), array('a' => 2)), array
     'generated' => '2026-10-07T09:00:00Z',
     'count'     => 999, // deliberately wrong: the payload length must win
     'total'     => 5110,
-    'service'   => 'AzureOpenAPI for Satellite', // must NOT leak into the flat shape
+    'service'   => 'HAM Service Network (Satellite)', // must NOT leak into the flat shape
 ));
 T::same(array('data', 'generated', 'count', 'total'), array_keys($shaped), 'data-only shape is data/generated/count/total');
 T::same(2, $shaped['count'], 'data-only count is the payload length, not the caller-supplied meta count');
@@ -1637,6 +1684,12 @@ $expired = \SatApi\Support\Pow::mintSession(time() - 999999);
 T::truthy(!\SatApi\Support\Pow::hasValidSession(Request::fromParts('/', array(), array('cookie' => 'cap_session=' . rawurlencode($expired)))), 'an expired session is rejected');
 T::truthy(strpos(\SatApi\Support\Pow::sessionCookie($minted), 'HttpOnly') !== false, 'the session cookie is HttpOnly');
 T::truthy(strpos(\SatApi\Support\Pow::sessionCookie($minted), 'SameSite=Lax') !== false, 'the session cookie is SameSite=Lax');
+T::truthy(strpos(\SatApi\Support\Pow::sessionCookie($minted, 'sat.hamservice.net'), 'Domain=hamservice.net') !== false, 'a hamservice host scopes the session cookie to the whole family');
+T::truthy(strpos(\SatApi\Support\Pow::sessionCookie($minted, 'sat-edge.hamservice.net'), 'Domain=hamservice.net') !== false, 'node subdomains share the same scope');
+T::truthy(strpos(\SatApi\Support\Pow::sessionCookie($minted, 'satellite.api.authskin.xyz'), 'Domain=authskin.xyz') !== false, 'an authskin host scopes to authskin.xyz');
+T::truthy(strpos(\SatApi\Support\Pow::sessionCookie($minted, 'example.com'), 'Domain=') === false, 'an unrelated host gets a host-only cookie');
+$dupCookie = Request::fromParts('/', array(), array('cookie' => 'cap_session=stale.value.bad; cap_session=' . rawurlencode($minted)));
+T::truthy(\SatApi\Support\Pow::hasValidSession($dupCookie), 'a stale same-name cookie does not shadow the valid one');
 
 // The verify endpoint is configurable because the service that answers /cap is
 // not necessarily reachable at service.homepage: deriving it from the marketing
@@ -1644,15 +1697,20 @@ T::truthy(strpos(\SatApi\Support\Pow::sessionCookie($minted), 'SameSite=Lax') !=
 // branch, so one request with no challenge minted a session /media-key accepted.
 $savedVerifyUrl = Config::get('pow.verify_url', '');
 $savedHomepage  = Config::get('service.homepage', '');
+$savedSite      = Config::get('seo.site', '');
 $savedEndpoint  = Config::get('pow.endpoint', '/cap');
 Config::set('pow.verify_url', 'https://satellite.example/cap/');
 T::same('https://satellite.example/cap/siteverify', \SatApi\Support\Pow::verifyUrl(), 'an explicit pow.verify_url wins and is not left with a doubled slash');
 Config::set('pow.verify_url', '');
+Config::set('seo.site', 'https://seo.example');
 Config::set('service.homepage', 'https://home.example');
 Config::set('pow.endpoint', '/cap');
-T::same('https://home.example/cap/siteverify', \SatApi\Support\Pow::verifyUrl(), 'an empty pow.verify_url keeps the service.homepage derivation');
+T::same('https://seo.example/cap/siteverify', \SatApi\Support\Pow::verifyUrl(), 'an empty pow.verify_url derives from the canonical seo.site first');
+Config::set('seo.site', '');
+T::same('https://home.example/cap/siteverify', \SatApi\Support\Pow::verifyUrl(), 'and falls back to service.homepage only when seo.site is empty');
 Config::set('pow.verify_url', $savedVerifyUrl);
 Config::set('service.homepage', $savedHomepage);
+Config::set('seo.site', $savedSite);
 Config::set('pow.endpoint', $savedEndpoint);
 
 // A rejection is NOT the fail-open case. Cap answers every refusal with a 4xx
@@ -2109,7 +2167,7 @@ T::truthy(strpos($wsServer, 'Metrics::reload()') !== false,
 $swSource = (string) @file_get_contents(Config::path('assets/sw.js'));
 T::truthy(strpos($swSource, "searchParams.has('season')") !== false,
     'themed previews are recognised before the shell cache is consulted');
-T::truthy(strpos($swSource, "satapi-shell-v4") !== false,
+T::truthy(strpos($swSource, "satapi-shell-v5") !== false,
     'a themed shell cache generation is the current one');
 T::truthy(strpos($swSource, 'if (themed) {') !== false,
     'a themed document is network-only');
@@ -2172,7 +2230,12 @@ $swSource = (string) @file_get_contents(Config::path('assets/sw.js'));
 T::truthy(strpos($swSource, 'adoptDocument') !== false, 'an HTML response replaces the loading document');
 T::truthy(strpos($swSource, "type.indexOf('html')") !== false, 'the decision comes from the response Content-Type, not from a path list');
 T::truthy(strpos($swSource, 'text/html, application/xhtml+xml') !== false, 'the pre-answer asks for HTML the way a browser does');
-T::truthy(strpos($swSource, "VERSION = 'satapi-sw-6'") !== false, 'the worker version is bumped so an installed worker updates');
+T::truthy(strpos($swSource, 'function apiNavigation(') !== false && strpos($swSource, 'if (!response.ok) { return response; }') !== false,
+    'an API navigation returns the real non-2xx response (maintenance 503) instead of masking it as 200');
+T::truthy(strpos($swSource, 'return new Response(loaderPage(url.origin, target), {') !== false,
+    'the loading pre-answer is used only for a successful route');
+T::truthy(strpos($swSource, "localStorage.getItem('satapi-route')") !== false, 'the loading page follows the stored API route');
+T::truthy(strpos($swSource, "VERSION = 'satapi-sw-7'") !== false, 'the worker version is bumped so an installed worker updates');
 // The elapsed readout measured "how long this page has been open", not "how long
 // this attempt took": `started` was set once at load and never reset, so a retry
 // ten minutes later reported ~600000ms. The start belongs to the attempt.
@@ -2183,7 +2246,7 @@ T::truthy($swStartedAt !== false && $swStartedAt - $swLoadAt < 200, 'the reset i
 // One worker, two jobs. Two registrations at scope "/" replace each other, so the
 // shell cache and the pre-answer could never both run; the static /sw.js used to be
 // the second registration.
-T::truthy(strpos($swSource, "SHELL_CACHE = 'satapi-shell-v4'") !== false, 'the shell cache lives in the same worker');
+T::truthy(strpos($swSource, "SHELL_CACHE = 'satapi-shell-v5'") !== false, 'the shell cache lives in the same worker');
 T::truthy(strpos($swSource, 'isApiPath(') !== false, 'and so does the pre-answer');
 T::truthy(strpos($swSource, 'caches.keys()') !== false, 'activation clears caches from the previous strategy');
 T::truthy(strpos($swSource, 'M20 3H61V44L44 61H3V20Z') !== false, 'the pre-answer page draws the real brand tile');
@@ -2424,7 +2487,7 @@ foreach (array('boot.preparing', 'boot.verifying', 'boot.entering', 'boot.ready'
 // client can see it would mean the migration is half-applied, so this scans the whole
 // tree rather than a sample. Only the vendored Swagger bundle is exempt, and that is
 // recorded as a known limitation instead of being silently skipped.
-$oldNames = array('Satellite Data API');
+$oldNames = array('Satellite Data API', 'AzureOpenAPI for Satellite');
 $oldVersions = array('2.2.0', 'v2.2', '3.1.2900-beta');
 // What a CLIENT can see: the code that renders responses and the configuration that
 // shapes them. `tests/` is excluded because a migration gate legitimately has to name
@@ -2473,13 +2536,13 @@ foreach ($scanDirs as $dir) {
 }
 T::same(array(), $offenders, 'no old service name or version survives outside vendored bundles');
 // The new identity must be present where it matters.
-T::same('AzureOpenAPI for Satellite', (string) Config::get('service.name'), 'service name migrated');
+T::same('HAM Service Network (Satellite)', (string) Config::get('service.name'), 'service name migrated');
 T::same('azureopenapi-for-satellite', (string) Config::get('service.slug'), 'service slug migrated');
 // A release, not a pre-release: the part before any build metadata must carry no
 // `-suffix`, because under SemVer `3.3.0-anything` sorts BELOW `3.3.0`. The old
 // `3.2.12-RA` line asserted exactly the opposite rule and had to be replaced.
 T::truthy((bool) preg_match('/^5\.\d+\.\d+(?:_Alpha_[0-9A-Za-z]+|_ca|\+[0-9A-Za-z.-]+)?$/', (string) Config::get('service.version')), 'version is a 5.x release or a release channel, not a SemVer pre-release');
-T::truthy(strpos((string) Config::get('http.user_agent'), 'AzureOpenAPI-for-Satellite') !== false, 'the outbound User-Agent carries the new identity');
+T::truthy(strpos((string) Config::get('http.user_agent'), 'HAM-Service-Network-Satellite') !== false, 'the outbound User-Agent carries the new identity');
 
 // --- paired contracts: every cookie the code sets is documented and vice versa
 $documentedCookies = array_merge(

@@ -1,5 +1,5 @@
 {
-    "name": "AzureOpenAPI for Satellite",
+    "name": "HAM Service Network (Satellite)",
     "short_name": "SatAPI",
     "description": "把 CelesTrak、AMSAT 与 SatNOGS 去重合并成一份 TLE 与卫星元数据源，边缘缓存，可输出 JSON 或 20 列 TLE。",
     "id": "/",

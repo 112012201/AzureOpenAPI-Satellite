@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  AzureOpenAPI for Satellite - cache warmup / refresh
+#  HAM Service Network (Satellite) - cache warmup / refresh
 #
 #  Run this from the BaoTa panel (计划任务 -> 添加任务 -> Shell 脚本), not from a
 #  hand written crontab: the panel keeps the wrapper, the log and the lock file
