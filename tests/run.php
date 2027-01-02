@@ -2087,6 +2087,15 @@ T::truthy(strpos($thirdParty, 'Saira') !== false, 'third-party notices list Sair
 T::truthy(strpos($thirdParty, 'Apache License') !== false && strpos($thirdParty, 'MIT') !== false && strpos($thirdParty, 'SIL Open Font License') !== false, 'third-party notices embed the license texts');
 T::truthy(is_file(Config::path('swagger-ui-bundle.js.LICENSE.txt')) && is_file(Config::path('swagger-ui-standalone-preset.js.LICENSE.txt')), 'the Swagger UI bundled-dependency notices are retained');
 
+// --- personal profile banner: random picker across two WebP images -------------
+$bannerScript = (string) @file_get_contents(Config::path('banner.php'));
+T::truthy($bannerScript !== '', 'banner.php exists');
+T::truthy(strpos($bannerScript, 'random_int') !== false && strpos($bannerScript, 'no-store') !== false, 'the banner picker randomises and disables caching');
+foreach (array('banner_v2_lucide.webp', 'endpoint_azure_banner.webp') as $bannerFile) {
+    $bannerPath = Config::path('assets/banners/' . $bannerFile);
+    T::truthy(is_file($bannerPath) && substr((string) @file_get_contents($bannerPath), 8, 4) === 'WEBP', $bannerFile . ' is a WebP banner');
+}
+
 // --- the status board is a page of this site, and it is live ------------------
 // It used to be a self-contained document with its own palette and rounded cards,
 // which is how it drifted into looking like a different product. It must now be

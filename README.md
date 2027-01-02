@@ -19,7 +19,7 @@ cached at the edge.
 | **Docs** | <https://sat.hamservice.net/docs> · [OpenAPI 3.1](openapi.yaml) |
 | **Domain handoff** | [HAM Service Network host and DNS checklist](docs/hamservice-domain.md) |
 | **Runtime** | PHP 7.4 – 8.4 (developed and tested on 8.4), no Composer dependencies |
-| **Tests** | `php tests/run.php` — 1600 assertions |
+| **Tests** | `php tests/run.php` — 1604 assertions |
 | **License** | GPL-3.0 (code) · upstream data belongs to its sources |
 
 ---
