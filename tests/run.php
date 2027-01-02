@@ -2077,6 +2077,16 @@ T::truthy(strpos($cardZh, 'sat.hamservice.net') !== false && strpos($cardZh, 'GP
 T::truthy(strpos($cardEn, 'sat.hamservice.net') !== false && strpos($cardEn, 'GPL-3.0') !== false, 'the en card shows the current host and license');
 T::truthy(strpos($cardZh, 'Alpha 开放测试') === false, 'the zh card no longer says Alpha open test');
 
+// --- third-party notices ------------------------------------------------------
+$thirdParty = (string) @file_get_contents(Config::path('THIRD_PARTY_LICENSES'));
+T::truthy($thirdParty !== '', 'THIRD_PARTY_LICENSES exists');
+T::truthy(strpos($thirdParty, 'Swagger UI') !== false, 'third-party notices list Swagger UI');
+T::truthy(strpos($thirdParty, 'Cap') !== false, 'third-party notices list Cap');
+T::truthy(strpos($thirdParty, 'pako') !== false, 'third-party notices list pako');
+T::truthy(strpos($thirdParty, 'Saira') !== false, 'third-party notices list Saira');
+T::truthy(strpos($thirdParty, 'Apache License') !== false && strpos($thirdParty, 'MIT') !== false && strpos($thirdParty, 'SIL Open Font License') !== false, 'third-party notices embed the license texts');
+T::truthy(is_file(Config::path('swagger-ui-bundle.js.LICENSE.txt')) && is_file(Config::path('swagger-ui-standalone-preset.js.LICENSE.txt')), 'the Swagger UI bundled-dependency notices are retained');
+
 // --- the status board is a page of this site, and it is live ------------------
 // It used to be a self-contained document with its own palette and rounded cards,
 // which is how it drifted into looking like a different product. It must now be

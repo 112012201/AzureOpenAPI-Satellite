@@ -19,7 +19,7 @@ cached at the edge.
 | **Docs** | <https://sat.hamservice.net/docs> · [OpenAPI 3.1](openapi.yaml) |
 | **Domain handoff** | [HAM Service Network host and DNS checklist](docs/hamservice-domain.md) |
 | **Runtime** | PHP 7.4 – 8.4 (developed and tested on 8.4), no Composer dependencies |
-| **Tests** | `php tests/run.php` — 1593 assertions |
+| **Tests** | `php tests/run.php` — 1600 assertions |
 | **License** | GPL-3.0 (code) · upstream data belongs to its sources |
 
 ---
@@ -232,6 +232,10 @@ out of the web root; `OPERATIONS.md` documents the whole flow.
 ## License
 
 Code: **GPL-3.0** — see [LICENSE](LICENSE).
+
+Third-party components bundled with this repository (Swagger UI, Cap, pako, Saira) retain
+their own licenses; see [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES). The Apache-2.0 text is
+also available at [LICENSE-APACHE](LICENSE-APACHE).
 
 Data is not ours: TLE and satellite metadata come from CelesTrak, AMSAT and SatNOGS DB and
 remain under their own terms. Attribution is rendered on the landing page and carried in the
