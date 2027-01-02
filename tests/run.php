@@ -2240,7 +2240,8 @@ T::truthy(strpos($swSource, 'function apiNavigation(') !== false && strpos($swSo
 T::truthy(strpos($swSource, 'return new Response(loaderPage(url.origin, target), {') !== false,
     'the loading pre-answer is used only for a successful route');
 T::truthy(strpos($swSource, "localStorage.getItem('satapi-route')") !== false, 'the loading page follows the stored API route');
-T::truthy(strpos($swSource, "VERSION = 'satapi-sw-7'") !== false, 'the worker version is bumped so an installed worker updates');
+T::truthy(strpos($swSource, 'replace(/\\\\/$/, \'\')') !== false, 'the loader regex survives the template literal (double backslash in source)');
+T::truthy(strpos($swSource, "VERSION = 'satapi-sw-8'") !== false, 'the worker version is bumped so an installed worker updates');
 // The elapsed readout measured "how long this page has been open", not "how long
 // this attempt took": `started` was set once at load and never reset, so a retry
 // ten minutes later reported ~600000ms. The start belongs to the attempt.

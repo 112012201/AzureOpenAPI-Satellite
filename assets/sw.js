@@ -82,7 +82,7 @@
 /* Bump when either job changes. The browser re-fetches this file on navigation,
    but an installed worker keeps running until the new one activates; skipWaiting()
    below makes that immediate. */
-const VERSION = 'satapi-sw-7';
+const VERSION = 'satapi-sw-8';
 
 /* The shell cache: the pages and stylesheets a repeat visit can paint from before
    the network answers. Named with its own version because an old cache with a
@@ -371,7 +371,7 @@ function loaderPage(origin, pathAndQuery) {
     try {
       var saved = JSON.parse(window.localStorage.getItem('satapi-route') || 'null');
       if (saved && saved.url && saved.at && (Date.now() - saved.at) < 600000) {
-        target = String(saved.url).replace(/\/$/, '') + boot.path;
+        target = String(saved.url).replace(/\\/$/, '') + boot.path;
         cors = true;
       }
     } catch (e) { /* no stored route */ }
